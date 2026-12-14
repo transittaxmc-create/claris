@@ -99,10 +99,10 @@ test("database migration enables owner RLS and limits permission policies to own
   assert.match(migration, /approval_required or access_level = 'read'/)
 })
 
-test("local-only browser fallback is explicitly labeled unencrypted and non-archival", () => {
-  assert.match(workspace, /LOCAL-ONLY TEST MODE/)
-  assert.match(workspace, /localStorage is not encrypted/)
-  assert.match(workspace, /will not be archived to the CRM/)
+test("local browser fallback clearly labels unencrypted storage and pending cloud archive", () => {
+  assert.match(workspace, /Browser localStorage is not encrypted/)
+  assert.match(workspace, /cloud archiving requires the approved database migration/)
+  assert.match(workspace, /Local fallback/)
 })
 
 test("per-turn ceremony is gone — no coordinator archive summary is written on a normal send (§92, supersedes the old final-archive behavior)", () => {
