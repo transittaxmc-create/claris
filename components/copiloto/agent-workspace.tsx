@@ -2580,7 +2580,7 @@ export function AgentWorkspace() {
       void saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
       setNotice(why)
     }
-    if (targetedReplyPaused && opts?.replyTo?.agentId) { blockedRound(AGENT_NAMES[opts.replyTo.agentId] + " está en pausa. Reanúdalo para continuar esa conversación; la respuesta no se enviará a otros agentes."); return }
+    if (targetedReplyPaused && targetedReplyAgent) { blockedRound(AGENT_NAMES[targetedReplyAgent] + " está en pausa. Reanúdalo para continuar esa conversación; la respuesta no se enviará a otros agentes."); return }
     if (!activeIds.length) { blockedRound(routingMode !== "manual" ? "No connected agent is available for automatic routing. Connect a provider key or choose Manual mode and switch on an agent." : pausedNow.length && participants.length ? "Todos los agentes encendidos están en pausa. Reanuda al menos uno para hablar con el equipo." : "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda."); return }
     // §246 punto 46 (Miguel): un agente sin llave NO bloquea la
     // ronda — se salta solo con aviso visible y los demás responden.
