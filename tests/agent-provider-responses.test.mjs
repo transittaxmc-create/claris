@@ -56,7 +56,7 @@ test("WhatsApp reply references are stored with the exact original message", () 
   assert.match(workspace, /replyTo\?: \{ id: string; author: string; preview: string; agentId\?: ProviderId \}/)
   assert.match(workspace, /setReplyTarget\(\{ id: message\.id, author/)
   assert.match(workspace, /message\.replyTo\.preview/)
-  assert.match(workspace, /invalid_reply_reference/)
+  assert.match(route, /invalid_reply_reference/)
   assert.match(route, /\.\.\.\(replyTo \? \{ replyTo \} : \{\}\)/)
 })
 
