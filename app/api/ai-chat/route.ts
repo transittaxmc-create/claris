@@ -217,13 +217,18 @@ async function answerWithAnthropic(opts: {
   const streamedAnthropic = emitAnthropic ? await readProviderStream(response, anthropicDeltaFromChunk, emitAnthropic) : null
   const data = streamedAnthropic ? null : await response.json()
   const reply =
-    (streamedAnthropic?.text ||
-      (Array.isArray(data?.content)
-        ? data.content
-            .filter((b: { type?: string }) => b?.type === "text")
-            .map((b: { text?: string }) => b.text || "")
-            .join("")
-        : "")) || "Could not generate a response."
+    streamedAnthropic?.text ||
+    (Array.isArray(data?.content)
+      ? data.content
+          .filter((b: { type?: string }) => b?.type === "text")
+          .map((b: { text?: string }) => b.text || "")
+          .join("")
+      : "")
+  if (!reply.trim()) {
+    clearTimeout(timer)
+    console.error("[ai-chat] Anthropic returned an empty response")
+    return NextResponse.json({ error: "Anthropic returned an empty response." }, { status: 502 })
+  }
   clearTimeout(timer)
   console.log(`[ai-chat] Anthropic response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: "anthropic", reply, activity: opts.activity || [] })
