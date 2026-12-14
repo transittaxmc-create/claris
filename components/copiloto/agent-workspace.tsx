@@ -3381,30 +3381,28 @@ export function AgentWorkspace() {
                     <button type="button" onClick={returnToTeamChat} className="min-h-10 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-[14px] font-semibold text-slate-700 hover:bg-slate-100">Team chat</button>
                   </div>
                 )}
-                {/* §226 Sala EN VIVO: estado honesto + controles. */}
-                <div className="mx-auto w-full max-w-[1440px] px-1 pb-1 pt-1 sm:px-3" aria-label="Estado en vivo de los agentes">
-                  {(() => {
-                    const roster = Array.from(new Set([...participants, ...workingIds, ...(awaitingAmaniAt ? ["muse" as ProviderId] : [])])) // §247 lista Miguel: trabajando Y parado visibles por agente
-                    if (!roster.length) return null
-                    return (
-                      <div className="grid grid-cols-1 gap-1.5 pb-1 min-[480px]:grid-cols-2" aria-label="Cuadritos en vivo por agente">
-                        {roster.map((id) => {
-                          const working = workingIds.includes(id)
-                          const awaiting = id === "muse" && !working && Boolean(awaitingAmaniAt)
-                          const since = working ? workingSince[id] : awaiting ? awaitingAmaniAt : null
+                {/* §257 (Miguel 22:39: «un cuadrito donde se vea el que está trabajando… no media pantalla… se frisa… rejuego»): UN cuadrito pequeño de altura FIJA con quién trabaja y su línea real. Altura constante trabaje quien trabaje: al parar uno o dos agentes a la vez no hay salto, overlay ni freeze; la conversación manda. */}
+                <div className="mx-auto w-full max-w-[1440px] px-1 pb-1 pt-1 sm:px-3" aria-label="Quién está trabajando">
+                  <div className="h-[54px] overflow-hidden rounded-xl border border-slate-200 bg-white px-2.5 py-1 shadow-sm" aria-live="polite">
+                    {workingIds.length || awaitingAmaniAt ? (
+                      <div className="space-y-0.5">
+                        {[...workingIds, ...(awaitingAmaniAt && !workingIds.includes("muse") ? ["muse" as ProviderId] : [])].slice(0, 2).map((id) => {
+                          const since = workingIds.includes(id) ? workingSince[id] : awaitingAmaniAt
                           const secs = since ? Math.max(0, Math.floor((nowTick - since) / 1000)) : 0
-                          const move = lastMovement(id)
-                          const lastReply = [...messages].reverse().find((m) => m.role === "assistant" && m.agentId === id)
                           return (
-                            <div key={id} className={"min-w-0 rounded-xl border px-2.5 py-1 shadow-sm " + (working ? "border-emerald-300 bg-white" : awaiting ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white/80")}>
-                              <div className="truncate text-[15px] font-bold text-[#172B45]">{working || awaiting ? "●" : "○"} {AGENT_NAMES[id]}{isFull(id) ? " · FULL" : ""}{(working || awaiting) ? " · " + secs + "s" + (since ? " · desde " + exactTime(since) : "") : " · no está trabajando"}</div>
-                              <div className={"line-clamp-2 break-words text-[15px] font-semibold leading-5 " + (working ? "text-emerald-700" : awaiting ? "text-amber-800" : "text-slate-500")}>{working ? (move || "trabajando — esperando su primer paso real…") : awaiting ? (secs > 90 ? "sin respuesta firmada todavía (" + secs + "s) — no está trabajando en el hilo" : "mensaje en su Gateway — esperando su respuesta firmada") : lastReply ? "✓ último resultado firmado en el hilo · esperando tu mensaje" : "esperando tu mensaje — quieto = no trabaja"}</div>
+                            <div key={id} className="truncate text-[14px] font-semibold leading-5 text-emerald-700">
+                              ● {AGENT_NAMES[id]}{isFull(id) ? " · FULL" : ""} · {secs}s · {workingIds.includes(id) ? (lastMovement(id) || "trabajando — esperando su primer paso real…") : "mensaje en su Gateway — esperando respuesta firmada"}
                             </div>
                           )
                         })}
+                        {(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) > 2 && (
+                          <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">+{(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) - 2} más trabajando</div>
+                        )}
                       </div>
-                    )
-                  })()}
+                    ) : (
+                      <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">○ Nadie trabajando — esperando tu mensaje</div>
+                    )}
+                  </div>
                   {sending && !livePaused && (
                     <div className="mt-1 flex gap-2">
                       <button type="button" onClick={pauseLive} className="min-h-8 rounded-full border border-slate-300 bg-white px-3 text-[14px] font-bold text-[#172B45]">⏸ Pausar</button>
@@ -3421,7 +3419,6 @@ export function AgentWorkspace() {
                       </div>
                     </div>
                   )}
-                  {workingIds.length > 0 && <div className="mb-1 mt-2 text-[14px] font-bold tracking-[0.14em] text-slate-500">MOVIMIENTO EN VIVO</div>}
                 </div>
                 <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 sm:px-3">
                 {visibleMessages.map((message) => {
@@ -3509,8 +3506,8 @@ export function AgentWorkspace() {
                   )}
                   {sending && workingIds.some((id) => partialText[id]) && (
                     <div className="mb-2 space-y-1 px-1" aria-live="polite">
-                      {workingIds.filter((id) => partialText[id]).map((id) => (
-                        <div key={id} className="rounded-xl bg-slate-50 px-3 py-2 text-[17px] leading-7 text-slate-800"><strong>{AGENT_NAMES[id]}:</strong> {partialText[id]}</div>
+                      {workingIds.filter((id) => partialText[id]).slice(0, 2).map((id) => (
+                        <div key={id} className="h-7 truncate rounded-lg bg-slate-50 px-2.5 py-1 text-[14px] leading-5 text-slate-800"><strong>{AGENT_NAMES[id]}:</strong> {partialText[id]}</div>
                       ))}
                     </div>
                   )}
