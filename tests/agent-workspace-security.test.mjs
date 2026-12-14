@@ -764,7 +764,7 @@ test("settings key checks never park on Checking… — a failed load lands on a
   assert.ok((ajustes.match(/setLoadFailed\(true\)/g) || []).length >= 5)
   assert.ok((ajustes.match(/setLoadFailed\(false\)/g) || []).length >= 3)
   // Every key field receives the definite "failed" state instead of eternal null (17 agent fields + 3 service fields)
-  assert.equal((ajustes.match(/loadFailed \? "failed" : null/g) || []).length, 20)
+  assert.equal((ajustes.match(/loadFailed \? "failed" : null/g) || []).length, 21)
   // The field renders the failure honestly, and Remove appears only for a CONFIRMED active key
   assert.match(ajustes, /props\.configured === "failed" \? tx\("Could not check this key — close and reopen Settings to try again\."\)/)
   assert.match(ajustes, /props\.configured === true/)
