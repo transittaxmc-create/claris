@@ -2816,6 +2816,7 @@ export function AgentWorkspace() {
 
   const openDirectChat = (agent: ProviderId) => {
     if (!threadId || sending) return
+    setReplyTarget(null)
     if (threadFilter === "all") {
       teamContextRef.current = { id: threadId, messages, participants, topicNotes, mode, coordinatorId, routingMode, expertise, rollingSummary: rollingRef.current, sala: salaRef.current, savedSummary, roomOpen, closingRecord: closingRecordRef.current }
     }
@@ -2917,6 +2918,7 @@ export function AgentWorkspace() {
   }
 
   const newConversation = () => {
+    setReplyTarget(null); setPanelInputs({}); setMultiPanelView(false)
     const nextId = crypto.randomUUID()
     teamContextRef.current = null
     setThreadFilter("all")
@@ -2941,6 +2943,7 @@ export function AgentWorkspace() {
   }
 
   const openConversation = (item: Conversation) => {
+    setReplyTarget(null); setPanelInputs({})
     const channelAgent = typeof item.topic_memory?.channelAgentId === "string" && AGENTS.some((agent) => agent.id === item.topic_memory?.channelAgentId) ? item.topic_memory.channelAgentId as ProviderId : null
     if (channelAgent) {
       const parent = typeof item.topic_memory?.parentThreadId === "string" ? item.topic_memory.parentThreadId : null
