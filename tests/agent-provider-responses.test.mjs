@@ -127,3 +127,19 @@ test("a reply to an owner message from a specific panel stays with that panel ag
   assert.match(workspace, /reply\?\.agentId \|\| reply\?\.panelAgentId \|\| panelAgent/)
   assert.match(workspace, /reply\.agentId \|\| reply\.panelAgentId/)
 })
+
+
+test("Gateway monitor is owner-only and lists traffic for every agent identity", () => {
+  const feed = readFileSync("app/api/agents/gateway-feed/route.ts", "utf8")
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(feed, /CRM_OWNER_USER_ID/)
+  assert.match(feed, /userId !== ownerId/)
+  assert.match(feed, /crmSupabaseAdminReady/)
+  assert.match(feed, /GATEWAY_AGENT_NAMES/)
+  assert.match(feed, /\.limit\(100\)/)
+  assert.match(feed, /hasAttachments: attachments\.length > 0/)
+  assert.doesNotMatch(feed, /dataUrl/)
+  assert.match(workspace, /AGENT GATEWAY · TODOS LOS AGENTES/)
+  assert.match(workspace, /item\.acknowledgedBy/)
+  assert.match(workspace, /item\.hasAttachments/)
+})
