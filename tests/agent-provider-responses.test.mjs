@@ -48,3 +48,39 @@ test("direct providers never turn empty text into a successful placeholder answe
   assert.match(openai, /typeof reply !== "string" \|\| !reply\.trim\(\)[\s\S]*?status: 502/)
   assert.doesNotMatch(anthropic + openai, /Could not generate a response/)
 })
+
+
+test("WhatsApp reply references are stored with the exact original message", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const route = readFileSync("app/api/agent-threads/route.ts", "utf8")
+  assert.match(workspace, /replyTo\?: \{ id: string; author: string; preview: string; agentId\?: ProviderId \}/)
+  assert.match(workspace, /setReplyTarget\(\{ id: message\.id, author/)
+  assert.match(workspace, /message\.replyTo\.preview/)
+  assert.match(workspace, /invalid_reply_reference/)
+  assert.match(route, /\.\.\.\(replyTo \? \{ replyTo \} : \{\}\)/)
+})
+
+test("replying to an agent message routes the continuation only to that agent", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /const targetedReplyAgent = opts\?\.replyTo\?\.agentId/)
+  assert.match(workspace, /const activeIds = targetedReplyAgent\s*\?\s*\[targetedReplyAgent\]/)
+  assert.match(workspace, /const coordinator: ProviderId \| "none" = targetedReplyAgent \? "none"/)
+})
+
+test("live activity line moves only while real SSE signals are fresh", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /setLastMovementAt\(\(current\) => \(\{ \.\.\.current, \[id\]: signalAt \}\)\)/)
+  assert.match(workspace, /nowTick - signalAt <= 5000/)
+  assert.match(workspace, /signalFresh && <div className="h-full w-1\/3/)
+  assert.match(workspace, /sin señal nueva · esperando respuesta/)
+  assert.match(workspace, /setLastMovementAt\(\(current\) => \{ const next = \{ \.\.\.current \}; delete next\[id\]; return next \}\)/)
+})
+
+test("direct agent chats also feed the live activity indicator from actual streamed events", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const start = workspace.indexOf("const runDirectChat = async")
+  const end = workspace.indexOf("const openDirectChat =", start)
+  const direct = workspace.slice(start, end)
+  assert.match(direct, /setLastMovementAt\(\(current\) => \(\{ \.\.\.current, \[agent\]: signalAt \}\)\)/)
+  assert.match(direct, /setPartialText\(\(current\) => \(\{ \.\.\.current, \[agent\]/)
+})
