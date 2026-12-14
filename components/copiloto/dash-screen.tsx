@@ -6,7 +6,6 @@ import { localDateKey } from "@/lib/dates"
 import { grossOf, money, netOf, normalizePlatformName, tripDateOf, type Expense, type Trip } from "./types"
 import { computeDaySummary } from "@/lib/day-summary"
 import { PlatformAvatar } from "./platform-avatar"
-import { RecordingIndicator } from "./recording-indicator"
 
 function StatCard({
   label,
@@ -46,7 +45,6 @@ export function DashScreen({ trips, expenses }: { trips: Trip[]; expenses: Expen
 
   return (
     <div className="flex flex-col gap-3 px-4 pb-6 pt-2">
-      <RecordingIndicator />
       <div>
         <h1 className="font-barlow-condensed text-lg font-extrabold text-white">Day summary</h1>
         <p className="text-xs capitalize text-neutral-500">{fecha}</p>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { FULL_ACCESS_TOOLS, GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, SALA_SQL_PENDING_MESSAGE, fullGrantFallbackKeys, isSalaSqlPendingError, latestGrantRows } from "@/lib/crm/agent-grants"
+import { FULL_ACCESS_TOOLS, GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, LEGACY_FULL_ACCESS_TOOLS, SALA_SQL_PENDING_MESSAGE, fullGrantFallbackKeys, isSalaSqlPendingError, latestGrantRows, salaFullSwitchRows } from "@/lib/crm/agent-grants"
+import { readFullSwitchRows, writeFullSwitches } from "@/lib/crm/service-keys"
 
 export const runtime = "nodejs"
 
@@ -57,7 +58,7 @@ export async function GET(req: Request) {
     console.error("[agent-tool-permissions] read failed:", error.code || error.message)
     return sqlPending(error) || NextResponse.json({ error: "permissions_unavailable" }, { status: 503 })
   }
-  return NextResponse.json({ permissions: latestGrantRows(data || []) })
+  return NextResponse.json({ permissions: latestGrantRows([...(data || []), ...(await readFullSwitchRows())]) })
 }
 
 export async function POST(req: Request) {
@@ -68,7 +69,8 @@ export async function POST(req: Request) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NextResponse.json({ error: "invalid_body" }, { status: 400 })
   const body = raw as Record<string, unknown>
   const threadId = typeof body.threadId === "string" ? body.threadId : ""
-  const agentId = typeof body.agentId === "string" ? body.agentId : ""
+  const agentIds = Array.isArray(body.agentIds) ? body.agentIds.filter((v): v is string => typeof v === "string" && GRANT_AGENTS.has(v)) : []
+  const agentId = typeof body.agentId === "string" ? body.agentId : agentIds[0] || ""
   const toolKey = typeof body.toolKey === "string" ? body.toolKey : ""
   // §162: "full.access" es el UNICO switch de la Sala — enciende o
   // apaga las cuatro herramientas de ese agente en una sola accion.
@@ -77,6 +79,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid_read_permission" }, { status: 400 })
   }
 
+  // §259 maestro: todos los FULL de una vez — se guarda primero en el
+  // servidor (vehicle.salaFullSwitches, manda sobre el check viejo que
+  // rechaza a meta y 6 más en producción) y la tabla se intenta después
+  // como espejo; si la tabla rechaza, el switch igual quedó guardado.
+  if (agentIds.length > 1 && toolKey === "full.access") {
+    const updates = Object.fromEntries(agentIds.map((id) => [id, body.enabled as boolean]))
+    const saved = await writeFullSwitches(updates)
+    if (!saved) return NextResponse.json({ error: "permission_save_failed" }, { status: 503 })
+    return NextResponse.json({ permission: { agent_id: agentIds[0], enabled: body.enabled }, permissions: salaFullSwitchRows(Object.fromEntries(agentIds.map((id) => [id, { enabled: body.enabled, at: new Date().toISOString() }]))), bulk: agentIds.length })
+  }
   let { data: thread } = await auth.supabase.from("agent_threads")
     .select("id,participant_ids,topic_memory").eq("id", threadId).eq("user_id", auth.userId).maybeSingle()
   const parentId = (thread?.topic_memory as Record<string, unknown> | null)?.parentThreadId
@@ -127,6 +139,7 @@ export async function POST(req: Request) {
     })),
     { onConflict: "thread_id,agent_id,tool_key" },
   ).select("agent_id,tool_key,access_level,enabled,approval_required")
+  const vehicleSaved = toolKey === "full.access" ? await writeFullSwitches({ [agentId]: body.enabled as boolean }) : false
   let { data, error } = await writeGrants(toolKeys)
   let legacyFallback = false
   if (error) {
@@ -141,6 +154,12 @@ export async function POST(req: Request) {
     }
   }
   const expected = legacyFallback ? 4 : toolKeys.length
+  if ((error || !data || data.length !== expected) && vehicleSaved) {
+    // §259: la tabla rechazó (check viejo de producción) pero el toque
+    // quedó guardado en el servidor y el ejecutor lo respeta: FULL real.
+    const rows = salaFullSwitchRows({ [agentId]: { enabled: body.enabled, at: new Date().toISOString() } })
+    return NextResponse.json({ permission: rows[0], permissions: rows, legacyFallback: true, serverSaved: true })
+  }
   if (error || !data || data.length !== expected) {
     console.error("[agent-tool-permissions] write failed:", error?.code || error?.message || "no row returned")
     return sqlPending(error) || NextResponse.json({ error: "permission_save_failed" }, { status: 503 })

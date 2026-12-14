@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import { grantAllowsWrite } from "../lib/crm/agent-grants"
-import { extractAgentActions, validWritePath } from "../lib/crm/agent-actions"
+import { grantAllowsWrite } from "../lib/crm/agent-grants.ts"
+import { extractAgentActions, validWritePath } from "../lib/crm/agent-actions.ts"
 
 const row = (agent: string, extra: Record<string, unknown> = {}) => ({
   agent_id: agent, tool_key: "github.write", access_level: "write",
@@ -52,7 +52,7 @@ test("§150 long thread: every message kept, in order, none dropped", () => {
 test("§150 wiring: executor gate, route, legible screen", () => {
   const svc = readFileSync("lib/crm/service-keys.ts", "utf8")
   assert.match(svc, /executeAgentActions/)
-  assert.match(svc, /grantAllowsWrite\(grants \|\| \[\], agentId, "github\.write"\)/)
+  assert.match(svc, /fullAccessOn\(allGrants, agentId\)/)
   assert.match(svc, /FULL_TOOLS_PROMPT/)
   assert.match(readFileSync("lib/crm/agent-full-tools.ts", "utf8"), /FULL ACCESS IS ON|repo_search/)
   const route = readFileSync("app/api/ai-chat/route.ts", "utf8")
@@ -60,11 +60,11 @@ test("§150 wiring: executor gate, route, legible screen", () => {
   assert.doesNotMatch(route, /research === true && typeof threadId/)
   const ui = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
   assert.match(ui, /FULL access — one switch per agent/)
-  assert.match(ui, /text-\[21px\] leading-9/)
+  assert.match(ui, /text-\[18px\] leading-7/)
   assert.doesNotMatch(ui, /lg:grid-cols-2/)
   assert.doesNotMatch(ui, /sticky top-0 z-10/)
-  // §246 UX ordenado: cuadrito de agente en 2 líneas (controles ≤25%)
-  assert.match(ui, /line-clamp-2 break-words text-\[15px\]/)
+  // §259 diseño Miguel: letra 18px tipo WhatsApp un poco más grande
+  assert.match(ui, /text-\[18px\] leading-7/)
   const perm = readFileSync("app/api/agent-tool-permissions/route.ts", "utf8")
   assert.match(perm, /GRANT_WRITE_TOOLS/)
 })

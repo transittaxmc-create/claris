@@ -29,6 +29,7 @@ import { ReceiptScanner } from "./receipt-scanner"
 import { runIncomeEvidenceFlush } from "./income-evidence-store"
 import { checkScanInbox, pickupScanInboxFile } from "./scan-inbox"
 import { DispatchFab } from "./dispatch-fab"
+import { CameraRecordingSwitch } from "./recording-indicator"
 import { findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
 import { requestOpenAccount } from "./account-flags"
 import { useShift } from "./shift"
@@ -1753,6 +1754,10 @@ export function CopilotoApp() {
                 </span>
               </button>
             </div>
+            {/* Cámara de grabación (Miguel, 2026-12-14): fuera de
+                arriba a la derecha; vive aquí en MORE, junto al otro
+                switch de cámara (Photo button). */}
+            <CameraRecordingSwitch />
             {/* SWITCH ÚNICO DE IDIOMA (Miguel, 2026-12-01): un solo
                 interruptor gobierna TODA la aplicación — English o
                 Spanish, sin excepciones. Vive aquí, en la hoja MORE

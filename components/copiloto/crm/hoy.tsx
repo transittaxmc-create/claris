@@ -17,7 +17,6 @@ import { addDaysKey, fmtClock, money, openRes, parseTimeParts, todayKey } from "
 import { tx, txText } from "./i18n"
 import { NavLogos, PayLogo } from "./logos"
 import { useNavApp } from "./nav-app"
-import { RecordingIndicator } from "../recording-indicator"
 import { chargeTotal } from "./sheets"
 import { vehiclePhotoSrc, type CRMReservation } from "./types"
 import { STAGE_FLOW, STAGE_NAMES, completionPatch, stageBtnLabel, stageButtonPress } from "@/lib/crm/stage"
@@ -218,7 +217,6 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
 
   return (
     <>
-      <RecordingIndicator />
       {current && (
         <section
           className="hero"

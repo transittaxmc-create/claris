@@ -40,8 +40,8 @@ test("§162 cableado: ruta full.access, UI un switch todos, lectura con escritur
   assert.match(svc, /if \(canWrite\) \{[\s\S]*allowed\.add\("github\.read"\)/)
 })
 
-test("§162 pantalla grande y estable: 21px (orden vigente letra grande), sin scroll suave que salte", () => {
+test("§162 pantalla grande y estable: 18px medio (Miguel 2026-12-14: legible, no tan grande), sin scroll suave que salte", () => {
   const ui = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
-  assert.match(ui, /text-\[21px\] leading-9/)
+  assert.match(ui, /text-\[18px\] leading-7/)
   assert.doesNotMatch(ui, /behavior: "smooth"/)
 })

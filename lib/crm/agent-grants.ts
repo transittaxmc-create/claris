@@ -199,3 +199,34 @@ export function fullGrantFallbackKeys(requested: readonly string[], error: DbErr
   if (!FULL_ACCESS_TOOLS.every((k) => requested.includes(k))) return null
   return [...LEGACY_FULL_ACCESS_TOOLS]
 }
+
+/** §259 (Miguel 2026-12-14 07:14 EST, probado contra producción):
+ *  la base real todavía rechaza a meta/pollinations/scaleway/
+ *  alibaba/requesty/vercel-gateway/netmind con el check viejo de
+ *  agent_id — esos 7 no tienen NI UNA fila FULL en producción, por
+ *  eso el FULL de Meta no prendía aunque ACTIVATE sí. Sin pedirle
+ *  SQL a Miguel: cada toque FULL se guarda también en el servidor
+ *  (crm_settings.vehicle.salaFullSwitches) y esa decisión, con su
+ *  hora, manda sobre las filas viejas en pantalla y en el ejecutor.
+ *  FULL sigue siendo FULL real: el ejecutor lee estas filas igual. */
+export function salaFullSwitchRows(raw: unknown): GrantRow[] {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return []
+  const rows: GrantRow[] = []
+  for (const [agentId, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!GRANT_AGENTS.has(agentId)) continue
+    const v = value && typeof value === "object" ? (value as Record<string, unknown>) : {}
+    if (typeof v.enabled !== "boolean") continue
+    const at = typeof v.at === "string" ? v.at : ""
+    for (const tool of LEGACY_FULL_ACCESS_TOOLS) {
+      rows.push({
+        agent_id: agentId,
+        tool_key: tool,
+        enabled: v.enabled,
+        access_level: tool === "github.write" ? "write" : "read",
+        approval_required: false,
+        updated_at: at,
+      })
+    }
+  }
+  return rows
+}

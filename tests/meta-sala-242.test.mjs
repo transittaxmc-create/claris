@@ -31,7 +31,14 @@ test("§242 despacho sin sustitución, firma ruta/modelo/ms", () => {
   // base distinta se rechaza sin sustitución silenciosa.
   assert.match(chat, /baseModel\(returnedModel\) !== baseModel\(resolved\.model\)/)
   assert.match(chat, /elapsedMs: Date\.now\(\) - opts\.start/)
-  assert.match(chat, /max_tokens: 400/)
+  // §259: Ember razona obligatorio y ese razonamiento cuenta en
+  // max_tokens — el tope 400 lo cortaba vacío (finish_reason=length,
+  // probado en vivo 2026-12-14). Tope real 2400 + effort low en
+  // OpenRouter + reintento mismo modelo 4800 si vacío.
+  assert.match(chat, /__maxTokens \|\| 2400/)
+  assert.match(chat, /reasoning: \{ effort: "low" \}/)
+  assert.match(chat, /__maxTokens = 4800/)
+  assert.doesNotMatch(chat, /max_tokens: 400/)
   assert.doesNotMatch(chat, /answerWithMeta[\s\S]{0,3000}Could not generate/)
 })
 

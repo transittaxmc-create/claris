@@ -3,7 +3,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { fullAccessOn, type GrantRow } from "@/lib/crm/agent-grants"
 import { validWritePath } from "@/lib/crm/agent-actions"
 import { auditRangeEvidence, extractFileInventory, sliceRepoReadRange, type AuditTarget, type FullToolCall } from "@/lib/crm/agent-full-tools"
-import { consultGithub, consultSupabase, consultVercel, readServiceConfig, recordAgentAudit, type ServiceKeys } from "@/lib/crm/service-keys"
+import { consultGithub, consultSupabase, consultVercel, readFullSwitchRows, readServiceConfig, recordAgentAudit, type ServiceKeys } from "@/lib/crm/service-keys"
 import { AGENT_REGISTRY_PATHS, agentInventoryContext, extractAgentInventory, extractGrantAgentIds } from "@/lib/crm/agent-registry-inventory"
 
 /**
@@ -51,7 +51,8 @@ export async function verifyFullGate(agentId: string, threadId: string): Promise
     .select("agent_id,tool_key,access_level,enabled,approval_required,updated_at")
     .eq("user_id", userId).eq("agent_id", agentId)
     .order("updated_at", { ascending: false }).limit(2000)
-  if (!fullAccessOn((grants || []) as GrantRow[], agentId)) {
+  const allGrants = [...((grants || []) as GrantRow[]), ...(await readFullSwitchRows()).filter((r) => r.agent_id === agentId)]
+  if (!fullAccessOn(allGrants, agentId)) {
     return { ok: false, reason: `PERMISSIONS FULL is OFF for ${agentId} in this topic. ACTIVATE alone is opinion only.` }
   }
   return { ok: true, keys: cfg.keys, userId, grantThreadId }

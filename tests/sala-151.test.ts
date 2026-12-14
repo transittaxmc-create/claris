@@ -5,10 +5,11 @@ import test from "node:test"
 const ui = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
 const route = readFileSync("app/api/ai-chat/route.ts", "utf8")
 
-test("§151 WhatsApp bubbles: Miguel right, agents left, time inside", () => {
-  assert.match(ui, /max-w-\[96%\] rounded-2xl rounded-tr-md/)
-  assert.match(ui, /w-full max-w-full rounded-2xl rounded-tl-md/)
-  assert.match(ui, /text-\[21px\] leading-9/)
+test("§151/§259 burbujas transparentes extremo a extremo, sin caja encerrada (Miguel 2026-12-14)", () => {
+  assert.match(ui, /min-w-0 w-full max-w-full px-2 py-1\.5/)
+  assert.match(ui, /background: "transparent"/)
+  assert.doesNotMatch(ui, /background: "#D9FDD3"/)
+  assert.match(ui, /text-\[18px\] leading-7/)
   assert.doesNotMatch(ui, /max-w-\[94%\] flex-1/)
 })
 

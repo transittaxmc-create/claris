@@ -1501,30 +1501,49 @@ export function AgentWorkspace() {
     return () => { alive = false }
   }, [accessOpen])
   const masterBusyRef = useRef(false)
-  const toggleMasterService = async () => {
-    // §254 (Miguel 22:06: «el apagar y encender master no funciona»):
-    // cambio INMEDIATO en pantalla al tocar, guardado en servidor y
-    // VERIFICADO releyendo el estado; si el servidor no confirma el
-    // estado tocado, se revierte y se nombra el fallo. Doble toque
-    // no dispara dos guardados que se pisan.
+  // §259 (Miguel 2026-12-14 07:14 EST): el maestro de arriba apaga o
+  // enciende TODOS los switches de una vez — ACTIVATE y FULL de los 21
+  // agentes + acceso a llaves — para no ir uno a uno. Antes solo tocaba
+  // el acceso a llaves y por eso «no estaba trabajando» como maestro.
+  const toggleMasterAll = async () => {
     if (masterBusyRef.current) return
+    const teamId = threadFilter === "all" ? threadId : (teamContextRef.current?.id || threadId)
+    if (!teamId) { setNotice("Master: este tema todavía no tiene hilo en la nube. Envía un mensaje y vuelve a tocar el maestro."); return }
     masterBusyRef.current = true
-    const previous = services
-    const enabled = !(services?.accessEnabled === true)
-    if (previous) setServices({ ...previous, accessEnabled: enabled })
-    setNotice("Master service switch " + (enabled ? "ON" : "OFF") + " — saving…")
+    const rosterNow = threadFilter === "all" ? participantsRef.current : (teamContextRef.current?.participants || [])
+    const allOn = services?.accessEnabled === true && PROVIDER_IDS.every((id) => rosterNow.includes(id)) && PROVIDER_IDS.every((id) => fullOn(id))
+    const enabled = !allOn
+    setNotice("Master " + (enabled ? "ENCENDIENDO" : "APAGANDO") + " todos: ACTIVATE + FULL de los 21 agentes…")
     try {
-      const r = await fetch("/api/crm/settings/service-keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ access: enabled }), signal: AbortSignal.timeout(15000) })
-      const d = await r.json()
-      if (!r.ok) throw new Error(d.error || "save_failed")
+      const svc = await fetch("/api/crm/settings/service-keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ access: enabled }), signal: AbortSignal.timeout(15000) })
+      if (!svc.ok) throw new Error("service_keys")
+      const full = await fetch("/api/agent-tool-permissions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ threadId: teamId, agentIds: PROVIDER_IDS, toolKey: "full.access", enabled }), signal: AbortSignal.timeout(20000) })
+      const fullData = await full.json().catch(() => ({}))
+      if (!full.ok || !fullData.permission) throw new Error("full_bulk")
+      const nextRoster = (enabled ? [...PROVIDER_IDS] : []) as SpecialistId[]
+      if (threadFilter === "all") {
+        participantsRef.current = nextRoster
+        setParticipants(nextRoster)
+        persistLocalThread(teamId, nextRoster)
+        await saveCloud(teamId, nextRoster, messages)
+      } else if (teamContextRef.current) {
+        teamContextRef.current = { ...teamContextRef.current, participants: nextRoster }
+        persistLocalThread(teamId, nextRoster)
+        await saveCloud(teamId, nextRoster, teamContextRef.current.messages, teamContextRef.current.topicNotes, teamContextRef.current.mode, teamContextRef.current.coordinatorId)
+      }
+      setPermissions((current) => {
+        const next = { ...current }
+        for (const id of PROVIDER_IDS) for (const k of FULL_TOOLS) next[`${id}:${k}`] = enabled
+        return next
+      })
       const check = await fetch("/api/crm/settings/service-keys", { cache: "no-store", signal: AbortSignal.timeout(15000) })
-      const verified = await check.json()
-      if (!check.ok || verified?.accessEnabled !== enabled) throw new Error("master_not_confirmed")
-      setServices(verified)
-      setNotice("Master service switch " + (enabled ? "ON" : "OFF") + " — saved on the server." + (enabled ? "" : " No agent can use service keys now."))
+      const verified = await check.json().catch(() => null)
+      if (check.ok && verified) setServices(verified)
+      setNotice(enabled
+        ? "Master ENCENDIDO: ACTIVATE + FULL de los 21 agentes ON y acceso a llaves ON — guardado en el servidor."
+        : "Master APAGADO: ACTIVATE + FULL de los 21 agentes OFF y acceso a llaves OFF — guardado en el servidor.")
     } catch {
-      setServices(previous)
-      setNotice("Could not save the master service switch. Nothing changed.")
+      setNotice("Master no se pudo guardar completo. Revisa tu conexión y vuelve a tocarlo; ningún switch se dice cambiado sin guardar.")
     } finally { masterBusyRef.current = false }
   }
   const hasReadGrant = Object.values(permissions).some(Boolean)
@@ -3025,8 +3044,8 @@ export function AgentWorkspace() {
               </div>
               <p className="px-2 pb-2 text-[14px] leading-4 text-slate-500"><strong>Enciende 1, 2 o 3 agentes</strong> con ACTIVATE y hablan en este mismo chat, cada uno con su cuadrito y su respuesta firmada. <strong>ACTIVATE</strong> = participa y opina. <strong>PERMISSIONS FULL</strong> = real server tools under your instruction: registry, search/read repo, modify files (branch+PR, or direct to main), compile via CI, subir a main/deploy only when you authorize publishing, Vercel/Supabase operative. Opinion only without FULL: it does not touch code. Tap a name (Chat) to open its own conversation.</p>
               <div className={"mb-2 flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 " + (services?.accessEnabled ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900")}>
-                <span className="text-[15px] font-bold">Master service switch: {services?.accessEnabled ? "ON — FULL puede usar herramientas reales" : "OFF — FULL no puede tocar repo/servicios"}</span>
-                <button type="button" onClick={() => void toggleMasterService()} className="min-h-10 shrink-0 rounded-full bg-[#173B63] px-4 text-[15px] font-bold text-white">{services?.accessEnabled ? "Apagar" : "Encender"}</button>
+                <span className="text-[15px] font-bold">Master — todos los switches: {services?.accessEnabled ? "acceso a llaves ON" : "acceso a llaves OFF"}. Apagar apaga ACTIVATE + FULL de los 21; Encender los abre todos.</span>
+                <button type="button" onClick={() => void toggleMasterAll()} className="min-h-10 shrink-0 rounded-full bg-[#173B63] px-4 text-[15px] font-bold text-white">{services?.accessEnabled ? "Apagar todos" : "Encender todos"}</button>
               </div>
               <button type="button" onClick={() => void probeActiveAgents()} disabled={probing} className="mb-2 min-h-10 w-full rounded-full border border-slate-300 px-4 text-[15px] font-bold text-slate-700 disabled:opacity-50">{probing ? "Probando activos…" : "Probar activos (ms reales + modelo)"}</button>
               {/* §252: el aviso del switch se ve DENTRO del menú; antes
@@ -3126,9 +3145,9 @@ export function AgentWorkspace() {
           </div>
           <div className="mt-3 rounded-xl border border-slate-800 bg-[#0E2C4E] p-3">
             <div className="flex items-center justify-between gap-3">
-              <div><div className="text-[15px] font-bold text-slate-100">Master service switch</div>
+              <div><div className="text-[15px] font-bold text-slate-100">Master — todos los switches</div>
               <div className="text-[14px] leading-4 text-slate-500">{services?.accessEnabled ? "ON — agents with FULL may use the service keys for your exact authorized instruction." : "OFF — no agent can use GitHub/Vercel/Supabase keys, even with FULL on."}</div></div>
-              <button type="button" role="switch" aria-checked={services?.accessEnabled === true} aria-label="Master service switch" onClick={() => void toggleMasterService()} className={"relative h-9 w-16 shrink-0 rounded-full " + (services?.accessEnabled ? "bg-emerald-500" : "bg-slate-600")}><span className={"absolute top-1 h-7 w-7 rounded-full bg-white " + (services?.accessEnabled ? "left-8" : "left-1")} /></button>
+              <button type="button" role="switch" aria-checked={services?.accessEnabled === true} aria-label="Master: apagar o encender todos los switches ACTIVATE y FULL" onClick={() => void toggleMasterAll()} className={"relative h-9 w-16 shrink-0 rounded-full " + (services?.accessEnabled ? "bg-emerald-500" : "bg-slate-600")}><span className={"absolute top-1 h-7 w-7 rounded-full bg-white " + (services?.accessEnabled ? "left-8" : "left-1")} /></button>
             </div>
             <div className="mt-3 text-[15px] font-bold text-slate-100">Who did what — agent audit</div>
             {agentAudit.length ? <div className="mt-1 max-h-48 space-y-1 overflow-y-auto">{agentAudit.map((e, i) => <div key={i} className="rounded-lg bg-[#0A2038] px-2.5 py-1.5 text-[14px] leading-4 text-slate-300"><strong>{AGENT_NAMES[e.agent as ProviderId] || e.agent}</strong> · {e.kind} · {e.at ? new Date(e.at).toLocaleString() : ""}<br />{e.text}</div>)}</div>
@@ -3381,28 +3400,8 @@ export function AgentWorkspace() {
                     <button type="button" onClick={returnToTeamChat} className="min-h-10 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-[14px] font-semibold text-slate-700 hover:bg-slate-100">Team chat</button>
                   </div>
                 )}
-                {/* §257 (Miguel 22:39: «un cuadrito donde se vea el que está trabajando… no media pantalla… se frisa… rejuego»): UN cuadrito pequeño de altura FIJA con quién trabaja y su línea real. Altura constante trabaje quien trabaje: al parar uno o dos agentes a la vez no hay salto, overlay ni freeze; la conversación manda. */}
-                <div className="mx-auto w-full max-w-[1440px] px-1 pb-1 pt-1 sm:px-3" aria-label="Quién está trabajando">
-                  <div className="h-[54px] overflow-hidden rounded-xl border border-slate-200 bg-white px-2.5 py-1 shadow-sm" aria-live="polite">
-                    {workingIds.length || awaitingAmaniAt ? (
-                      <div className="space-y-0.5">
-                        {[...workingIds, ...(awaitingAmaniAt && !workingIds.includes("muse") ? ["muse" as ProviderId] : [])].slice(0, 2).map((id) => {
-                          const since = workingIds.includes(id) ? workingSince[id] : awaitingAmaniAt
-                          const secs = since ? Math.max(0, Math.floor((nowTick - since) / 1000)) : 0
-                          return (
-                            <div key={id} className="truncate text-[14px] font-semibold leading-5 text-emerald-700">
-                              ● {AGENT_NAMES[id]}{isFull(id) ? " · FULL" : ""} · {secs}s · {workingIds.includes(id) ? (lastMovement(id) || "trabajando — esperando su primer paso real…") : "mensaje en su Gateway — esperando respuesta firmada"}
-                            </div>
-                          )
-                        })}
-                        {(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) > 2 && (
-                          <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">+{(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) - 2} más trabajando</div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">○ Nadie trabajando — esperando tu mensaje</div>
-                    )}
-                  </div>
+                {/* §259 (foto Miguel 2026-12-14 07:04 EST): el cuadrito §258 vivía DENTRO del scroll, antes de los mensajes — al bajar al final de la conversación quedaba arriba, fuera de pantalla, y en reposo no se veía. Ahora va FIJO entre la conversación y el composer (abajo, fuera del scroll): siempre visible, reposo y trabajando, altura constante 54px, sin tapar ni saltar. Aquí dentro del scroll quedan solo Pausar y la tarjeta de aprobación. */}
+                <div className="mx-auto w-full max-w-[1440px] px-1 pb-1 pt-1 sm:px-3">
                   {sending && !livePaused && (
                     <div className="mt-1 flex gap-2">
                       <button type="button" onClick={pauseLive} className="min-h-8 rounded-full border border-slate-300 bg-white px-3 text-[14px] font-bold text-[#172B45]">⏸ Pausar</button>
@@ -3445,15 +3444,13 @@ export function AgentWorkspace() {
                   const displayTime = message.role === "assistant" && message.provenance?.issuedAt ? new Date(message.provenance.issuedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : message.time
                   return (
                     <div key={message.id} id={"sala-msg-" + message.id} className={isOwnerMessage ? "flex justify-end" : "flex items-start gap-2.5"}>
-                      <div className={"min-w-0 px-3.5 py-2.5 shadow-sm " + (isOwnerMessage ? "max-w-[96%] rounded-2xl rounded-tr-md text-[#0B2A4A] sm:max-w-[88%]" : "w-full max-w-full rounded-2xl rounded-tl-md text-[#172B45]")}
-                        style={isOwnerMessage
-                          ? { background: "#D9FDD3", boxShadow: "inset 0 0 0 1px #BFE8B8" }
-                          : message.role === "assistant"
-                            ? { background: "#FFFFFF", boxShadow: "inset 3px 0 0 " + (agentColor || "#4B78A8") + ", inset 0 0 0 1px #E3EAF2" }
-                            : { background: "#F1F5F9", boxShadow: "inset 3px 0 0 #94A3B8, inset 0 0 0 1px #E2E8F0" }}>
-                        {(threadFilter === "all" && (message.role === "assistant" || !isOwnerMessage)) && (
+                      {/* §259 (Miguel 2026-12-14 07:13–07:14 EST): sin marco pesado ni caja encerrada — fondo transparente como este chat/WhatsApp, extremo a extremo, label pequeño arriba dentro; así se ahorra espacio para la conversación y para escribir. Quién habla se sabe por la etiqueta de color, no por la caja. */}
+                      <div className={"min-w-0 w-full max-w-full px-2 py-1.5 " + (isOwnerMessage ? "rounded-2xl rounded-tr-md text-[#0B2A4A]" : "rounded-2xl rounded-tl-md text-[#172B45]")}
+                        style={{ background: "transparent" }}>
+                        {/* §259 (Miguel 2026-12-14 07:12–07:13 EST): etiqueta pequeña arriba dentro de cada burbuja con el nombre de quién habla — Amani, DeepSeek, You — para seguir la conversación sin confundir agentes. */}
+                        {(
                           <div className="mb-0.5 flex items-baseline gap-2">
-                            <span className="text-[15px] font-bold" style={{ color: agentColor || (userOrigin === "amani" ? "#14B8A6" : "#94A3B8") }}>{label}</span>
+                            <span className="text-[14px] font-bold" style={{ color: isOwnerMessage ? "#3F7A34" : agentColor || (userOrigin === "amani" ? "#14B8A6" : "#94A3B8") }}>{label}</span>
                             {message.provenanceVerified === false && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[14px] font-semibold text-amber-800">Legacy · unverified</span>}
                             {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[11px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
                           </div>
@@ -3461,7 +3458,8 @@ export function AgentWorkspace() {
                         {message.attachment && (message.attachment.type.startsWith("image/")
                           ? <img src={message.attachment.dataUrl} alt={message.attachment.name} className="mb-1 max-h-64 w-auto max-w-full rounded-xl" />
                           : <a href={message.attachment.dataUrl} download={message.attachment.name} className="mb-1 block rounded-xl bg-white/70 px-3 py-2 text-[14px] font-bold text-[#173B63] underline">📎 {message.attachment.name}</a>)}
-                        <div style={{ fontSize: Math.round(21 * fontScale) + "px", lineHeight: 1.55 }} className={"break-words text-[21px] leading-9 " + (isOwnerMessage ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
+                        {/* §259 letra media (Miguel 2026-12-14 07:11 EST): base 18px legible, no tan grande como los 21px anteriores; A−/A+ sigue mandando (15–25px). */}
+                        <div style={{ fontSize: Math.round(18 * fontScale) + "px", lineHeight: 1.5 }} className={"break-words text-[18px] leading-7 " + (isOwnerMessage ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
                         {/* §151: quiet WhatsApp foot — copy the answer to
                             use it, pin it, and the time. No toolbar. */}
                         <div className="mt-1 flex flex-wrap items-center justify-end gap-1">
@@ -3481,13 +3479,38 @@ export function AgentWorkspace() {
                 </div>
                 <div ref={bottomRef} aria-hidden="true" className="h-px" />
               </div>
+              {/* §259 cuadrito FIJO de quién trabaja: fuera del scroll, pegado sobre el composer. Reposo: «○ Nadie trabajando — esperando tu mensaje». Trabajando: ● nombre · FULL · segundos · línea real. Altura constante: parar uno o dos agentes no mueve nada. */}
+              <div className="z-30 shrink-0 px-2.5 pb-1 pt-1 sm:px-5" style={{ background: "#EFEAE2" }} aria-label="Quién está trabajando">
+                <div className="mx-auto w-full max-w-[1400px]">
+                    <div className="h-[54px] overflow-hidden rounded-xl border border-slate-200 bg-white px-2.5 py-1 shadow-sm" aria-live="polite">
+                      {workingIds.length || awaitingAmaniAt ? (
+                        <div className="space-y-0.5">
+                          {[...workingIds, ...(awaitingAmaniAt && !workingIds.includes("muse") ? ["muse" as ProviderId] : [])].slice(0, 2).map((id) => {
+                            const since = workingIds.includes(id) ? workingSince[id] : awaitingAmaniAt
+                            const secs = since ? Math.max(0, Math.floor((nowTick - since) / 1000)) : 0
+                            return (
+                              <div key={id} className="truncate text-[14px] font-semibold leading-5 text-emerald-700">
+                                ● {AGENT_NAMES[id]}{isFull(id) ? " · FULL" : ""} · {secs}s · {workingIds.includes(id) ? (lastMovement(id) || "trabajando — esperando su primer paso real…") : "mensaje en su Gateway — esperando respuesta firmada"}
+                              </div>
+                            )
+                          })}
+                          {(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) > 2 && (
+                            <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">+{(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) - 2} más trabajando</div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">○ Nadie trabajando — esperando tu mensaje</div>
+                      )}
+                    </div>
+                </div>
+              </div>
               {!atBottom && messages.length > 0 && (
-                <button type="button" onClick={jumpToLatest} className="fixed bottom-28 right-4 z-30 flex items-center gap-2 rounded-lg bg-[#F5C518] px-3 py-2 text-[14px] font-bold text-[#0B2A4A] shadow-lg" aria-label="Ir al último mensaje">
+                <button type="button" onClick={jumpToLatest} className="fixed bottom-44 right-4 z-30 flex items-center gap-2 rounded-lg bg-[#F5C518] px-3 py-2 text-[14px] font-bold text-[#0B2A4A] shadow-lg" aria-label="Ir al último mensaje">
                   ↓ Latest{messages.length - seenCount > 0 ? " · " + (messages.length - seenCount) + " new" : ""}
                 </button>
               )}
 
-              <div className="z-30 mt-auto shrink-0 border-t border-slate-200 bg-white px-2.5 pb-1 pt-1.5 sm:px-5" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 4px)" }} aria-label="Write a message">
+              <div className="z-30 mt-auto shrink-0 border-t border-slate-200 bg-white px-1.5 pb-1 pt-1.5 sm:px-5" style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 4px)" }} aria-label="Write a message">
                 <div className="mx-auto w-full max-w-[1400px]">
                   {/* §113 (Parte 1.1): the typing indicator — while a
                       round runs, the bar names exactly who is writing
@@ -3537,14 +3560,14 @@ export function AgentWorkspace() {
                       <button type="button" onClick={() => setAttachment(null)} aria-label="Quitar adjunto" className="min-h-10 shrink-0 rounded-full bg-white px-3 text-[15px] font-bold text-rose-700 ring-1 ring-rose-200">Quitar</button>
                     </div>
                   )}
-                  <div className="flex items-end gap-2 rounded-[24px] border border-slate-200 bg-white p-2.5 shadow-[0_12px_32px_rgba(24,50,80,0.10)] focus-within:border-[#4B78A8] focus-within:ring-4 focus-within:ring-blue-100">
+                  <div className="flex items-end gap-1.5 rounded-[24px] border border-slate-200 bg-white p-1.5 focus-within:border-[#4B78A8] focus-within:ring-4 focus-within:ring-blue-100">
                     <input ref={fileInputRef} type="file" accept="image/*,.pdf,.txt" className="hidden" aria-label="Adjuntar foto o archivo" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pickAttachment(f) }} />
                     <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Add photo or file" title="Add photo or file" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white hover:bg-[#214D7A]"><Plus size={24} /></button>
                     <button type="button" onClick={listening ? stopVoice : () => void startVoice()} aria-label={listening ? "Stop voice input" : "Start voice input"} className={"relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full " + (listening ? "bg-[#F5C518] text-[#0B2A4A]" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900") + " disabled:opacity-40"}>
                       {listening ? <MicOff size={19} /> : <Mic size={19} />}
                       {listening && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-sky-300 ring-2 ring-[#0C2748]" />}
                     </button>
-                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={2} placeholder={sending ? "Escribe mientras trabajan: «espera», «cambia esto»…" : threadFilter === "all" ? "Message the team…" : "Message " + AGENT_NAMES[threadFilter] + " privately…"} className="max-h-32 min-h-[56px] flex-1 resize-y bg-transparent px-3 py-1.5 text-[19px] leading-7 text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-50" />
+                    <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} rows={2} placeholder={sending ? "Escribe mientras trabajan: «espera», «cambia esto»…" : threadFilter === "all" ? "Message the team…" : "Message " + AGENT_NAMES[threadFilter] + " privately…"} className="max-h-32 min-h-[48px] flex-1 resize-y bg-transparent px-2 py-1.5 text-[18px] leading-7 text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-50" />
                     <button type="button" onClick={() => setVoiceReply((value) => !value)} className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-full " + (voiceReply ? "bg-[#F5C518]/20 text-[#F5C518]" : "text-slate-500 hover:bg-white/10")} aria-label={voiceReply ? "Turn voice replies off" : "Turn voice replies on"}>{voiceReply ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
                     <button type="button" onClick={() => void send()} disabled={(!input.trim() && !attachment) || !threadId || (threadFilter === "all" && !participants.length && coordinatorId === "none" && mode === "free") || (threadFilter !== "all" && !statuses[threadFilter]?.configured)} className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white shadow-sm hover:bg-[#214D7A] disabled:cursor-not-allowed disabled:opacity-40" aria-label={threadFilter === "all" ? "Send message to team" : "Send private message to " + AGENT_NAMES[threadFilter]}>{sending ? <Loader2 size={19} className="animate-spin" /> : <Send size={19} />}</button>
                   </div>

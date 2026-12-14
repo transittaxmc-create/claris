@@ -144,9 +144,19 @@ export async function POST(req: Request) {
     }
   }
   const row = { ...(id ? { id } : {}), user_id: auth.userId, title: body.title.trim().slice(0, 120) || "New topic", topic_key: topicKey, participant_ids: participants, topic_memory: topicMemory, messages, updated_at: new Date().toISOString() }
-  const result = id
-    ? await auth.supabase.from("agent_threads").upsert(row, { onConflict: "id" }).select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at").single()
-    : await auth.supabase.from("agent_threads").insert(row).select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at").single()
+  const saveRow = (r: typeof row) => id
+    ? auth.supabase.from("agent_threads").upsert(r, { onConflict: "id" }).select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at").single()
+    : auth.supabase.from("agent_threads").insert(r).select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at").single()
+  let result = await saveRow(row)
+  if (result.error && /participants_allowed|23514/.test(String(result.error.message || result.error.code || ""))) {
+    // §259: check viejo de participantes en producción — el roster
+    // completo de Miguel vive en topic_memory.activeAgentIds (la
+    // pantalla y el ejecutor lo leen de ahí); la columna guarda los
+    // que la base vieja admite y el ACTIVATE de todos persiste igual.
+    const LEGACY_PARTICIPANTS = ["muse","deepseek","openai","anthropic","gemini","xai","openrouter","zai","groq","cloudflare","antigravity","siliconflow","mistral","cohere","meta"]
+    const tm = { ...(topicMemory as Record<string, unknown>), activeAgentIds: participants }
+    result = await saveRow({ ...row, participant_ids: participants.filter((x) => LEGACY_PARTICIPANTS.includes(x)), topic_memory: tm })
+  }
   if (result.error || !result.data) {
     console.error("[agent-threads] save failed:", result.error?.code || result.error?.message)
     return NextResponse.json({ error: "thread_memory_save_failed" }, { status: 503 })

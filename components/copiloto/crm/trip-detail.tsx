@@ -98,7 +98,6 @@ import type { CrmCtx } from "./ctx"
 import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchHereWeGo, launchTomTomGo, money, navGoogleLink, navWazeLink, parseTimeParts, todayKey, type LatLng } from "./helpers"
 import { tx } from "./i18n"
 import { scrollToLiveMap, useNavApp } from "./nav-app"
-import { RecordingIndicator } from "../recording-indicator"
 import { CrmPhotosBlock } from "./photos-block"
 import { SuggestedPricePanel, chargeTotal, tipOf, waitFeeOf } from "./sheets"
 import { TripMapBlock } from "./trip-map"
@@ -1037,7 +1036,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   return (
     <div className="tdscreen">
       <div className="tdwrap">
-        <RecordingIndicator />
         {/* §171: si ESTE teléfono no tiene sesión, la etapa que
             toque aquí NO llega al otro — se dice aquí mismo, donde
             trabaja, no escondido detrás de la hoja. */}

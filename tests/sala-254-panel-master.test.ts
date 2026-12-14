@@ -12,11 +12,12 @@ test("§254 panel Agents a todo el ancho, sin corte a la derecha (foto 22:06)", 
   assert.match(src, /ml-auto flex shrink-0 items-center gap-3/)
 })
 
-test("§254 master apaga/enciende: inmediato, verificado, sin doble toque", () => {
+test("§254+§259 master apaga/enciende TODOS: ACTIVATE+FULL de los 21, sin doble toque", () => {
   assert.match(src, /masterBusyRef/)
-  assert.match(src, /setServices\(\{ \.\.\.previous, accessEnabled: enabled \}\)/)
-  assert.match(src, /master_not_confirmed/)
-  assert.match(src, /verified\?\.accessEnabled !== enabled/)
+  assert.match(src, /toggleMasterAll/)
+  assert.match(src, /agentIds: PROVIDER_IDS, toolKey: "full\.access", enabled/)
+  assert.match(src, /const nextRoster = \(enabled \? \[\.\.\.PROVIDER_IDS\] : \[\]\)/)
+  assert.match(src, /Master ENCENDIDO: ACTIVATE \+ FULL de los 21/)
 })
 
 test("§254 medición viewport iPhone: la fila de switches cabe", () => {

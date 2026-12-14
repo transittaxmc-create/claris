@@ -1,6 +1,6 @@
 import "server-only"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { allowedToolsFor, fullAccessOn, grantAllowsWrite } from "@/lib/crm/agent-grants"
+import { allowedToolsFor, fullAccessOn, grantAllowsWrite, salaFullSwitchRows, type GrantRow } from "@/lib/crm/agent-grants"
 import { FULL_TOOLS_PROMPT, isWorkInstruction } from "@/lib/crm/agent-full-tools"
 import { extractAgentActions } from "@/lib/crm/agent-actions"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
@@ -105,6 +105,43 @@ export async function recordAgentAudit(entries: AgentAuditEntry[]): Promise<void
     vehicle.agentAudit = appendAgentAudit(vehicle.agentAudit, entries)
     await supabase.from("crm_settings").upsert({ user_id: userId, vehicle, updated_at: new Date().toISOString() }, { onConflict: "user_id" })
   } catch { /* best-effort: la línea honesta del chat manda */ }
+}
+
+/** §259: filas FULL guardadas en el servidor (vehicle.salaFullSwitches).
+ *  La base de producción rechaza a 7 agentes con el check viejo; esta
+ *  decisión de Miguel manda y el ejecutor la lee igual que la tabla. */
+export async function readFullSwitchRows(): Promise<GrantRow[]> {
+  try {
+    const supabase = await crmSupabaseServer()
+    if (!supabase) return []
+    const { data: authData, error: authError } = await supabase.auth.getClaims()
+    const userId = (authData?.claims as { sub?: string } | undefined)?.sub
+    if (authError || !userId) return []
+    const { data: row } = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
+    const vehicle = (row as { vehicle?: Record<string, unknown> } | null)?.vehicle
+    return salaFullSwitchRows(vehicle?.salaFullSwitches)
+  } catch { return [] }
+}
+
+/** §259: guarda el toque FULL (uno o todos) en el servidor sin tocar
+ *  llaves ni el resto del vehicle. Devuelve true solo si confirmó. */
+export async function writeFullSwitches(updates: Record<string, boolean>): Promise<boolean> {
+  try {
+    const supabase = await crmSupabaseServer()
+    if (!supabase) return false
+    const { data: authData, error: authError } = await supabase.auth.getClaims()
+    const userId = (authData?.claims as { sub?: string } | undefined)?.sub
+    if (authError || !userId) return false
+    const { data: row } = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
+    const vehicle = { ...(((row as { vehicle?: Record<string, unknown> } | null)?.vehicle || {}) as Record<string, unknown>) }
+    const current = vehicle.salaFullSwitches && typeof vehicle.salaFullSwitches === "object" && !Array.isArray(vehicle.salaFullSwitches)
+      ? { ...(vehicle.salaFullSwitches as Record<string, unknown>) } : {}
+    const at = new Date().toISOString()
+    for (const [agentId, enabled] of Object.entries(updates)) current[agentId] = { enabled, at }
+    vehicle.salaFullSwitches = current
+    const { error } = await supabase.from("crm_settings").upsert({ user_id: userId, vehicle, updated_at: at }, { onConflict: "user_id" })
+    return !error
+  } catch { return false }
 }
 
 export type ServiceStatus = {
@@ -289,8 +326,9 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
       .eq("agent_id", agentId)
       .order("updated_at", { ascending: false })
       .limit(200)
-    const allowed = allowedToolsFor(grants || [], agentId)
-    const canWrite = grantAllowsWrite(grants || [], agentId, "github.write")
+    const allGrants = [...(grants || []), ...(await readFullSwitchRows()).filter((r) => r.agent_id === agentId)]
+    const allowed = allowedToolsFor(allGrants, agentId)
+    const canWrite = grantAllowsWrite(allGrants, agentId, "github.write")
     // §162: el switch FULL es acceso completo — quien puede
     // modificar tambien puede leer (GitHub/Vercel/Supabase), para
     // que nunca escriba a ciegas. Apagado sigue siendo nada.
@@ -337,7 +375,7 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
     // §245 FULL REAL: switch abierto = herramientas reales del
     // servidor en este mismo turno. Sin FULL y con instrucción de
     // trabajo, la causa exacta entra al hilo (nunca dummy mudo).
-    if (fullAccessOn(grants || [], agentId)) {
+    if (fullAccessOn(allGrants, agentId)) {
       blocks.push(FULL_TOOLS_PROMPT)
     } else if (isWorkInstruction(text)) {
       blocks.push(

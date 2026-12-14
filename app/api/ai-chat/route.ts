@@ -622,13 +622,29 @@ async function answerWithMeta(opts: {
     const routeLabel = resolved.route === "meta-direct" ? "Meta direct" : "Meta via OpenRouter"
     const modelName = resolved.model.includes("spark") ? "Muse Spark 1.3 (Meta direct)" : resolved.route === "meta-direct" ? "Muse Ember 1.1 (Meta direct)" : "Muse Ember 1.1 (Meta via OpenRouter)"
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 12000)
+    const timer = setTimeout(() => controller.abort(), 25000)
     try {
+      // §259 (foto Miguel 2026-12-14 07:04 EST, Meta vacío otra vez):
+      // causa probada en vivo contra OpenRouter — Ember razona de
+      // forma OBLIGATORIA antes de escribir («Reasoning is mandatory
+      // for this endpoint and cannot be disabled», HTTP 400 al
+      // apagarlo) y ese razonamiento cuenta dentro de max_tokens:
+      // un «Hi» gastó 398 tokens de razonamiento y con el tope viejo
+      // de 400 (los demás agentes llevan 1800) la respuesta moría
+      // finish_reason=length con content vacío. Corrección: tope
+      // real 2400 y, en la ruta OpenRouter, reasoning effort «low»
+      // (probado: inventario concreto con 475 tokens de
+      // razonamiento y texto real; sin effort el razonamiento se
+      // disparó a 2398 y volvió a morir vacío). La ruta directa no
+      // recibe el parámetro reasoning (no consta que su API lo
+      // acepte); lleva el mismo tope real. Si aun así vuelve vacío,
+      // se reintenta UNA vez la MISMA ruta y el MISMO modelo con
+      // 4800 — nunca otro modelo, nunca vacío contado como bueno.
       const response = await fetch(`${resolved.endpoint}/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${resolved.apiKey}` },
         signal: controller.signal,
-        body: JSON.stringify({ model: resolved.model, messages: chatMessages, temperature: 0.35, max_tokens: 400, ...(streamEmit() ? { stream: true } : {}) }),
+        body: JSON.stringify({ model: resolved.model, messages: chatMessages, temperature: 0.35, max_tokens: (resolved as any).__maxTokens || 2400, ...(resolved.route === "openrouter" ? { reasoning: { effort: "low" } } : {}), ...(streamEmit() && !(resolved as any).__emptyRetried ? { stream: true } : {}) }),
       })
       const emitMeta = streamEmit()
       const streamedMeta = response.ok && emitMeta ? await readProviderStream(response, openAiDeltaFromChunk, emitMeta).catch(() => null) : null
@@ -653,7 +669,7 @@ async function answerWithMeta(opts: {
         }
         return NextResponse.json({ error: `${routeLabel} failed (HTTP ${response.status})${detail ? `: ${detail}` : ""} — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason } : {}), elapsedMs: Date.now() - opts.start }, { status: 502 })
       }
-      if (!data) return NextResponse.json({ error: `${routeLabel} returned invalid JSON — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
+      if (!data) return NextResponse.json({ error: `${routeLabel} returned invalid JSON — model ${resolved.model}; no other model was substituted${fallback ? ` (Meta direct had failed first: ${fallback.reason})` : ""}`, route: resolved.route, model: resolved.model, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason } : {}), elapsedMs: Date.now() - opts.start }, { status: 502 })
       const returnedModel = typeof data.model === "string" ? data.model : ""
       // §245 analítico: OpenRouter puede devolver el mismo modelo
       // declarado sin el sufijo de variante (:free) o con él; eso es
@@ -662,11 +678,29 @@ async function answerWithMeta(opts: {
       const baseModel = (m: string) => m.replace(/:(free|beta|nitro|floor)$/, "")
       if (!returnedModel || baseModel(returnedModel) !== baseModel(resolved.model)) return NextResponse.json({ error: `${routeLabel} returned a different model (${returnedModel || "none"}) than requested (${resolved.model}) — rejected, no silent substitution`, route: resolved.route, model: resolved.model, responseModel: returnedModel || null, elapsedMs: Date.now() - opts.start }, { status: 502 })
       const reply = data?.choices?.[0]?.message?.content
-      if (typeof reply !== "string" || !reply.trim()) return NextResponse.json({ error: `${routeLabel} returned an empty response — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
-      return NextResponse.json({ success: true, provider: "meta", route: resolved.route, source: resolved.source, model: returnedModel, modelName, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason, routeNote: `Meta direct returned ${fallback.reason}; answered by the declared OpenRouter route` } : {}), elapsedMs: Date.now() - opts.start, reply, activity: opts.activity || [] })
+      if (typeof reply !== "string" || !reply.trim()) {
+        // §259: vacío (típico finish_reason=length con el
+        // razonamiento comiéndose el tope) se reintenta una vez en
+        // la misma ruta/modelo con el doble de tope y sin stream,
+        // para leer finish_reason y usage reales. Si el segundo
+        // intento también viene vacío, el error nombra la causa
+        // exacta y, si hubo caída desde directo, también esa causa
+        // — antes el error vacío la escondía y no se sabía si la
+        // llave directa no existía o había dado 402.
+        if (!(resolved as any).__emptyRetried) {
+          ;(resolved as any).__emptyRetried = true
+          ;(resolved as any).__maxTokens = 4800
+          i -= 1
+          continue
+        }
+        const finish = typeof data?.choices?.[0]?.finish_reason === "string" ? data.choices[0].finish_reason : "unknown"
+        const reasoningTokens = data?.usage?.completion_tokens_details?.reasoning_tokens
+        return NextResponse.json({ error: `${routeLabel} returned an empty response twice (finish_reason=${finish}${typeof reasoningTokens === "number" ? `, reasoning_tokens=${reasoningTokens}` : ""}) — model ${resolved.model}; no other model was substituted${fallback ? ` (Meta direct had failed first: ${fallback.reason})` : ""}`, route: resolved.route, model: resolved.model, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason } : {}), elapsedMs: Date.now() - opts.start }, { status: 502 })
+      }
+      return NextResponse.json({ success: true, provider: "meta", route: resolved.route, source: resolved.source, model: returnedModel, modelName, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason, routeNote: `Meta direct returned ${fallback.reason}; answered by the declared OpenRouter route` } : {}), elapsedMs: Date.now() - opts.start, reply: fallback ? reply + `\n\n[Meta direct falló primero: ${fallback.reason}; respondió la ruta declarada Meta via OpenRouter, mismo modelo Ember 1.1]` : reply, activity: opts.activity || [] })
     } catch {
       if (i + 1 < routes.length) { fallback = { from: resolved.route, reason: "timeout/network" }; continue }
-      return NextResponse.json({ error: `${routeLabel} did not answer within 12 seconds — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
+      return NextResponse.json({ error: `${routeLabel} did not answer within 25 seconds — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
     } finally { clearTimeout(timer) }
   }
   return NextResponse.json({ error: "Meta routes exhausted", elapsedMs: Date.now() - opts.start }, { status: 502 })
