@@ -126,3 +126,28 @@ test("Sala speed budgets are bounded below one minute", () => {
   assert.match(route, /const ANTIGRAVITY_BUDGET_MS = 35000/)
   assert.match(route, /opts\.start \+ 25000/)
 })
+
+
+test("WhatsApp-style reply preserves the quoted message and routes an agent reply only to that agent", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /replyTo\?: \{ messageId: string; senderName: string; preview: string; agentId\?: ProviderId \}/)
+  assert.match(workspace, /const replyOnlyIds = opts\?\.replyTo\?\.agentId \? \[opts\.replyTo\.agentId\] : null/)
+  assert.match(workspace, /const activeIds = replyOnlyIds \|\|/)
+  assert.match(workspace, /WHATSAPP-STYLE REPLY — respond to this exact message/)
+  assert.match(workspace, /Replying to \{replyTarget\.senderName\}/)
+  assert.match(workspace, /setReplyTarget\(\{ messageId: message\.id/)
+})
+
+test("reply metadata is retained in the message history and shown as a quoted bubble", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /opts\?\.replyTo \? \{ replyTo: opts\.replyTo \} : \{\}/)
+  assert.match(workspace, /message\.replyTo && <div/)
+  assert.match(workspace, /message\.replyTo\.preview/)
+})
+
+test("live indicator represents an in-flight provider request, not a fabricated completion percentage", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /solicitud activa al proveedor — esperando respuesta/)
+  assert.match(workspace, /sala-request-sweep/)
+  assert.match(workspace, /AbortSignal\.timeout\(45000\)/)
+})
