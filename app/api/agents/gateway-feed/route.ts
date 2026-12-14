@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { GATEWAY_AGENT_NAMES } from "@/lib/crm/gateway-channel"
+import { extractSalaGatewayText } from "@/lib/crm/sala-bridge"
 
 export const runtime = "nodejs"
 
@@ -43,7 +44,10 @@ export async function GET() {
   const items = (rows || []).map((row: Record<string, unknown>) => {
     const body = row.body && typeof row.body === "object" ? (row.body as Record<string, unknown>) : {}
     const acknowledgement = row.acknowledgement && typeof row.acknowledgement === "object" ? row.acknowledgement as Record<string, unknown> : {}
-    const text = typeof body.text === "string" ? body.text : ""
+    const text = extractSalaGatewayText(body)
+    const rawUrl = typeof body.url === "string" ? body.url.trim() : ""
+    const resourceUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl.slice(0, 2048) : undefined
+    const isReport = ["reporte", "report", "deliverable", "agent_reports"].some((key) => body[key] !== undefined)
     const senderId = String(row.sender_agent_id || "agent")
     const recipientId = String(row.recipient_agent_id || "agent")
     const attachments = Array.isArray(body.attachments) ? body.attachments : body.attachment ? [body.attachment] : []
@@ -59,6 +63,10 @@ export async function GET() {
       acknowledgedBy: typeof acknowledgement.by === "string" ? acknowledgement.by : null,
       hasAttachments: attachments.length > 0,
       preview: text.replace(/\\s+/g, " ").slice(0, 240),
+      content: text,
+      isReport,
+      threadId: typeof body.salaThreadId === "string" ? body.salaThreadId : undefined,
+      resourceUrl,
       time: typeof row.sent_at === "string" ? new Date(row.sent_at).toLocaleString() : "",
     }
   })
