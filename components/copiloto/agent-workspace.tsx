@@ -1971,14 +1971,14 @@ export function AgentWorkspace() {
         ))}
       </div>
       <div>
-        <div className="mb-2 text-[14px] font-semibold tracking-[0.16em] text-slate-400">AGENT GATEWAY · TODOS LOS AGENTES</div>
+        <div className="mb-2 text-[14px] font-semibold tracking-[0.16em] text-slate-400">AGENT GATEWAY · ALL AGENTS</div>
         {gatewayFeed === null && <p className="text-[14px] text-slate-500">Checking Gateway traffic…</p>}
-        {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[14px] leading-4 text-amber-300/80">La bandeja del Gateway no está disponible ({gatewayFeed.reason || "owner-only read unavailable"}). No se puede confirmar desde aquí dónde quedó un mensaje.</p>}
+        {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[14px] leading-4 text-amber-300/80">The Gateway inbox is unavailable ({gatewayFeed.reason || "owner-only read unavailable"}). A message's destination cannot be confirmed here.</p>}
         {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.length === 0 && <p className="text-[14px] text-slate-500">No Gateway exchanges yet.</p>}
         {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.map((item) => (
           <div key={item.id} className="mb-1.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
             <div className="flex items-center justify-between gap-2"><span className="text-[14px] font-bold text-slate-300">{item.from} → {item.to}</span><span className="text-[14px] text-slate-500">{item.time}</span></div>
-            <div className="mb-0.5 flex flex-wrap items-center gap-1.5"><span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] text-slate-400">{item.status || item.type}</span>{item.acknowledgedBy && <span className="text-[10px] text-emerald-300">acuse: {item.acknowledgedBy}</span>}{item.hasAttachments && <span className="text-[10px] text-amber-300">adjunto detectado · sin enlace en esta vista</span>}</div>
+            <div className="mb-0.5 flex flex-wrap items-center gap-1.5"><span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] text-slate-400">{item.status || item.type}</span>{item.acknowledgedBy && <span className="text-[10px] text-emerald-300">ack: {item.acknowledgedBy}</span>}{item.hasAttachments && <span className="text-[10px] text-amber-300">attachment detected · no link in this view</span>}</div>
             <p className="text-[14px] font-medium leading-4 text-slate-200">{item.subject}</p>
             {item.preview && <p className="text-[14px] leading-4 text-slate-500">{item.preview}</p>}
           </div>
@@ -2581,7 +2581,7 @@ export function AgentWorkspace() {
       void saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
       setNotice(why)
     }
-    if (targetedReplyPaused && targetedReplyAgent) { blockedRound(AGENT_NAMES[targetedReplyAgent] + " está en pausa. Reanúdalo para continuar esa conversación; la respuesta no se enviará a otros agentes."); return }
+    if (targetedReplyPaused && targetedReplyAgent) { blockedRound(AGENT_NAMES[targetedReplyAgent] + " is paused. Resume it to continue that conversation; the reply will not be sent to other agents."); return }
     if (!activeIds.length) { blockedRound(routingMode !== "manual" ? "No connected agent is available for automatic routing. Connect a provider key or choose Manual mode and switch on an agent." : pausedNow.length && participants.length ? "Todos los agentes encendidos están en pausa. Reanuda al menos uno para hablar con el equipo." : "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda."); return }
     // §246 punto 46 (Miguel): un agente sin llave NO bloquea la
     // ronda — se salta solo con aviso visible y los demás responden.
@@ -3468,7 +3468,7 @@ export function AgentWorkspace() {
                   {threadFilter === "all" && participants.length > 1 && (
                     <div className="mb-2 flex justify-end">
                       <button type="button" onClick={() => setMultiPanelView((value) => !value)} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-700 shadow-sm hover:bg-slate-50" aria-pressed={multiPanelView}>
-                        {multiPanelView ? "Vista de conversación única" : "Conversaciones lado a lado"}
+                        {multiPanelView ? "Single conversation view" : "Side-by-side conversations"}
                       </button>
                     </div>
                   )}
@@ -3487,12 +3487,12 @@ export function AgentWorkspace() {
                               <AgentAvatar id={id} size={32} />
                               <div className="min-w-0 flex-1">
                                 <div className="truncate text-[14px] font-bold" style={{ color: AGENT_COLORS[id] }}>{AGENT_NAMES[id]}</div>
-                                <div className="text-[11px] text-slate-500">{workingIds.includes(id) ? "Trabajando · " + Math.max(0, Math.floor((nowTick - (workingSince[id] || nowTick)) / 1000)) + "s" : "Conversación individual dentro de este grupo"}</div>
+                                <div className="text-[11px] text-slate-500">{workingIds.includes(id) ? "Working · " + Math.max(0, Math.floor((nowTick - (workingSince[id] || nowTick)) / 1000)) + "s" : "Individual conversation in this group"}</div>
                               </div>
                               {workingIds.includes(id) && <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" aria-label="Solicitud activa" />}
                             </header>
                             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
-                              {columnMessages.length === 0 && <div className="py-8 text-center text-[12px] text-slate-400">Todavía no hay mensajes con {AGENT_NAMES[id]}.</div>}
+                              {columnMessages.length === 0 && <div className="py-8 text-center text-[12px] text-slate-400">No messages with {AGENT_NAMES[id]}.</div>}
                               {columnMessages.map((message) => {
                                 const owner = message.role === "user"
                                 const label = owner ? "Tú" : message.role === "assistant" ? (message.agentName || AGENT_NAMES[id]) : (message.eventSource || AGENT_NAMES[id])
@@ -3513,10 +3513,10 @@ export function AgentWorkspace() {
                               {workingIds.includes(id) && partialText[id] && <div className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900"><strong>{AGENT_NAMES[id]} · en directo:</strong> {partialText[id]}</div>}
                             </div>
                             <div className="shrink-0 border-t border-slate-200 p-2">
-                              {activeReply && <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-[#EEF4FA] px-2 py-1 text-[11px] text-[#315A83]"><span className="min-w-0 truncate">Reply a {activeReply.author}: {clipDigest(activeReply.content, 90)}</span><button type="button" onClick={() => setReplyTarget(null)} aria-label="Cancelar reply">×</button></div>}
+                              {activeReply && <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-[#EEF4FA] px-2 py-1 text-[11px] text-[#315A83]"><span className="min-w-0 truncate">Reply to {activeReply.author}: {clipDigest(activeReply.content, 90)}</span><button type="button" onClick={() => setReplyTarget(null)} aria-label="Cancel reply">×</button></div>}
                               <div className="flex items-end gap-1.5">
-                                <textarea value={panelInputs[id] || ""} onChange={(event) => setPanelInputs((current) => ({ ...current, [id]: event.target.value }))} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendPanelMessage(id) } }} rows={2} placeholder={"Reply a " + AGENT_NAMES[id] + "…"} className="min-h-[52px] min-w-0 flex-1 resize-y rounded-xl border border-slate-200 px-2 py-2 text-[13px] text-slate-800 outline-none focus:border-[#4B78A8]" />
-                                <button type="button" onClick={() => void sendPanelMessage(id)} disabled={!panelInputs[id]?.trim() || sending} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white disabled:opacity-40" aria-label={"Enviar solo a " + AGENT_NAMES[id]}><Send size={15} /></button>
+                                <textarea value={panelInputs[id] || ""} onChange={(event) => setPanelInputs((current) => ({ ...current, [id]: event.target.value }))} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendPanelMessage(id) } }} rows={2} placeholder={"Reply to " + AGENT_NAMES[id] + "…"} className="min-h-[52px] min-w-0 flex-1 resize-y rounded-xl border border-slate-200 px-2 py-2 text-[13px] text-slate-800 outline-none focus:border-[#4B78A8]" />
+                                <button type="button" onClick={() => void sendPanelMessage(id)} disabled={!panelInputs[id]?.trim() || sending} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white disabled:opacity-40" aria-label={"Send only to " + AGENT_NAMES[id]}><Send size={15} /></button>
                               </div>
                             </div>
                           </section>
@@ -3604,8 +3604,8 @@ export function AgentWorkspace() {
                             const signalAt = lastMovementAt[id]
                             const signalFresh = Boolean(isRequestActive && signalAt && nowTick - signalAt <= 5000)
                             const signalText = signalFresh
-                              ? (partialText[id] ? "señal real recibida · " + clipDigest(partialText[id] || "", 72) : lastMovement(id) || "paso real recibido")
-                              : isRequestActive ? "sin señal nueva · esperando respuesta" : "mensaje en su Gateway · esperando respuesta firmada"
+                              ? (partialText[id] ? "live signal received · " + clipDigest(partialText[id] || "", 72) : lastMovement(id) || "paso real recibido")
+                              : isRequestActive ? "no new signal · waiting for response" : "message is in its Gateway · waiting for signed reply"
                             return (
                               <div key={id} className="space-y-0.5">
                                 <div className={"truncate text-[14px] font-semibold leading-5 " + (signalFresh ? "text-emerald-700" : "text-amber-700")}>
@@ -3681,10 +3681,10 @@ export function AgentWorkspace() {
                   {replyTarget && (
                     <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#4B78A8]/25 bg-[#EEF4FA] px-3 py-2">
                       <div className="min-w-0 flex-1 border-l-[3px] border-[#4B78A8] pl-2">
-                        <div className="text-[12px] font-bold text-[#315A83]">Respondiendo a {replyTarget.author}{replyTarget.agentId ? " · solo este agente" : ""}</div>
+                        <div className="text-[12px] font-bold text-[#315A83]">Replying to {replyTarget.author}{replyTarget.agentId ? " · only this agent" : ""}</div>
                         <div className="truncate text-[13px] text-slate-600">{clipDigest(replyTarget.content, 180)}</div>
                       </div>
-                      <button type="button" onClick={() => setReplyTarget(null)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200" aria-label="Cancelar respuesta"><X size={15} /></button>
+                      <button type="button" onClick={() => setReplyTarget(null)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200" aria-label="Cancel reply"><X size={15} /></button>
                     </div>
                   )}
                   {attachment && (
