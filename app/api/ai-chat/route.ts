@@ -204,8 +204,14 @@ async function answerWithAnthropic(opts: {
   }
 
   if (!response.ok) {
-    clearTimeout(timer)
-    const errText = await response.text()
+    let errText = ""
+    try {
+      errText = await response.text()
+      clearTimeout(timer)
+    } catch {
+      clearTimeout(timer)
+      return NextResponse.json({ error: "Anthropic response body could not be read" }, { status: 502 })
+    }
     console.error("[ai-chat] Anthropic API error:", response.status, errText)
     return NextResponse.json(
       { error: `Error en servicio Anthropic AI (${response.status})` },
@@ -214,17 +220,27 @@ async function answerWithAnthropic(opts: {
   }
 
   const emitAnthropic = streamEmit()
-  const streamedAnthropic = emitAnthropic ? await readProviderStream(response, anthropicDeltaFromChunk, emitAnthropic) : null
-  const data = streamedAnthropic ? null : await response.json()
-  const reply =
-    (streamedAnthropic?.text ||
-      (Array.isArray(data?.content)
-        ? data.content
-            .filter((b: { type?: string }) => b?.type === "text")
-            .map((b: { text?: string }) => b.text || "")
-            .join("")
-        : "")) || "Could not generate a response."
+  let streamedAnthropic: any = null
+  let data: any = null
+  try {
+    streamedAnthropic = emitAnthropic ? await readProviderStream(response, anthropicDeltaFromChunk, emitAnthropic) : null
+    data = streamedAnthropic ? null : await response.json()
+  } catch {
+    clearTimeout(timer)
+    return NextResponse.json({ error: "Anthropic response body could not be read" }, { status: 502 })
+  }
   clearTimeout(timer)
+  const reply =
+    streamedAnthropic?.text ||
+    (Array.isArray(data?.content)
+      ? data.content
+          .filter((b: { type?: string }) => b?.type === "text")
+          .map((b: { text?: string }) => b.text || "")
+          .join("")
+      : "")
+  if (!reply.trim()) {
+    return NextResponse.json({ error: "Anthropic returned an empty response" }, { status: 502 })
+  }
   console.log(`[ai-chat] Anthropic response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: "anthropic", reply, activity: opts.activity || [] })
 }
@@ -276,8 +292,14 @@ async function answerWithOpenAICompatible(opts: {
   }
 
   if (!response.ok) {
-    clearTimeout(timer)
-    const errText = await response.text()
+    let errText = ""
+    try {
+      errText = await response.text()
+      clearTimeout(timer)
+    } catch {
+      clearTimeout(timer)
+      return NextResponse.json({ error: `${opts.label} response body could not be read` }, { status: 502 })
+    }
     console.error(`[ai-chat] ${opts.label} API error:`, response.status, errText)
     return NextResponse.json(
       { error: `Error en servicio ${opts.label} AI (${response.status})` },
@@ -286,10 +308,20 @@ async function answerWithOpenAICompatible(opts: {
   }
 
   const emitOai = streamEmit()
-  const streamedOai = emitOai ? await readProviderStream(response, openAiDeltaFromChunk, emitOai) : null
-  const data = streamedOai ? null : await response.json()
-  const reply = streamedOai?.text || data?.choices?.[0]?.message?.content || "Could not generate a response."
+  let streamedOai: any = null
+  let data: any = null
+  try {
+    streamedOai = emitOai ? await readProviderStream(response, openAiDeltaFromChunk, emitOai) : null
+    data = streamedOai ? null : await response.json()
+  } catch {
+    clearTimeout(timer)
+    return NextResponse.json({ error: `${opts.label} response body could not be read` }, { status: 502 })
+  }
   clearTimeout(timer)
+  const reply = streamedOai?.text || data?.choices?.[0]?.message?.content || ""
+  if (typeof reply !== "string" || !reply.trim()) {
+    return NextResponse.json({ error: `${opts.label} returned an empty response` }, { status: 502 })
+  }
   console.log(`[ai-chat] ${opts.label} response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: opts.providerTag, reply, activity: opts.activity || [] })
 }

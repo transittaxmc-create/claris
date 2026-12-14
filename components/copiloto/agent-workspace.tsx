@@ -619,6 +619,7 @@ export function AgentWorkspace() {
   // §252: agentes con un toggle FULL guardándose ahora mismo; una
   // lectura GET que llega tarde no puede revertir ese switch.
   const pendingFullRef = useRef<Set<string>>(new Set())
+  const [savingFullAgents, setSavingFullAgents] = useState<Set<string>>(new Set())
   const [accessOpen, setAccessOpen] = useState(false)
   const [statusError, setStatusError] = useState("")
   const [loginEmail, setLoginEmail] = useState("")
@@ -1615,6 +1616,7 @@ export function AgentWorkspace() {
       return
     }
     pendingFullRef.current.add(agentId)
+    setSavingFullAgents((current) => new Set(current).add(agentId))
     const previous = Object.fromEntries(FULL_TOOLS.map((k) => [k, permissions[`${agentId}:${k}`] === true]))
     setPermissions((current) => {
       const next = { ...current }
@@ -1668,6 +1670,7 @@ export function AgentWorkspace() {
       setNotice("Could not update this agent's FULL access switch. Nothing was granted.")
     } finally {
       pendingFullRef.current.delete(agentId)
+      setSavingFullAgents((current) => { const next = new Set(current); next.delete(agentId); return next })
     }
   }
 
@@ -1679,9 +1682,9 @@ export function AgentWorkspace() {
           <div key={agentId} className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#0A2038] px-3 py-2.5">
             <div className="min-w-0">
               <div className="text-[17px] font-bold leading-6" style={{ color: AGENT_COLORS[agentId] }}>{AGENT_NAMES[agentId]}</div>
-              <div className="text-[15px] leading-5 text-slate-400">{enabled ? "FULL ACCESS ON — puede leer el repo, modificar, compilar (CI), subir a main y deploy con tu palabra de publicar" : "FULL access OFF — opinion only, cannot touch code"}</div>
+              <div className="text-[15px] leading-5 text-slate-400">{enabled ? "FULL ACCESS ON — can read and change code, run CI, and submit a review PR. Merge and deployment still require your explicit approval." : "FULL ACCESS OFF — can discuss and advise, but cannot use project service tools."}</div>
             </div>
-            <button type="button" role="switch" aria-checked={enabled} onClick={() => void setFullAccess(agentId, !enabled)} className={"relative h-9 w-16 shrink-0 rounded-full " + (enabled ? "bg-emerald-500" : "bg-slate-600") + " disabled:opacity-40"} aria-label={`FULL access for ${AGENT_NAMES[agentId]}`}>
+            <button type="button" role="switch" aria-checked={enabled} onClick={() => void setFullAccess(agentId, !enabled)} disabled={savingFullAgents.has(agentId)} className={"relative h-9 w-16 shrink-0 rounded-full " + (enabled ? "bg-emerald-500" : "bg-slate-600") + " disabled:cursor-wait disabled:opacity-50"} aria-label={`FULL access for ${AGENT_NAMES[agentId]}`} aria-busy={savingFullAgents.has(agentId)}>
               <span className={"absolute top-1 h-7 w-7 rounded-full bg-white " + (enabled ? "left-8" : "left-1")} />
             </button>
           </div>
@@ -2465,11 +2468,11 @@ export function AgentWorkspace() {
     await saveCloud(threadId, participants, messages)
   }
 
-  // §113 (Parte 2.4): quoting a past message into the composer —
-  // the thread's own reference gesture. The quote renders as a
+  // §113 (Parte 2.4): applying a past message as a reply context in the composer —
+  // the thread's own reference gesture. The applied reference renders as a
   // blockquote in the formatted view, and the brief instructs the
   // agents to reference earlier points by name the same way.
-  const quoteMessage = (message: ChatMessage) => {
+  const reapplyMessage = (message: ChatMessage) => {
     const label = message.role === "user" ? (salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Sala automation" : "Miguel") : (message.agentName || AGENT_NAMES[message.agentId || "openai"])
     const firstLine = message.content.split("\n").find((line) => line.trim()) || message.content
     setInput((old) => (old ? old + "\n" : "") + "> " + label + ": " + clipDigest(firstLine, 160) + "\n")
@@ -3466,7 +3469,7 @@ export function AgentWorkspace() {
                           {REACTION_EMOJIS.map((emoji) => (
                             <button key={emoji} type="button" onClick={() => void toggleReaction(message.id, emoji)} aria-label={"React " + emoji} aria-pressed={(sala.reactions?.[message.id] || []).includes(emoji)} className={"flex h-7 w-7 items-center justify-center rounded-full text-[15px] " + ((sala.reactions?.[message.id] || []).includes(emoji) ? "bg-[#F5C518]/70" : "opacity-60 hover:bg-slate-900/5 hover:opacity-100")}>{emoji}</button>
                           ))}
-                          <button type="button" onClick={() => quoteMessage(message)} aria-label="Quote this message" title="Quote" className={"flex h-7 items-center rounded-full px-1.5 text-[14px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>Quote</button>
+                          <button type="button" onClick={() => reapplyMessage(message)} aria-label="Re-apply this message as reply context" title="Re-apply" className={"flex h-7 items-center rounded-full px-1.5 text-[14px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>Re-apply</button>
                           <button type="button" onClick={() => { void navigator.clipboard?.writeText(message.content).then(() => { setCopiedId(message.id); window.setTimeout(() => setCopiedId(""), 1600) }).catch(() => {}) }} aria-label="Copy this message" title="Copy" className={"flex h-7 items-center gap-1 rounded-full px-1.5 text-[14px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>{copiedId === message.id ? <><Check size={13} /> Copied</> : <Copy size={13} />}</button>
                           <button type="button" onClick={() => void togglePin(message.id)} aria-label={(sala.pinned || []).includes(message.id) ? "Unpin this message" : "Pin this message"} aria-pressed={(sala.pinned || []).includes(message.id)} title="Pin" className={"flex h-7 w-7 items-center justify-center rounded-full " + ((sala.pinned || []).includes(message.id) ? "bg-[#F5C518] text-[#0B2A4A]" : message.role === "user" ? "text-[#0B2A4A]/60 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}><Pin size={13} /></button>
                           <span className={"pl-1 text-[14px] " + (isOwnerMessage ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>

@@ -51,7 +51,8 @@
     "test:libro": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/libro-motor-223.test.ts tests/libro-day-close.test.ts",
     "test:storage-blocked": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/storage-blocked.test.ts",
     "test:meta-sala": "node --test tests/meta-sala-242.test.mjs",
-    "test:sala-full245": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/sala-full245.test.ts"
+    "test:sala-full245": "node --experimental-strip-types --import ./tests/register-ts.mjs --test tests/sala-full245.test.ts",
+    "test:sala-bridge": "node --experimental-strip-types --test tests/sala-bridge.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

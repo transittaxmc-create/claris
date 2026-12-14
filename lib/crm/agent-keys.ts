@@ -509,7 +509,7 @@ export async function readAgentConfig(): Promise<AgentConfig> {
 }
 
 const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
-  gemini: () => (process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY || "").trim(),
+  gemini: () => (process.env.GEMINI_API_KEY || "").trim(),
   deepseek: () => (process.env.DEEPSEEK_API_KEY || "").trim(),
   anthropic: () => (process.env.ANTHROPIC_API_KEY || "").trim(),
   openai: () => (process.env.OPENAI_API_KEY || "").trim(),

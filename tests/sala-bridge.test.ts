@@ -75,7 +75,7 @@ test("wiring: muse turn deposits to Gateway (no Gemini), workspace imports repli
   assert.match(workspace, /bridgeNotice/)
   const bridgeRoute = readFileSync(new URL("../app/api/agents/sala-bridge/route.ts", import.meta.url), "utf8")
   assert.match(bridgeRoute, /\.eq\("sender_agent_id", "muse"\)/)
-  assert.match(bridgeRoute, /\.in\("recipient_agent_id", \["chatgpt", "muse", "deepseek"/)
+  assert.match(bridgeRoute, /\.in\("recipient_agent_id", \["chatgpt", "muse", "meta", "deepseek"/)
   const bridgeCore = readFileSync(new URL("../lib/crm/sala-bridge.ts", import.meta.url), "utf8")
   assert.match(bridgeCore, /r\.recipient_agent_id !== "chatgpt"/)
   const keys = readFileSync(new URL("../lib/crm/agent-keys.ts", import.meta.url), "utf8")
