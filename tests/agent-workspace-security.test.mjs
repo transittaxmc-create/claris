@@ -102,7 +102,7 @@ test("database migration enables owner RLS and limits permission policies to own
 
 test("local-only browser fallback is explicitly labeled unencrypted and non-archival", () => {
   assert.match(workspace, /Browser localStorage is not encrypted/)
-  assert.match(workspace, /localStorage is not encrypted/)
+  assert.match(workspace, /cloud archiving requires the approved database migration/)
   assert.match(workspace, /cloud archiving requires the approved database migration/)
 })
 
