@@ -1205,7 +1205,7 @@ export function AgentWorkspace() {
             if (!reply.gatewayId || knownA.has(id) || typeof reply.text !== "string" || !reply.text.trim()) continue
             knownA.add(id)
             freshA.push({ id: id + "-event", role: "event", content: (reply.agentName || "Agente") + " recibió la orden por Gateway y respondió en este hilo.", time: timeLabel(), at: Date.parse(reply.sentAt) || Date.now(), eventStatus: "completed", eventSource: (reply.agentName || "Agente") + " · Gateway", eventVerified: true, eventAgentId: reply.agentId })
-            freshA.push({ id, role: "assistant", content: reply.text, time: timeLabel(), agentId: reply.agentId, agentName: reply.agentName })
+            freshA.push({ id, role: "assistant", content: reply.text, time: timeLabel(), agentId: reply.agentId, agentName: reply.agentName, ...(reply.provenance && typeof reply.provenance.provider === "string" && typeof reply.provenance.signature === "string" ? { provenance: reply.provenance as AgentProvenance } : {}) })
           }
           if (freshA.length) {
             const nextA = [...messagesRef.current, ...freshA]
