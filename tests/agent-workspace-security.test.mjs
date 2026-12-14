@@ -638,7 +638,8 @@ test("messages render formatted — code as code — with a dependency-free rend
   assert.match(workspace, /renderInline/)
   assert.match(workspace, /text-\[18px\] leading-7/)
   assert.match(workspace, /Legacy · unverified/)
-  assert.match(workspace, /max-w-\[96%\] rounded-2xl/)
+  assert.match(workspace, /w-full max-w-full px-2 py-1\.5/)
+  assert.match(workspace, /style=\{\{ background: "transparent" \}\}/)
   assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
 })
 
