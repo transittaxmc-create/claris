@@ -3521,7 +3521,6 @@ export function AgentWorkspace() {
                             </div>
                           )
                           })}
-)}
                         </div>
                       ) : (
                         <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">○ Nadie trabajando — esperando tu mensaje</div>
