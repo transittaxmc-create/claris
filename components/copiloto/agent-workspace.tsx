@@ -634,7 +634,7 @@ export function AgentWorkspace() {
   const [staleSha, setStaleSha] = useState<string | null>(null)
   const [staleClosed, setStaleClosed] = useState(false)
   const [input, setInput] = useState("")
-  const [replyTarget, setReplyTarget] = useState<{ id: string; author: string; content: string; agentId?: ProviderId } | null>(null)
+  const [replyTarget, setReplyTarget] = useState<{ id: string; author: string; content: string; agentId?: ProviderId; panelAgentId?: ProviderId } | null>(null)
   const [multiPanelView, setMultiPanelView] = useState(false)
   const [panelInputs, setPanelInputs] = useState<Partial<Record<ProviderId, string>>>({})
   const [sending, setSending] = useState(false)
@@ -2474,10 +2474,10 @@ export function AgentWorkspace() {
   // the thread's own reference gesture. The quote renders as a
   // blockquote in the formatted view, and the brief instructs the
   // agents to reference earlier points by name the same way.
-  const quoteMessage = (message: ChatMessage) => {
+  const quoteMessage = (message: ChatMessage, panelAgentId?: ProviderId) => {
     const author = message.role === "user" ? (salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Sala automation" : "Miguel") : (message.agentName || AGENT_NAMES[message.agentId || "openai"])
     const targetAgentId = message.role === "assistant" ? message.agentId : message.role === "event" ? message.eventAgentId : undefined
-    setReplyTarget({ id: message.id, author, content: message.content, ...(targetAgentId ? { agentId: targetAgentId } : {}) })
+    setReplyTarget({ id: message.id, author, content: message.content, ...(targetAgentId ? { agentId: targetAgentId } : {}), ...(panelAgentId ? { panelAgentId } : {}) })
     setNotice(message.role === "assistant" && message.agentId ? "Reply directed only to " + author + ". Other agents will not receive this continuation." : "Reply linked to the selected message.")
   }
 
@@ -2884,7 +2884,7 @@ export function AgentWorkspace() {
     const content = (panelInputs[panelAgent] || "").trim()
     if (!content || !threadId || sending) return
     const reply = replyTarget
-    const recipient = reply?.agentId || panelAgent
+    const recipient = reply?.agentId || reply?.panelAgentId || panelAgent
     setPanelInputs((current) => ({ ...current, [panelAgent]: "" }))
     setReplyTarget(null)
     await runRound(content, {
@@ -2914,7 +2914,7 @@ export function AgentWorkspace() {
     }
     setInput("")
     if (threadFilter !== "all") await runDirectChat(content, att, reply || undefined)
-    else await runRound(content, { attachment: att, ...(reply ? { replyTo: reply, ...(reply.agentId ? { forceIds: [reply.agentId] } : {}) } : {}) })
+    else await runRound(content, { attachment: att, ...(reply ? { replyTo: reply, ...((reply.agentId || reply.panelAgentId) ? { forceIds: [reply.agentId || reply.panelAgentId as ProviderId], targetAgentId: reply.agentId || reply.panelAgentId } : {}) } : {}) })
   }
 
   const newConversation = () => {
@@ -3479,7 +3479,7 @@ export function AgentWorkspace() {
                           || (message.role === "assistant" && message.agentId === id)
                           || (message.role === "event" && (message.eventAgentId === id || message.eventSource === "workspace" || message.eventSource === "Sala en vivo"))
                         )
-                        const activeReply = replyTarget && (!replyTarget.agentId || replyTarget.agentId === id) ? replyTarget : null
+                        const activeReply = replyTarget && (!replyTarget.agentId || replyTarget.agentId === id) && (!replyTarget.panelAgentId || replyTarget.panelAgentId === id) ? replyTarget : null
                         return (
                           <section key={id} className="flex min-h-[440px] max-h-[68vh] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label={"Conversación con " + AGENT_NAMES[id]}>
                             <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-2.5">
@@ -3503,7 +3503,7 @@ export function AgentWorkspace() {
                                       <div className="whitespace-pre-wrap break-words text-[13px] leading-5 text-slate-700">{message.content}</div>
                                       <div className="mt-1 flex items-center justify-end gap-2 text-[10px] text-slate-400">
                                         <span>{message.time}</span>
-                                        <button type="button" onClick={() => quoteMessage(message)} className="font-semibold text-slate-500 hover:text-slate-900" aria-label={"Responder a " + label}>Reply</button>
+                                        <button type="button" onClick={() => quoteMessage(message, id)} className="font-semibold text-slate-500 hover:text-slate-900" aria-label={"Responder a " + label}>Reply</button>
                                       </div>
                                     </div>
                                   </div>
