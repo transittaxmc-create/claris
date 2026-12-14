@@ -619,6 +619,7 @@ export function AgentWorkspace() {
   // §252: agentes con un toggle FULL guardándose ahora mismo; una
   // lectura GET que llega tarde no puede revertir ese switch.
   const pendingFullRef = useRef<Set<string>>(new Set())
+  const [savingFullAgents, setSavingFullAgents] = useState<Set<string>>(new Set())
   const [accessOpen, setAccessOpen] = useState(false)
   const [statusError, setStatusError] = useState("")
   const [loginEmail, setLoginEmail] = useState("")
@@ -1615,6 +1616,7 @@ export function AgentWorkspace() {
       return
     }
     pendingFullRef.current.add(agentId)
+    setSavingFullAgents((current) => new Set(current).add(agentId))
     const previous = Object.fromEntries(FULL_TOOLS.map((k) => [k, permissions[`${agentId}:${k}`] === true]))
     setPermissions((current) => {
       const next = { ...current }
@@ -1668,6 +1670,7 @@ export function AgentWorkspace() {
       setNotice("Could not update this agent's FULL access switch. Nothing was granted.")
     } finally {
       pendingFullRef.current.delete(agentId)
+      setSavingFullAgents((current) => { const next = new Set(current); next.delete(agentId); return next })
     }
   }
 
@@ -1679,9 +1682,9 @@ export function AgentWorkspace() {
           <div key={agentId} className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#0A2038] px-3 py-2.5">
             <div className="min-w-0">
               <div className="text-[17px] font-bold leading-6" style={{ color: AGENT_COLORS[agentId] }}>{AGENT_NAMES[agentId]}</div>
-              <div className="text-[15px] leading-5 text-slate-400">{enabled ? "FULL ACCESS ON — puede leer el repo, modificar, compilar (CI), subir a main y deploy con tu palabra de publicar" : "FULL access OFF — opinion only, cannot touch code"}</div>
+              <div className="text-[15px] leading-5 text-slate-400">{enabled ? "FULL ACCESS ON — can read and change code, run CI, and submit a review PR. Merge and deployment still require your explicit approval." : "FULL ACCESS OFF — can discuss and advise, but cannot use project service tools."}</div>
             </div>
-            <button type="button" role="switch" aria-checked={enabled} onClick={() => void setFullAccess(agentId, !enabled)} className={"relative h-9 w-16 shrink-0 rounded-full " + (enabled ? "bg-emerald-500" : "bg-slate-600") + " disabled:opacity-40"} aria-label={`FULL access for ${AGENT_NAMES[agentId]}`}>
+            <button type="button" role="switch" aria-checked={enabled} onClick={() => void setFullAccess(agentId, !enabled)} disabled={savingFullAgents.has(agentId)} className={"relative h-9 w-16 shrink-0 rounded-full " + (enabled ? "bg-emerald-500" : "bg-slate-600") + " disabled:cursor-wait disabled:opacity-50"} aria-label={`FULL access for ${AGENT_NAMES[agentId]}`} aria-busy={savingFullAgents.has(agentId)}>
               <span className={"absolute top-1 h-7 w-7 rounded-full bg-white " + (enabled ? "left-8" : "left-1")} />
             </button>
           </div>
