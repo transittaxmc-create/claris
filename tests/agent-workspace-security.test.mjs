@@ -85,7 +85,9 @@ test("§260 scanner has its own capable reader, never blocked by the Sala agent"
 test("tool permissions are owner-scoped and separate read grants from the explicit FULL-access write switch", () => {
   assert.match(permissions, /READ_TOOLS = GRANT_READ_TOOLS/)
   assert.match(permissions, /WRITE_TOOLS = GRANT_WRITE_TOOLS/)
-  assert.match(permissions, /\.eq\("thread_id", grantThreadId\)\.eq\("user_id", auth\.userId\)/)
+  assert.match(permissions, /\.eq\("user_id", auth\.userId\)/)
+  assert.match(permissions, /void threadId/)
+  assert.doesNotMatch(permissions, /\.eq\("thread_id", grantThreadId\)/)
   assert.match(permissions, /access_level: WRITE_TOOLS\.has\(key\) \? "write" : "read"/)
   assert.match(permissions, /toolKey === "full\.access" \? \[\.\.\.FULL_ACCESS_TOOLS\]/)
   assert.match(permissions, /approval_required: false/)
@@ -99,10 +101,10 @@ test("database migration enables owner RLS and limits permission policies to own
   assert.match(migration, /approval_required or access_level = 'read'/)
 })
 
-test("local-only browser fallback is explicitly labeled unencrypted and non-archival", () => {
-  assert.match(workspace, /LOCAL-ONLY TEST MODE/)
-  assert.match(workspace, /localStorage is not encrypted/)
-  assert.match(workspace, /will not be archived to the CRM/)
+test("local browser fallback clearly labels unencrypted storage and pending cloud archive", () => {
+  assert.match(workspace, /Browser localStorage is not encrypted/)
+  assert.match(workspace, /cloud archiving requires the approved database migration/)
+  assert.match(workspace, /Local fallback/)
 })
 
 test("per-turn ceremony is gone — no coordinator archive summary is written on a normal send (§92, supersedes the old final-archive behavior)", () => {
@@ -131,20 +133,25 @@ test("gateway feed is owner-authenticated, read-only and returns previews only",
   assert.match(gatewayFeed, /authentication_required/)
   assert.match(gatewayFeed, /from\("agent_messages"\)/)
   assert.match(gatewayFeed, /\.slice\(0, 240\)/)
-  assert.doesNotMatch(gatewayFeed, /\.insert\(|\.update\(|\.delete\(|\.upsert\(|service_role|SERVICE_ROLE/)
+  assert.match(gatewayFeed, /CRM_OWNER_USER_ID/)
+  assert.match(gatewayFeed, /userId !== ownerId/)
+  assert.match(gatewayFeed, /crmSupabaseAdminReady/)
+  assert.match(gatewayFeed, /\.limit\(100\)/)
+  assert.match(gatewayFeed, /GATEWAY_AGENT_NAMES/)
+  assert.doesNotMatch(gatewayFeed, /\.insert\(|\.update\(|\.delete\(|\.upsert\(/)
 })
 
 test("workspace shows a live activity panel and refreshes the open thread every 10 seconds", () => {
   assert.match(workspace, /PROGRESO DEL PROYECTO/)
-  assert.match(workspace, /GATEWAY · AMANI ↔ CHATGPT/)
+  assert.match(workspace, /AGENT GATEWAY · ALL AGENTS/)
   assert.match(workspace, /setInterval\(\(\) => \{ void tick\(\) \}, 10000\)/)
   assert.match(workspace, /document\.hidden/)
   assert.match(workspace, /sendingRef\.current/)
 })
 
 test("openrouter is a built-in provider with a Settings key, env fallback and public status", () => {
-  assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind"/)
-  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"\]/)
+  assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind" \| "meta"/)
+  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind", "meta"\]/)
   assert.match(agentKeys, /openrouter: \(\) => \(process\.env\.OPENROUTER_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /openrouter: st\("openrouter"\)/)
   assert.match(settingsAgents, /openrouter: \(key\) =>\s*fetch\("https:\/\/openrouter\.ai\/api\/v1\/auth\/key"/)
@@ -584,7 +591,7 @@ test("every agent carries its own specialty color (§90)", () => {
   // The color paints the name, the avatar and the bubble frame
   assert.match(workspace, /backgroundColor: AGENT_COLORS\[agent\.id\] \+ "1f"/)
   assert.match(workspace, /boxShadow: "inset 0 0 0 1px " \+ AGENT_COLORS\[agent\.id\] \+ "59"/)
-  assert.match(workspace, /boxShadow: "inset 3px 0 0 " \+ \(agentColor \|\| "#4B78A8"\) \+ ", inset 0 0 0 1px #E3EAF2"/)
+  assert.match(workspace, /fontSize: Math\.round\(18 \* fontScale\) \+ "px", lineHeight: 1\.5/)
 })
 
 test("the team dropdown lists every agent with name, switch and quota light (§90)", () => {
@@ -636,9 +643,10 @@ test("messages render formatted — code as code — with a dependency-free rend
   assert.match(workspace, /function renderFormatted\(content: string\)/)
   assert.match(workspace, /line\.startsWith\("```"\)/)
   assert.match(workspace, /renderInline/)
-  assert.match(workspace, /text-\[21px\] leading-9/)
+  assert.match(workspace, /text-\[18px\] leading-7/)
   assert.match(workspace, /Legacy · unverified/)
-  assert.match(workspace, /max-w-\[96%\] rounded-2xl/)
+  assert.match(workspace, /w-full max-w-full px-2 py-1\.5/)
+  assert.match(workspace, /style=\{\{ background: "transparent" \}\}/)
   assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
 })
 
@@ -710,12 +718,12 @@ test("every agent carries the verified link to its key page — room dropdown an
 test("Settings classifies the agent keys behind one dropdown — only the picked agent's form opens (§90)", () => {
   assert.match(ajustes, /const \[agentPick, setAgentPick\] = useState<string>\("gemini"\)/)
   assert.match(ajustes, /<select value=\{agentPick\}/)
-  for (const id of ["amani", "gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
+  for (const id of ["amani", "meta", "gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
     assert.ok(ajustes.includes('<option value="' + id + '">'), "missing option " + id)
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
   const gates = ajustes.match(/agentPick ===/g) || []
-  assert.equal(gates.length, 19)
+  assert.equal(gates.length, 20)
 })
 
 test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
@@ -764,7 +772,7 @@ test("settings key checks never park on Checking… — a failed load lands on a
   assert.ok((ajustes.match(/setLoadFailed\(true\)/g) || []).length >= 5)
   assert.ok((ajustes.match(/setLoadFailed\(false\)/g) || []).length >= 3)
   // Every key field receives the definite "failed" state instead of eternal null (17 agent fields + 3 service fields)
-  assert.equal((ajustes.match(/loadFailed \? "failed" : null/g) || []).length, 20)
+  assert.equal((ajustes.match(/loadFailed \? "failed" : null/g) || []).length, 21)
   // The field renders the failure honestly, and Remove appears only for a CONFIRMED active key
   assert.match(ajustes, /props\.configured === "failed" \? tx\("Could not check this key — close and reopen Settings to try again\."\)/)
   assert.match(ajustes, /props\.configured === true/)
@@ -780,7 +788,9 @@ test("the per-turn payload is pinned brief + rolling summary + the new message �
   assert.match(salaContext, /\[HISTORIAL RECIENTE DE ESTA CONVERSACIÓN\]/)
   assert.match(workspace, /const buildTurnPayload = \(userText: string\)/)
   // The payload is built ONCE per turn and shared by every agent called in it
-  assert.match(workspace, /const turnPayload = buildTurnPayload\(content\)/)
+  assert.match(workspace, /const replyContext = opts\?\.replyTo \?/)
+  assert.match(workspace, /const turnPayload = buildTurnPayload\(replyContext\)/)
+  assert.match(workspace, /Quoted message:/)
   assert.match(workspace, /requestAgent\(id, turnPayload,/)
   // The full-transcript builder survives ONLY for the §90 closing summary
   assert.match(workspace, /const transcriptForClosing = /)
@@ -790,10 +800,10 @@ test("the per-turn payload is pinned brief + rolling summary + the new message �
 })
 
 test("all agents are called in parallel in one round — the call starts before any bookkeeping (§92)", () => {
-  assert.match(workspace, /await Promise\.all\(activeIds\.map\(\(id\) => runOne\(id\)\)\)/)
+  assert.match(workspace, /await Promise\.all\(activeIds\.filter\(\(id\) => !unconfiguredIds\.includes\(id\)\)\.map\(\(id\) => runOne\(id\)\)\)/)
   // The provider call starts FIRST, in the same tick; the "started" event never delays it
-  assert.match(workspace, /const resultPromise = callAgent\(id,/)
-  assert.ok(workspace.indexOf("const resultPromise = callAgent(id,") < workspace.indexOf('AGENT_NAMES[id] + " empezó a trabajar"'), "the provider call starts before the started event is recorded")
+  assert.match(workspace, /const rawPromise = callAgent\(id,/)
+  assert.ok(workspace.indexOf("const rawPromise = callAgent(id,") < workspace.indexOf('AGENT_NAMES[id] + " empezó a trabajar"'), "the provider call starts before the started event is recorded")
   // No sequential per-agent loop survives in the send flow
   assert.doesNotMatch(workspace, /for \(const id of order\) await runOne/)
 })

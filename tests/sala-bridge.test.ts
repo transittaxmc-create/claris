@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs"
 import {
   buildSalaBridgeRequestRow,
   extractSalaBridgeReplies,
+  extractSalaGatewayText,
   planSalaBridgeImport,
 } from "../lib/crm/sala-bridge.ts"
 import { mergeThreadMessages } from "../lib/crm/sala-message-merge.ts"
@@ -75,7 +76,7 @@ test("wiring: muse turn deposits to Gateway (no Gemini), workspace imports repli
   assert.match(workspace, /bridgeNotice/)
   const bridgeRoute = readFileSync(new URL("../app/api/agents/sala-bridge/route.ts", import.meta.url), "utf8")
   assert.match(bridgeRoute, /\.eq\("sender_agent_id", "muse"\)/)
-  assert.match(bridgeRoute, /\.in\("recipient_agent_id", \["chatgpt", "muse", "deepseek"/)
+  assert.match(bridgeRoute, /\.in\("recipient_agent_id", \["chatgpt", "muse", "meta", "deepseek"/)
   const bridgeCore = readFileSync(new URL("../lib/crm/sala-bridge.ts", import.meta.url), "utf8")
   assert.match(bridgeCore, /r\.recipient_agent_id !== "chatgpt"/)
   const keys = readFileSync(new URL("../lib/crm/agent-keys.ts", import.meta.url), "utf8")
@@ -123,7 +124,8 @@ test("Sala transcript hides operational clutter but preserves real conversation 
 
 test("Gemini never borrows the OpenAI key or silently changes provider identity", () => {
   const keys = readFileSync(new URL("../lib/crm/agent-keys.ts", import.meta.url), "utf8")
-  assert.match(keys, /gemini: \(\) => \(process\.env\.GEMINI_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(keys, /gemini:\s*\(\)\s*=>\s*\(process\.env\.GEMINI_API_KEY\s*\|\|\s*""\)\.trim\(\)/)
+  assert.match(keys, /return cfg\.keys\[id\] \|\| customAliasAgent\(cfg, id\)\?\.apiKey \|\| ENV_FALLBACK\[id\]\(\)/)
   assert.doesNotMatch(keys, /gemini:\s*\(\)\s*=>[^\n]*OPENAI_API_KEY/)
 })
 
@@ -160,4 +162,46 @@ test("legacy Sala test prompts are not attributed to Miguel", () => {
   assert.equal(salaUserMessageOrigin("[INICIAR DEBATE — el brief común va a todos los agentes]"), "system")
   assert.equal(salaUserMessageOrigin("[SLASH /ideas — propuestas al instante]"), "system")
   assert.equal(salaUserMessageOrigin("Hola Gemini, revisa este archivo."), "owner")
+})
+
+
+test("legacy Gateway report fields are extracted, bounded, and obvious secrets are redacted", () => {
+  const text = extractSalaGatewayText({
+    reporte: "Informe de prueba",
+    texto: "Hallazgos principales",
+    deliverable: "Resumen final",
+    text: "api_key=FAKESECRET123456",
+  })
+  assert.match(text, /Informe de prueba/)
+  assert.match(text, /Hallazgos principales/)
+  assert.match(text, /Resumen final/)
+  assert.doesNotMatch(text, /sk-[A-Za-z0-9_-]{12,}/)
+  assert.doesNotMatch(text, /FAKESECRET123456/)
+  assert.equal(extractSalaGatewayText({ unrelated: { secret: "do not stringify" } }), "")
+})
+
+test("thread-linked report payloads from Amani are imported even when legacy fields are not body.text", () => {
+  const rows = [{
+    id: "legacy-report-1",
+    sender_agent_id: "muse",
+    recipient_agent_id: "chatgpt",
+    sent_at: "2026-12-14T12:00:00Z",
+    body: { salaThreadId: THREAD, reporte: "Reporte de Amani", texto: "Hallazgos del trabajo" },
+  }]
+  const replies = extractSalaBridgeReplies(rows, THREAD)
+  assert.equal(replies.length, 1)
+  assert.match(replies[0].text, /Reporte de Amani/)
+  assert.match(replies[0].text, /Hallazgos del trabajo/)
+  assert.equal(extractSalaBridgeReplies(rows, "22222222-3333-4444-8555-666666666666").length, 0)
+})
+
+test("Gateway UI feed uses the normalized report text extractor and keeps unthreaded reports separate", () => {
+  const feedRoute = readFileSync(new URL("../app/api/agents/gateway-feed/route.ts", import.meta.url), "utf8")
+  const bridgeRoute = readFileSync(new URL("../app/api/agents/sala-bridge/route.ts", import.meta.url), "utf8")
+  const workspace = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
+  assert.match(feedRoute, /extractSalaGatewayText\(body\)/)
+  assert.match(feedRoute, /CRM_OWNER_USER_ID/)
+  assert.match(bridgeRoute, /extractSalaGatewayText\(row\.body\)/)
+  assert.match(workspace, /no Sala thread ID was supplied/)
+  assert.match(workspace, /item\.content/)
 })

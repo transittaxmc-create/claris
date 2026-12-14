@@ -119,15 +119,35 @@ export async function POST(req: Request) {
       && att.dataUrl.length <= 950000 && /^data:(image\/(png|jpeg|jpg|webp|gif)|application\/pdf|text\/plain);base64,/.test(att.dataUrl)
       ? { name: att.name.slice(0, 160), type: att.type.slice(0, 80), dataUrl: att.dataUrl } : undefined
     if (m.attachment !== undefined && !attachment) return NextResponse.json({ error: "invalid_attachment" }, { status: 400 })
+    const targetAgentId = typeof m.targetAgentId === "string" && ALLOWED.has(m.targetAgentId) ? m.targetAgentId : null
+    if (m.targetAgentId !== undefined && (!targetAgentId || m.role !== "user")) return NextResponse.json({ error: "invalid_target_agent" }, { status: 400 })
+    const replyRaw = m.replyTo && typeof m.replyTo === "object" && !Array.isArray(m.replyTo) ? m.replyTo as Record<string, unknown> : null
+    const replyAgentId = typeof replyRaw?.agentId === "string" && ALLOWED.has(replyRaw.agentId) ? replyRaw.agentId : null
+    const replyTo = replyRaw && typeof replyRaw.id === "string" && replyRaw.id.length <= 80
+      && typeof replyRaw.author === "string" && replyRaw.author.length <= 100
+      && typeof replyRaw.preview === "string" && replyRaw.preview.length <= 300
+      && (replyRaw.agentId === undefined || replyAgentId)
+      ? { id: replyRaw.id, author: replyRaw.author, preview: replyRaw.preview, ...(replyAgentId ? { agentId: replyAgentId } : {}) }
+      : undefined
+    if (m.replyTo !== undefined && (!replyTo || m.role !== "user")) return NextResponse.json({ error: "invalid_reply_reference" }, { status: 400 })
+    if (replyTo) {
+      const quoted = messages.find((item) => item.id === replyTo.id) || existingById.get(replyTo.id)
+      if (!quoted) return NextResponse.json({ error: "reply_target_not_found" }, { status: 400 })
+      const quotedAgentId = quoted.role === "assistant" ? quoted.agentId : quoted.role === "event" ? quoted.eventAgentId : undefined
+      if (replyTo.agentId && quotedAgentId !== replyTo.agentId) return NextResponse.json({ error: "reply_agent_mismatch" }, { status: 400 })
+    }
+    const eventAgentId = typeof m.eventAgentId === "string" && ALLOWED.has(m.eventAgentId) ? m.eventAgentId : null
     messages.push({
       ...(attachment ? { attachment } : {}),
+      ...(replyTo ? { replyTo } : {}),
+      ...(targetAgentId ? { targetAgentId } : {}),
       id: messageId,
       role: String(m.role), content: m.content,
       ...(agentId ? { agentId } : {}),
       ...(channelAgentId ? { channelAgentId } : {}),
       ...(m.role === "assistant" ? { agentName: trustedAgentName, provenanceVerified } : {}),
       ...(m.role === "assistant" && provenanceVerified ? { provenance: m.provenance } : {}),
-      ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: false } : {}),
+      ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: false, ...(eventAgentId ? { eventAgentId } : {}) } : {}),
       ...(trustedTime ? { time: trustedTime } : {}),
     })
   }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
-import { extractSalaBridgeReplies } from "@/lib/crm/sala-bridge"
+import { extractSalaBridgeReplies, extractSalaGatewayText } from "@/lib/crm/sala-bridge"
 import { GATEWAY_AGENT_NAMES } from "@/lib/crm/gateway-channel"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 
@@ -54,8 +54,8 @@ export async function GET(req: Request) {
     .limit(100)
   const AGENT_NAMES_BRIDGE: Record<string, string> = GATEWAY_AGENT_NAMES
   const agentReplies = (agentRows || [])
-    .filter((row: any) => row?.body?.salaBridgeReply === true && row?.body?.alreadyInThread !== true && typeof row?.body?.text === "string" && row.body.text.trim())
-    .map((row: any) => ({ gatewayId: row.id, agentId: row.sender_agent_id === "chatgpt" ? "openai" : row.sender_agent_id === "claude" ? "anthropic" : row.sender_agent_id, agentName: AGENT_NAMES_BRIDGE[row.sender_agent_id] || row.sender_agent_id, text: row.body.text, sentAt: row.sent_at || "" }))
+    .filter((row: any) => row?.body?.alreadyInThread !== true && extractSalaGatewayText(row?.body))
+    .map((row: any) => ({ gatewayId: row.id, agentId: row.sender_agent_id === "chatgpt" ? "openai" : row.sender_agent_id === "claude" ? "anthropic" : row.sender_agent_id, agentName: AGENT_NAMES_BRIDGE[row.sender_agent_id] || row.sender_agent_id, text: extractSalaGatewayText(row.body), sentAt: row.sent_at || "" }))
   const replies = extractSalaBridgeReplies(rows || [], threadId)
   const instructions = (rows || [])
     // §246 (Miguel 18:42): la instrucción de Amani a un agente se
@@ -100,5 +100,19 @@ export async function GET(req: Request) {
       Date.parse(reply.sentAt) || Date.now(),
     ),
   }))
-  return NextResponse.json({ available: true, ack, acks, instructions, replies: signedReplies, agentReplies })
+  // External Gateway replies are imported as first-class agent messages.
+  // Sign each one with the sender's own Sala identity so agent-threads can
+  // persist it under the correct author instead of rejecting it as unsigned.
+  const signedAgentReplies = agentReplies.map((reply) => ({
+    ...reply,
+    provenance: signAgentProvenance(
+      signingSecret,
+      reply.agentId,
+      threadId,
+      reply.text,
+      reply.agentName,
+      Date.parse(reply.sentAt) || Date.now(),
+    ),
+  }))
+  return NextResponse.json({ available: true, ack, acks, instructions, replies: signedReplies, agentReplies: signedAgentReplies })
 }
