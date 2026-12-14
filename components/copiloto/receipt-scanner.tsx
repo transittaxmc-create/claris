@@ -12,7 +12,7 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
-import { applyLearnedIncomeFormat, applyRouteTollAddition, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
 import { suggestRouteToll, type RouteTollSuggestion } from "./toll-detect"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
@@ -327,6 +327,26 @@ export function ReceiptScanner({
     if (next.amountDelta > 0 && importe !== "") setImporte((Math.round((Number(importe) + next.amountDelta) * 100) / 100).toFixed(2))
     setRouteTollDone(true)
   }
+  // §261 (Miguel, 2026-12-14 09:45 EST): cada línea de dinero detectada
+  // tiene SU casilla editable en la revisión — Fare, Tip, Tolls,
+  // Refunds, Fees… — puesta sola con su monto. Editar una línea mueve
+  // Gross/Deductions/Net/Displayed y el monto a guardar en vivo, para
+  // que el desglose y el total siempre cuadren entre sí.
+  const applyIncomeLines = (nextLines: PlatformIncomeDraft["lineItems"]) => {
+    setIncomeLines(nextLines)
+    const positive = Math.round(nextLines.filter((l) => Number(l.amount) > 0).reduce((s, l) => s + Number(l.amount || 0), 0) * 100) / 100
+    const negativeAbs = Math.round(Math.abs(nextLines.filter((l) => Number(l.amount) < 0).reduce((s, l) => s + Number(l.amount || 0), 0)) * 100) / 100
+    const signed = Math.round((positive - negativeAbs) * 100) / 100
+    setIncomeGross(positive ? positive.toFixed(2) : "")
+    setIncomeDeductions(negativeAbs.toFixed(2))
+    setIncomeNet(signed ? signed.toFixed(2) : "")
+    setIncomeDisplayed(signed ? signed.toFixed(2) : "")
+    if (signed) setImporte(signed.toFixed(2))
+    setIncomeAmountDerived(false)
+  }
+  const updateIncomeLine = (id: string, patch: Partial<PlatformIncomeDraft["lineItems"][number]>) => {
+    applyIncomeLines(incomeLines.map((line) => (line.id === id ? { ...line, ...patch } : line)))
+  }
   // §129 (Miguel, 2026-12-08, en vivo): GUARDAR NO SE CAZA. Tras el mejor
   // esfuerzo del escáner, ningún campo vacío o imperfecto bloquea el
   // guardado — ni la plataforma sin identificar, ni la revisión sin
@@ -522,12 +542,15 @@ export function ReceiptScanner({
         draft.platform = learnedDraft.platform
         draft.platformIdentified = learnedDraft.platformIdentified
         draft.lineItems = learnedDraft.lineItems
-        // §129: el desglose llega COMPLETO al formulario — si el lector
-        // dejó Gross/Deductions/Net vacíos pero el documento trae las
-        // líneas visibles, se cierran con la aritmética de esas líneas
-        // (la ruta ya lo hace al leer; esto lo garantiza también aquí,
-        // después de aplicar la huella aprendida a las líneas).
-        const completedDraft = completeIncomeTotals(draft)
+        // §129/§261: el desglose llega COMPLETO al formulario, con una
+        // casilla por cada línea de dinero detectada. Si el lector
+        // trajo totales y transcripción pero lineItems vacío (foto de
+        // Miguel 2026-12-14 09:45: Fare 52.21 + Refunds 7.46 = 59.67 y
+        // el chequeo sumaba cero), las líneas se rescatan aquí también
+        // — la ruta ya lo hace al leer; esto lo garantiza en el cliente
+        // después de aplicar la huella aprendida.
+        const completedDraft = ensureIncomeLineItems(draft)
+        draft.lineItems = completedDraft.lineItems
         draft.grossAmount = completedDraft.grossAmount
         draft.deductionsTotal = completedDraft.deductionsTotal
         draft.netAmount = completedDraft.netAmount
@@ -1334,12 +1357,24 @@ export function ReceiptScanner({
                   </div>
                 </div>
               )}
-              {incomeListTrips.length === 0 && incomeLines.length > 0 && (
-                <div className="mt-3"><p className="text-[10px] font-extrabold uppercase" style={{ color: SUB }}>What the document shows</p>
-                  {incomeLines.map((line) => <div key={line.id} className="mt-1 flex items-baseline justify-between gap-2 text-[11px]"><span className="min-w-0 truncate" style={{ color: SUB }}>{line.label} <span style={{ color: FAINT }}>· {line.kind.replaceAll("_", " ")}</span></span><span className="shrink-0 font-semibold tabular-nums" style={{ color: INK }}>{Number(line.amount || 0).toFixed(2)}</span></div>)}
+              {incomeListTrips.length === 0 && (
+                <div className="mt-3">
+                  <p className="text-[10px] font-extrabold uppercase" style={{ color: SUB }}>Money breakdown — one box per line detected</p>
+                  {incomeLines.map((line) => (
+                    <div key={line.id} className="mt-1.5 grid grid-cols-[1fr_110px] items-end gap-2">
+                      <label className="text-[10px] font-bold" style={{ color: SUB }}>{line.label} <span style={{ color: FAINT }}>· {line.kind.replaceAll("_", " ")}</span>
+                        <input value={line.label} onChange={(e) => updateIncomeLine(line.id, { label: e.target.value })} aria-label={`${line.label} label`} className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} />
+                      </label>
+                      <label className="text-[10px] font-bold" style={{ color: SUB }}>Amount
+                        <input value={String(line.amount ?? 0)} onChange={(e) => { const v = Number(e.target.value); updateIncomeLine(line.id, { amount: Number.isFinite(v) ? v : 0 }) }} inputMode="decimal" aria-label={`${line.label} amount`} className="mt-1 w-full rounded-lg px-2 py-2 text-right text-sm font-semibold tabular-nums" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} />
+                      </label>
+                    </div>
+                  ))}
+                  <button type="button" onClick={() => applyIncomeLines([...incomeLines, { id: `line-${Date.now().toString(36)}`, label: "Toll", kind: "toll", amount: 0 }])} className="mt-2 rounded-lg px-3 py-2 text-[11px] font-extrabold active:scale-[0.98]" style={{ background: SURFACE, color: INK, border: `1px solid ${LINE}` }}>+ Add a line (tip, toll, fee…)</button>
+                  {incomeLines.length > 0 && <p className="mt-1.5 text-[11px] font-bold tabular-nums" style={{ color: SUB }}>Lines add to {(incomeLines.reduce((s, l) => s + Number(l.amount || 0), 0)).toFixed(2)} — Gross, Net and Displayed total follow the lines as you edit.</p>}
                 </div>
               )}
-              {incomeListTrips.length === 0 && incomeCheck && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : SUB }}>{incomeCheck.status === "balanced" ? "Line items reconcile exactly." : incomeCheck.status === "discrepancy" ? `REVIEW: line items differ by ${(incomeCheck.differenceCents! / 100).toFixed(2)}. Source amounts are unchanged.` : "No explicit comparable total — review source values."}</p>}
+              {incomeListTrips.length === 0 && incomeCheck && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : incomeCheck.status === "balanced" ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : incomeCheck.status === "balanced" ? OK : SUB }}>{incomeCheck.status === "balanced" ? `✓ Line items reconcile exactly: they add to ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)}.` : incomeCheck.status === "discrepancy" ? `REVIEW: the lines above add to ${(incomeCheck.lineItemsCents / 100).toFixed(2)} but the document total is ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)} — ${incomeCheck.differenceCents! < 0 ? `missing ${Math.abs(incomeCheck.differenceCents! / 100).toFixed(2)}` : `${(incomeCheck.differenceCents! / 100).toFixed(2)} over`}. Add or fix a line in the breakdown; Save still works with the amounts shown.` : "No explicit comparable total — review source values."}</p>}
               {incomeListTrips.length === 0 && incomeAmountDerived && <p className="mt-2 rounded-lg p-2 text-[10px] font-bold" style={{ background: SURFACE, color: ERR }}>No source total was visible. Ledger amount is calculated from the visible line items; verify it before saving.</p>}
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}

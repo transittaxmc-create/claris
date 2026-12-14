@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { getBuiltInAgentKey, resolveMetaRoutes } from "@/lib/crm/agent-keys"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
-import { completeIncomeTotals, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
+import { ensureIncomeLineItems, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -558,7 +558,13 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
       // se completan aquí con la aritmética de las líneas visibles (la
       // misma de incomeTripAmounts), para que el formulario de revisión
       // NUNCA abra con el desglose vacío habiendo cifras en el papel.
-      const completedTotals = completeIncomeTotals({
+      // §261: además del cierre de totales, las LÍNEAS quedan
+      // garantizadas — si el lector trajo totales y transcripción pero
+      // lineItems vacío (foto de Miguel 09:45: Fare 52.21 + Refunds
+      // 7.46 = 59.67 y el formulario sumaba cero), el desglose se
+      // rescata de la transcripción o de los totales impresos, cada
+      // línea con su casilla editable en la revisión.
+      const completedTotals = ensureIncomeLineItems({
         schemaVersion: 1,
         platform: (result.platform || "unknown") as PlatformIncomeDraft["platform"],
         platformIdentified: result.platformIdentified === true,
@@ -571,7 +577,9 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         reconcileBasis: result.reconcileBasis ?? null,
         unrecognizedFields: result.unrecognizedFields || [],
         uncertainFields: result.uncertainFields || [],
+        sourceText: result.sourceText,
       })
+      result.lineItems = completedTotals.lineItems
       result.grossAmount = completedTotals.grossAmount
       result.deductionsTotal = completedTotals.deductionsTotal
       result.netAmount = completedTotals.netAmount

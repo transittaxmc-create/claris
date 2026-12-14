@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, applyRouteTollAddition, buildTripFromPlatformIncome, completeIncomeTotals, evidenceArchiveTooLarge, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, normalizeIncomeCurrency, isPlatformIncomeDuplicate, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, scannedIncomeBackfillCandidates, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
+import { applyIncomeScanToOpenTrip, applyLearnedIncomeFormat, applyRouteTollAddition, buildTripFromPlatformIncome, completeIncomeTotals, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, incomeDraftsSameTrip, incomeFingerprintTokens, incomeTripAmounts, normalizeIncomeCurrency, isPlatformIncomeDuplicate, isTripLikeIncomeDraft, learnIncomeFingerprint, markVoucherWithoutReference, matchLearnedIncomePlatform, mergeIncomeDraftEnrichment, NO_REFERENCE_MARK, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, scannedIncomeBackfillCandidates, voucherReferenceMissing, type LearnedIncomeFingerprint, type PlatformIncomeDraft } from "../components/copiloto/platform-income.ts"
 import { suggestRouteToll, zoneOfAddress } from "../components/copiloto/toll-detect.ts"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, flushIncomeEvidence, incomeCaptureDueAt, newIncomeCapture, planIncomeEvidenceFlush, type LocalIncomeCapture } from "../components/copiloto/income-evidence-store.ts"
 import { applyDispatchToTrip, type DispatchScan } from "../components/copiloto/dispatch-scan.ts"
@@ -585,8 +585,8 @@ test("§129 wiring: the form arrives complete, the date falls back to today, Sav
   // El desglose se cierra en AMBOS extremos: la ruta al leer y el
   // escáner tras aplicar la huella — el formulario nunca abre vacío
   // habiendo cifras en el documento.
-  assert.ok(route.includes("completeIncomeTotals"), "scan route must complete the breakdown server-side")
-  assert.ok(scanner.includes("completeIncomeTotals(draft)"), "scanner must complete the breakdown before populating the form")
+  assert.ok(route.includes("ensureIncomeLineItems"), "scan route must guarantee the breakdown lines server-side (§261)")
+  assert.ok(scanner.includes("ensureIncomeLineItems(draft)"), "scanner must guarantee the breakdown lines before populating the form (§261)")
   // La guía de layouts por plataforma vive en el lector: los subtotales
   // de Uber no son líneas y el fee de Lyft es negativo.
   assert.ok(route.includes("Trip balance"), "Uber layout guide missing from the reader prompt")
@@ -794,10 +794,10 @@ test("§130 wiring: local-first storage, deferred flush triggers, the register i
   assert.ok(!scanner.includes("Confirmation number<input"), "the confirmation number must stop being a field")
   assert.ok(!scanner.includes("Reference ID<input"), "the reference id must stop being a field")
   assert.ok(!scanner.includes("Pickup / origin<input"), "pickup must stop being a field in this review")
-  assert.ok(!scanner.includes("+ Add line"), "the line editor's add button must be gone")
+  assert.ok(scanner.includes("+ Add a line"), "§261: Miguel ordered a box per detected line plus a way to add the missing one")
   assert.ok(!scanner.includes("Source note (optional)"), "the per-line note field must be gone")
   assert.ok(!scanner.includes("Every earning / adjustment line"), "the line EDITOR must be gone")
-  assert.ok(scanner.includes("What the document shows"), "the document's lines must still SHOW, read-only, for the one-glance check")
+  assert.ok(scanner.includes("Money breakdown — one box per line detected"), "§261: every detected money line shows in its own editable box")
   assert.ok(scanner.includes("Filled in by the scanner."), "the review must say the scanner fills it — no hunting")
   // Lo esencial se queda: plataforma, desglose y el tipo de documento
   // (éste se deja a propósito: decide si nace un viaje — duda reportada).
@@ -1890,4 +1890,98 @@ test("§260 invoice/reference visible: each identifier keeps its own field throu
   const merged = mergeIncomeDraftEnrichment({ ...draft, invoiceNo: undefined, referenceId: undefined }, draft)
   assert.equal(merged.invoiceNo, "CBL-1263590")
   assert.equal(merged.referenceId, "1919809030-414812132")
+})
+
+
+test("§261 Miguel 2026-12-14 09:45: totals + transcription, lineItems empty — Refunds box appears alone and everything squares", () => {
+  // Exactamente su foto: Gross 52.21, Deductions 0, Net/Displayed 59.67,
+  // «line items differ by -59.67» porque lineItems llegó vacío.
+  const draft: PlatformIncomeDraft = {
+    schemaVersion: 1, platform: "uber", platformIdentified: false,
+    documentType: "trip_receipt", date: "2026-12-14",
+    pickup: "Ford Dr S, Massapequa, NY, USA", dropoff: "3rd Ave, New York, NY, USA",
+    durationMinutes: 88, distance: 39.75, distanceUnit: "mi",
+    lineItems: [], grossAmount: 52.21, deductionsTotal: 0, netAmount: 59.67,
+    displayedTotal: 59.67, reconcileBasis: "displayed",
+    sourceText: "Trip Details, Duration 1 hr 28 min, Distance 39.75 mi, Ford Dr S, Massapequa, NY, USA, 3rd Ave, New York, NY, USA, 5 points earned, Your earnings, Fare $52.21, Your earnings $52.21, Refunds $7.46, Trip balance $59.67",
+    unrecognizedFields: [], uncertainFields: [],
+  }
+  const fixed = ensureIncomeLineItems(draft)
+  assert.deepEqual(fixed.lineItems.map((l) => [l.label, l.amount]), [["Fare", 52.21], ["Refunds", 7.46]])
+  assert.equal(fixed.grossAmount, 59.67)
+  assert.equal(fixed.deductionsTotal, 0)
+  assert.equal(fixed.netAmount, 59.67)
+  assert.equal(reconcilePlatformIncome(fixed).status, "balanced")
+  const trip = buildTripFromPlatformIncome({ id: "t-261", entryId: "income-261", draft: fixed, amount: 59.67, date: "2026-12-14", nowIso: "2026-12-14T14:45:00Z", fallbackTime: "09:45" })
+  assert.equal(trip.toll, 7.46)
+  assert.equal(netOf(trip), 59.67)
+})
+
+test("§261 no transcription either: Fare from gross + Refunds difference line, never zero-sum review", () => {
+  const fixed = ensureIncomeLineItems({
+    schemaVersion: 1, platform: "uber", platformIdentified: true,
+    documentType: "trip_receipt", date: "2026-12-14", lineItems: [],
+    grossAmount: 52.21, deductionsTotal: 0, netAmount: 59.67, displayedTotal: 59.67,
+    reconcileBasis: "displayed", sourceText: "Refunds",
+    unrecognizedFields: [], uncertainFields: [],
+  })
+  assert.deepEqual(fixed.lineItems.map((l) => [l.label, l.amount]), [["Fare", 52.21], ["Refunds", 7.46]])
+  assert.equal(reconcilePlatformIncome(fixed).status, "balanced")
+})
+
+test("§261 earlier cases keep working: Uber tip+toll separate, Classic Ryde voucher fee, period document untouched", () => {
+  const uber = ensureIncomeLineItems({
+    schemaVersion: 1, platform: "uber", platformIdentified: true,
+    documentType: "trip_receipt", date: "2026-12-13",
+    lineItems: [
+      { id: "a", label: "Fare", kind: "base_fare", amount: 42.5 },
+      { id: "b", label: "Tip", kind: "tip", amount: 8 },
+      { id: "c", label: "Toll", kind: "toll", amount: 6.5 },
+    ],
+    displayedTotal: 57, reconcileBasis: "displayed",
+    unrecognizedFields: [], uncertainFields: [],
+  })
+  assert.equal(uber.lineItems.length, 3)
+  assert.equal(uber.grossAmount, 57)
+  assert.equal(reconcilePlatformIncome(uber).status, "balanced")
+  const voucher = ensureIncomeLineItems({
+    schemaVersion: 1, platform: "classic_ryde", platformIdentified: true,
+    documentType: "voucher", date: "2026-11-25", tripId: "2462161",
+    lineItems: [
+      { id: "a", label: "Base Fare", kind: "base_fare", amount: 59 },
+      { id: "b", label: "Tolls & Parking", kind: "toll", amount: 7.46 },
+      { id: "c", label: "Owed to Base", kind: "fee", amount: -2.95 },
+    ],
+    grossAmount: 66.46, deductionsTotal: 2.95, netAmount: 63.51, displayedTotal: 63.51,
+    reconcileBasis: "net", unrecognizedFields: [], uncertainFields: [],
+  })
+  assert.equal(voucher.grossAmount, 66.46)
+  assert.equal(voucher.deductionsTotal, 2.95)
+  assert.equal(voucher.netAmount, 63.51)
+  assert.equal(reconcilePlatformIncome(voucher).status, "balanced")
+  const period = ensureIncomeLineItems({
+    schemaVersion: 1, platform: "uber", platformIdentified: true,
+    documentType: "weekly_statement", date: "2026-12-13",
+    lineItems: [{ id: "a", label: "Earnings", kind: "other", amount: 900 }],
+    displayedTotal: 900, reconcileBasis: "displayed",
+    unrecognizedFields: [], uncertainFields: [],
+  })
+  assert.equal(isTripLikeIncomeDraft(period), false)
+  assert.equal(reconcilePlatformIncome(period).status, "balanced")
+})
+
+test("§261 wiring: editable box per line, live totals, explanatory review, reader defaults intact", async () => {
+  const fs = await import("node:fs/promises")
+  const scanner = await fs.readFile(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
+  assert.ok(scanner.includes("Money breakdown — one box per line detected"))
+  assert.ok(scanner.includes("updateIncomeLine(line.id"))
+  assert.ok(scanner.includes("applyIncomeLines"))
+  assert.ok(scanner.includes("missing ${Math.abs(incomeCheck.differenceCents! / 100).toFixed(2)}"))
+  assert.ok(scanner.includes("ensureIncomeLineItems(draft)"))
+  assert.ok(scanner.includes('{ id: "gemini", label: "Gemini · image ready" }'))
+  assert.ok(scanner.includes('{ id: "meta", label: "Meta · image ready" }'))
+  assert.ok(scanner.includes("provider: readerProvider"))
+  const route = await fs.readFile(new URL("../app/api/scan-receipt/route.ts", import.meta.url), "utf8")
+  assert.ok(route.includes("ensureIncomeLineItems({"))
+  assert.ok(route.includes("sourceText: result.sourceText"))
 })

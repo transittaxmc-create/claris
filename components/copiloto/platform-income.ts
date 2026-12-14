@@ -476,6 +476,133 @@ export function completeIncomeTotals(draft: PlatformIncomeDraft): PlatformIncome
 }
 
 /**
+ * §261 (Miguel, 2026-12-14 09:45 EST, foto en vivo): el formulario abrió
+ * con Gross 52.21, Net/Displayed 59.67 y «REVIEW: line items differ by
+ * -59.67» — el lector trajo los totales y la transcripción, pero
+ * lineItems llegó VACÍO, así que el chequeo sumaba cero contra el total
+ * y no había casilla para el toll/refund de $7.46 que la foto sí
+ * detectó. Regla: ninguna línea detectada puede quedar sin casilla.
+ * Esta función garantiza las líneas del desglose antes de pintar el
+ * formulario, en este orden, sin inventar dinero:
+ *  1. Las líneas que el lector sí trajo mandan.
+ *  2. Si faltan (o falta una para cuadrar), se rescatan de la
+ *     transcripción visible (sourceText): «Fare $52.21», «Refunds
+ *     $7.46», «Tip $…», «Toll $…» — cada fila impresa con su etiqueta.
+ *  3. Si ni así hay líneas, se derivan de los totales impresos:
+ *     Fare = Gross, Deductions negativa, y la diferencia hasta el
+ *     total exhibido como su propia línea editable («Refunds» si la
+ *     transcripción la nombra; si no, «Other earnings»).
+ * Gross/Deductions/Net se recalculan desde las líneas cuando la suma
+ * ES el total exhibido/neto (Fare 52.21 + Refunds 7.46 = Gross/Net/
+ * Displayed 59.67): el formulario cuadra consigo mismo y guardar no
+ * depende de que el lector haya clasificado el bruto como el fare.
+ */
+const SOURCE_MONEY_ROWS: Array<{ label: string; kind: IncomeLineKind; sign: 1 | -1; pattern: RegExp }> = [
+  { label: "Base Fare", kind: "base_fare", sign: 1, pattern: /\bbase fare\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Fare", kind: "base_fare", sign: 1, pattern: /\bfare\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Charges", kind: "base_fare", sign: 1, pattern: /\bcharges\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Tip", kind: "tip", sign: 1, pattern: /\b(?:tip|gratuity)\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Refunds", kind: "toll", sign: 1, pattern: /\brefunds?\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Tolls & Parking", kind: "toll", sign: 1, pattern: /\btolls?\s*(?:&|and)\s*parking\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Toll", kind: "toll", sign: 1, pattern: /\btolls?\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Surge", kind: "surge", sign: 1, pattern: /\bsurge\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Bonus", kind: "bonus", sign: 1, pattern: /\bbonus\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Incentive", kind: "incentive", sign: 1, pattern: /\bincentive\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Owed to Base", kind: "fee", sign: -1, pattern: /\bowed to base\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Platform fee", kind: "fee", sign: -1, pattern: /\b(?:platform|service) fee\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Fee", kind: "fee", sign: -1, pattern: /\bfee\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Deductions", kind: "deduction", sign: -1, pattern: /\bdeductions?\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Tax", kind: "tax", sign: -1, pattern: /\btax(?:es)?\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+]
+
+export function ensureIncomeLineItems(draft: PlatformIncomeDraft): PlatformIncomeDraft {
+  if (!draft || draft.documentType === "trip_list") return draft
+  const target = draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount
+  let lines: PlatformIncomeLine[] = (Array.isArray(draft.lineItems) ? draft.lineItems : [])
+    .filter((l) => l && Number.isFinite(Number(l.amount)))
+    .map((l, i) => ({ ...l, id: l.id || `line-${i + 1}`, amount: round2cents(Number(l.amount)) }))
+  const sum = () => round2cents(lines.reduce((s, l) => s + Number(l.amount || 0), 0))
+  const source = String(draft.sourceText || "")
+  // Filas impresas en la transcripción, sin subtotales (Your earnings /
+  // Trip balance / Grand Total / Amount Earned no son líneas).
+  const parsed: PlatformIncomeLine[] = []
+  for (const row of SOURCE_MONEY_ROWS) {
+    const m = source.match(row.pattern)
+    if (!m) continue
+    const amount = round2cents(row.sign * Number(m[1].replaceAll(",", "")))
+    if (!amount) continue
+    if (parsed.some((p) => p.kind === row.kind && p.amount === amount)) continue
+    parsed.push({ id: `source-${parsed.length + 1}`, label: row.label, kind: row.kind, amount, note: "Recovered from the screenshot transcription — the reader returned totals without line items." })
+  }
+  // «Refunds» colapsado y su hijo «Toll» con el mismo monto son el mismo
+  // dinero: se queda una sola línea.
+  const tollChild = parsed.find((p) => p.kind === "toll" && p.label !== "Refunds")
+  const parsedRows = tollChild ? parsed.filter((p) => !(p.label === "Refunds" && p.amount === tollChild.amount)) : parsed
+
+  if (!lines.length && parsedRows.length) {
+    // Solo se adopta el rescate si cuadra con un total impreso o si no
+    // hay total contra el que contrastarlo: nunca se pinta un desglose
+    // que contradiga el papel sin decirlo.
+    const parsedSum = round2cents(parsedRows.reduce((s, l) => s + l.amount, 0))
+    if (target == null || parsedSum === round2cents(target) || parsedSum === round2cents(draft.grossAmount ?? NaN)) {
+      lines = parsedRows
+    }
+  }
+  if (lines.length && target != null && sum() !== round2cents(target)) {
+    const gap = round2cents(round2cents(target) - sum())
+    const rescue = parsedRows.find(
+      (p) => p.amount === gap && !lines.some((l) => l.kind === p.kind && round2cents(Number(l.amount)) === p.amount),
+    )
+    if (rescue) lines = [...lines, { ...rescue, id: `line-${lines.length + 1}` }]
+  }
+  if (!lines.length) {
+    const gross = draft.grossAmount != null && Number(draft.grossAmount) > 0 ? round2cents(Number(draft.grossAmount)) : null
+    const deductions = draft.deductionsTotal != null && Number(draft.deductionsTotal) > 0 ? round2cents(Number(draft.deductionsTotal)) : 0
+    if (gross != null) {
+      lines = [{ id: "line-1", label: draft.documentType === "voucher" ? "Base Fare" : "Fare", kind: "base_fare", amount: gross, note: "From the printed gross — the reader returned totals without line items." }]
+      if (deductions > 0) lines.push({ id: "line-2", label: "Deductions", kind: "deduction", amount: -deductions })
+      if (target != null) {
+        const gap = round2cents(round2cents(target) - sum())
+        if (gap !== 0) {
+          const named = /\brefunds?\b/i.test(source)
+            ? { label: "Refunds", kind: "toll" as IncomeLineKind }
+            : /\btolls?\b/i.test(source)
+              ? { label: "Toll", kind: "toll" as IncomeLineKind }
+              : /\b(?:tip|gratuity)\b/i.test(source)
+                ? { label: "Tip", kind: "tip" as IncomeLineKind }
+                : { label: gap > 0 ? "Other earnings" : "Deductions", kind: (gap > 0 ? "other" : "deduction") as IncomeLineKind }
+          lines.push({ id: `line-${lines.length + 1}`, ...named, amount: gap, note: "Difference between the printed gross and the printed total — its own editable line, never hidden." })
+        }
+      }
+    } else if (target != null && Number(target) !== 0) {
+      lines = [{ id: "line-1", label: "Earnings", kind: "other", amount: round2cents(Number(target)), note: "Printed total — the reader returned no breakdown; split it in the form if the screenshot shows one." }]
+    }
+  }
+  if (!lines.length) return draft
+  const signed = sum()
+  const positive = round2cents(lines.filter((l) => l.amount > 0).reduce((s, l) => s + l.amount, 0))
+  const negativeAbs = round2cents(Math.abs(lines.filter((l) => l.amount < 0).reduce((s, l) => s + l.amount, 0)))
+  const matchesDisplayed = draft.displayedTotal != null && signed === round2cents(draft.displayedTotal)
+  const matchesNet = draft.netAmount != null && signed === round2cents(draft.netAmount)
+  const next: PlatformIncomeDraft = { ...draft, lineItems: lines }
+  if (matchesDisplayed || matchesNet) {
+    // El desglose ES el total: Gross/Deductions/Net salen de las líneas
+    // (Fare 52.21 + Refunds 7.46 → Gross 59.67, Deductions 0, Net 59.67).
+    next.grossAmount = positive
+    next.deductionsTotal = negativeAbs
+    next.netAmount = signed
+    next.reconcileBasis = matchesDisplayed ? "displayed" : "net"
+  } else {
+    const completed = completeIncomeTotals(next)
+    next.grossAmount = completed.grossAmount
+    next.deductionsTotal = completed.deductionsTotal
+    next.netAmount = completed.netAmount
+    next.reconcileBasis = completed.reconcileBasis ?? next.reconcileBasis
+  }
+  return next
+}
+
+/**
  * §129 — LA PUERTA DE LA PLATAFORMA PARA EL ARCHIVO DE EVIDENCIA.
  * La ruta /api/crm/platform-income/evidence corre como función de
  * Vercel, y Vercel rechaza en la puerta cualquier cuerpo de petición
