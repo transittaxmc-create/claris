@@ -790,7 +790,7 @@ export function AgentWorkspace() {
     applySala(threadId, { ...salaRef.current, ...patch })
   }
 
-  const saveCloud = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[], notes = topicNotes, selectedMode = mode, coordinator = coordinatorId, summary = "", channelAgentId?: ProviderId, parentThreadId?: string): Promise<boolean> => {
+  const saveCloudNow = useCallback(async (id: string, selected: ProviderId[], next: ChatMessage[], notes = topicNotes, selectedMode = mode, coordinator = coordinatorId, summary = "", channelAgentId?: ProviderId, parentThreadId?: string): Promise<boolean> => {
     setCloudState("saving") // §246 honesto: guardando hasta resolver; local solo si rechaza tras reintentos
     try {
       const title = channelAgentId ? "Direct · " + AGENT_NAMES[channelAgentId] : (next.find((m) => m.role === "user")?.content.slice(0, 90) || "New topic")
@@ -858,6 +858,18 @@ export function AgentWorkspace() {
     } catch { setCloudState("local"); return false }
   }, [topicNotes, mode, coordinatorId, routingMode, expertise, memoCorrection])
 
+  // §255 (Miguel 22:16 EST): TODOS los guardados del hilo van en UNA
+  // cola. Antes cada toque/ronda/puente escribía el hilo completo en
+  // paralelo y el último en llegar pisaba el roster con su copia
+  // vieja (activeAgentIds quedó [] en producción con switches ON en
+  // pantalla). En cola, cada guardado espera al anterior.
+  const cloudQueueRef = useRef<Promise<boolean>>(Promise.resolve(true))
+  const saveCloud = useCallback((id: string, selected: ProviderId[], next: ChatMessage[], notes?: string, selectedMode?: "coordinated" | "free", coordinator?: ProviderId | "none", summary?: string, channelAgentId?: ProviderId, parentThreadId?: string): Promise<boolean> => {
+    const run = cloudQueueRef.current.then(() => saveCloudNow(id, selected, next, notes, selectedMode, coordinator, summary, channelAgentId, parentThreadId))
+    cloudQueueRef.current = run.catch(() => false)
+    return run
+  }, [saveCloudNow])
+
   const signInToWorkspace = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (loginBusy) return
@@ -924,6 +936,10 @@ export function AgentWorkspace() {
     }
     void check()
     const timer = window.setTimeout(() => void check(), 8000)
+    // §255: Miguel probó §254 con la app abierta desde antes del
+    // deployment — el chequeo solo corría al abrir. Ahora revisa
+    // cada 60s y la copia abierta se actualiza sola.
+    const interval = window.setInterval(() => { if (!document.hidden) void check() }, 60000)
     const onShow = () => { void check() }
     const onVis = () => { if (document.visibilityState === "visible") void check() }
     window.addEventListener("pageshow", onShow)
@@ -931,6 +947,7 @@ export function AgentWorkspace() {
     return () => {
       alive = false
       window.clearTimeout(timer)
+      window.clearInterval(interval)
       window.removeEventListener("pageshow", onShow)
       document.removeEventListener("visibilitychange", onVis)
     }
@@ -1152,7 +1169,7 @@ export function AgentWorkspace() {
             messagesRef.current = nextI
             setMessages(nextI); saveLocal(threadId, nextI)
             if (threadFilter !== "all") void saveCloud(threadId, [threadFilter], nextI, topicNotes, "free", "none", "", threadFilter, teamContextRef.current?.id)
-            else void saveCloud(threadId, Array.from(new Set([...participantsRef.current, "muse" as ProviderId])), nextI)
+            else void saveCloud(threadId, [...participantsRef.current], nextI)
           }
         }
         // §248 acuse Gateway propio por agente, visible en el hilo
@@ -1170,7 +1187,7 @@ export function AgentWorkspace() {
             const nextAck = [...messagesRef.current, ...freshAck]
             messagesRef.current = nextAck
             setMessages(nextAck); saveLocal(threadId, nextAck)
-            void saveCloud(threadId, Array.from(new Set([...participantsRef.current, "muse" as ProviderId])), nextAck)
+            void saveCloud(threadId, [...participantsRef.current], nextAck)
           }
         }
         // §246 respuesta firmada del destinatario en el mismo hilo
@@ -1189,7 +1206,7 @@ export function AgentWorkspace() {
             const nextA = [...messagesRef.current, ...freshA]
             messagesRef.current = nextA
             setMessages(nextA); saveLocal(threadId, nextA)
-            void saveCloud(threadId, Array.from(new Set([...participantsRef.current, "muse" as ProviderId])), nextA)
+            void saveCloud(threadId, [...participantsRef.current], nextA)
           }
         }
         if (!Array.isArray(data.replies) || !data.replies.length) return
@@ -1205,7 +1222,7 @@ export function AgentWorkspace() {
         const next = [...messagesRef.current, ...fresh]
         setMessages(next); saveLocal(threadId, next)
         if (threadFilter !== "all") void saveCloud(threadId, [threadFilter], next, topicNotes, "free", "none", "", threadFilter, teamContextRef.current?.id)
-        else void saveCloud(threadId, Array.from(new Set([...participantsRef.current, "muse" as ProviderId])), next)
+        else void saveCloud(threadId, [...participantsRef.current], next)
         setNotice("Amani answered from the main chat through the Agent Gateway — her reply is in this thread.")
       } catch {}
     }
@@ -1956,7 +1973,7 @@ export function AgentWorkspace() {
 
   const toggleParticipant = async (id: SpecialistId) => {
     if (!threadId) return // §246 relevo también durante una ronda
-    const roster = threadFilter === "all" ? participants : (teamContextRef.current?.participants || [])
+    const roster = threadFilter === "all" ? participantsRef.current : (teamContextRef.current?.participants || [])
     // §233: Amani no depende de la carga de llaves (Gateway); apagar
     // siempre se puede; encender sin llave avisa, no falla en silencio.
     // §234 (Dixie): ACTIVATE guarda la intención de Miguel siempre;
@@ -2011,6 +2028,7 @@ export function AgentWorkspace() {
     }
     else if (handoffCard?.agentId === id) setHandoffCard(null)
     if (threadFilter === "all") {
+      participantsRef.current = next
       setParticipants(next)
       setMessages(nextMessages)
       saveLocal(threadId, nextMessages)
@@ -2572,7 +2590,7 @@ export function AgentWorkspace() {
     // (la línea de trabajo ya está pintada); si la nube tarda más,
     // la ronda va local pero el servidor igual corre el loop FULL
     // verificando la puerta por herramienta.
-    void saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator) // §246 proveedor primero: la nube guarda en fondo, no frena la respuesta
+    void saveCloud(threadId, participants, finalMessages, topicNotes, mode, coordinator) // §246 proveedor primero: la nube guarda en fondo, no frena la respuesta · §255 roster completo, no el subconjunto de la ronda: la nube guarda en fondo, no frena la respuesta
     const localOnly = true // el servidor verifica hilo/FULL y corre el loop igual; contexto FULL entra si el hilo ya existe en nube
     let cloudWriteQueue: Promise<boolean> = Promise.resolve(true)
     const addEvent = async (summary: string, status: ChatMessage["eventStatus"], source: string, verified = false, agentId?: ProviderId) => {
@@ -2581,7 +2599,7 @@ export function AgentWorkspace() {
       setMessages(finalMessages); saveLocal(threadId, finalMessages)
       // Serialize cloud writes so parallel specialists cannot overwrite a newer timeline.
       if (!localOnly) {
-        cloudWriteQueue = cloudWriteQueue.then(() => saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)) // §244 sin await: pintar no espera la nube
+        cloudWriteQueue = cloudWriteQueue.then(() => saveCloud(threadId, participants, finalMessages, topicNotes, mode, coordinator)) // §244 sin await: pintar no espera la nube
       }
     }
     // §92: every agent in this turn receives the SAME small payload —
@@ -2654,7 +2672,7 @@ export function AgentWorkspace() {
     if (handoffQueueRef.current.length) { finalMessages = [...finalMessages, ...handoffQueueRef.current.filter((e) => !finalMessages.some((m) => m.id === e.id))]; handoffQueueRef.current = [] }
     applyRolling(threadId, buildRollingSummary(rollingRef.current, content, roundReplies, failures))
     setMessages(finalMessages); saveLocal(threadId, finalMessages)
-    void saveCloud(threadId, activeIds, finalMessages, topicNotes, mode, coordinator)
+    void saveCloud(threadId, participants, finalMessages, topicNotes, mode, coordinator)
     const lastReply = [...finalMessages].reverse().find((message) => message.role === "assistant")
     if (lastReply) speak(lastReply.content)
     setWorkingIds([]); setWorkingSince({}); setSending(false); liveAbortRef.current = null

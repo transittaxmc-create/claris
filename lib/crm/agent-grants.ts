@@ -178,3 +178,24 @@ export function isSalaSqlPendingError(error: DbErrorLike): boolean {
 export const SALA_SQL_PENDING_MESSAGE =
   `This agent can't be granted yet: the database still admits only the original five agents. ` +
   `Run ${SALA_SQL_FILE} in your Supabase SQL Editor first. Nothing was granted.`
+
+/** §255 (Miguel 22:16 EST, probado contra producción): la base real
+ * todavía tiene el check viejo agent_tool_permissions_tool_key_check,
+ * que solo admite las 4 herramientas §162. El POST FULL de 11 filas
+ * moría 23514 en producción y el switch se revertía en pantalla
+ * («no quieren prenderse/apagarse»), aunque la prueba local con
+ * servidor de prueba pasaba 42/42. Si el check rechaza las
+ * herramientas nuevas, el mismo toque escribe las 4 legacy — que
+ * fullAccessOn ya cuenta como FULL abierto — sin pedirle SQL a
+ * Miguel para que el switch funcione hoy. */
+export function isToolKeyConstraintError(error: DbErrorLike): boolean {
+  if (!error || typeof error !== "object") return false
+  const text = [error.message, error.details].filter((v): v is string => typeof v === "string").join(" ")
+  return /agent_tool_permissions_tool_key_check/.test(text)
+}
+
+export function fullGrantFallbackKeys(requested: readonly string[], error: DbErrorLike): string[] | null {
+  if (!isToolKeyConstraintError(error)) return null
+  if (!FULL_ACCESS_TOOLS.every((k) => requested.includes(k))) return null
+  return [...LEGACY_FULL_ACCESS_TOOLS]
+}

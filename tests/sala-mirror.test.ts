@@ -167,6 +167,6 @@ test("§123 cableado: la ruta lee la versión anterior y espeja con after(); la 
   assert.match(workspace, /const mergedOnOpen = mergeThreadMessages\(readLocal\(active\.id\), active\.messages\)/)
   assert.match(workspace, /mergeThreadMessages\(readLocal\(item\.id\), item\.messages \|\| \[\]\)/)
   // La cáscara de la ronda viaja con los mensajes actuales, nunca [].
-  assert.match(workspace, /saveCloud\(threadId, activeIds, finalMessages, topicNotes, mode, coordinator\)/)
+  assert.match(workspace, /saveCloud\(threadId, participants, finalMessages, topicNotes, mode, coordinator\)/)
   assert.doesNotMatch(workspace, /saveCloud\(threadId, activeIds, \[\], topicNotes, mode, coordinator\)/)
 })

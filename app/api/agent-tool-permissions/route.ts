@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { FULL_ACCESS_TOOLS, GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, SALA_SQL_PENDING_MESSAGE, isSalaSqlPendingError, latestGrantRows } from "@/lib/crm/agent-grants"
+import { FULL_ACCESS_TOOLS, GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, SALA_SQL_PENDING_MESSAGE, fullGrantFallbackKeys, isSalaSqlPendingError, latestGrantRows } from "@/lib/crm/agent-grants"
 
 export const runtime = "nodejs"
 
@@ -113,8 +113,8 @@ export async function POST(req: Request) {
     thread = updatedThread
   }
 
-  const { data, error } = await auth.supabase.from("agent_tool_permissions").upsert(
-    toolKeys.map((key) => ({
+  const writeGrants = (keys: string[]) => auth.supabase.from("agent_tool_permissions").upsert(
+    keys.map((key) => ({
       thread_id: grantThreadId,
       user_id: auth.userId,
       agent_id: agentId,
@@ -127,9 +127,23 @@ export async function POST(req: Request) {
     })),
     { onConflict: "thread_id,agent_id,tool_key" },
   ).select("agent_id,tool_key,access_level,enabled,approval_required")
-  if (error || !data || data.length !== toolKeys.length) {
+  let { data, error } = await writeGrants(toolKeys)
+  let legacyFallback = false
+  if (error) {
+    // §255: check viejo de tool_key en producción — mismo toque,
+    // filas legacy que la base sí admite y fullAccessOn respeta.
+    const fallbackKeys = fullGrantFallbackKeys(toolKeys, error)
+    if (fallbackKeys) {
+      const retry = await writeGrants(fallbackKeys)
+      if (!retry.error && retry.data && retry.data.length === fallbackKeys.length) {
+        data = retry.data; error = null; legacyFallback = true
+      }
+    }
+  }
+  const expected = legacyFallback ? 4 : toolKeys.length
+  if (error || !data || data.length !== expected) {
     console.error("[agent-tool-permissions] write failed:", error?.code || error?.message || "no row returned")
     return sqlPending(error) || NextResponse.json({ error: "permission_save_failed" }, { status: 503 })
   }
-  return NextResponse.json({ permission: data[0], permissions: data })
+  return NextResponse.json({ permission: data[0], permissions: data, legacyFallback })
 }
