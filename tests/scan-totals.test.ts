@@ -1847,3 +1847,47 @@ test("§138 wiring: the review asks the route-toll question only when NO toll is
   const income = await fs.readFile(new URL("../components/copiloto/platform-income.ts", import.meta.url), "utf8")
   assert.ok(income.includes("lineMoney"), "the descent's money gate reads the line items too — no scan left uncounted")
 })
+
+test("§260 Miguel's Lyft photo 2026-12-14: every detail in its field, lines sum exact", () => {
+  const draft: PlatformIncomeDraft = {
+    schemaVersion: 1, platform: "lyft", platformIdentified: true,
+    platformEvidence: "Lyft Trip Details", documentType: "trip_receipt",
+    date: "2026-12-14",
+    pickup: "Ford Dr S, Massapequa, NY, USA", dropoff: "3rd Ave, New York, NY, USA",
+    durationMinutes: 88, distance: 39.75, distanceUnit: "mi",
+    lineItems: [
+      { id: "l1", label: "Fare", kind: "base_fare", amount: 52.21 },
+      { id: "l2", label: "Refunds", kind: "toll", amount: 7.46 },
+    ],
+    displayedTotal: 59.67, reconcileBasis: "displayed",
+    sourceText: "5 points earned", unrecognizedFields: [], uncertainFields: [],
+  }
+  const totals = completeIncomeTotals(draft)
+  assert.equal(totals.grossAmount, 59.67)
+  assert.equal(reconcilePlatformIncome(draft).status, "balanced")
+  const trip = buildTripFromPlatformIncome({ id: "t-lyft-260", entryId: "income-lyft-260", draft, amount: 59.67, date: "2026-12-14", nowIso: "2026-12-14T14:00:00Z", fallbackTime: "08:58" })
+  assert.equal(trip.pickup, "Ford Dr S, Massapequa, NY, USA")
+  assert.equal(trip.dropoff, "3rd Ave, New York, NY, USA")
+})
+
+test("§260 invoice/reference visible: each identifier keeps its own field through save", () => {
+  const draft: PlatformIncomeDraft = {
+    schemaVersion: 1, platform: "classic_ryde", platformIdentified: true,
+    documentType: "voucher", date: "2026-12-14", tripId: "2462161",
+    invoiceNo: "CBL-1263590", referenceId: "1919809030-414812132",
+    confirmationNo: "2460096", voucherNo: "1919809030-A",
+    pickup: "A St, Queens, NY", dropoff: "B Ave, Bronx, NY",
+    lineItems: [{ id: "l1", label: "Base Fare", kind: "base_fare", amount: 59 }],
+    displayedTotal: 59, reconcileBasis: "displayed",
+    unrecognizedFields: [], uncertainFields: [],
+  }
+  const trip = buildTripFromPlatformIncome({ id: "t-inv-260", entryId: "income-inv-260", draft, amount: 59, date: "2026-12-14", nowIso: "2026-12-14T14:00:00Z", fallbackTime: "08:58" })
+  const raw = (trip as any).raw || {}
+  assert.equal(raw.invoiceNo, "CBL-1263590")
+  assert.equal(raw.referenceId, "1919809030-414812132")
+  assert.equal(raw.confirmationNo, "2460096")
+  assert.equal(raw.voucherNo, "1919809030-A")
+  const merged = mergeIncomeDraftEnrichment({ ...draft, invoiceNo: undefined, referenceId: undefined }, draft)
+  assert.equal(merged.invoiceNo, "CBL-1263590")
+  assert.equal(merged.referenceId, "1919809030-414812132")
+})

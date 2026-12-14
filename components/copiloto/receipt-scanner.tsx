@@ -33,6 +33,27 @@ const OK = T.pos
 const ERR = T.neg
 
 type Direccion = "gasto" | "ingreso"
+
+// §260 (Miguel, 2026-12-14): el lector del escáner es PROPIO, no hereda el
+// agente seleccionado en la Sala. Solo agentes con ruta de imagen real
+// (probada en vivo con screenshot de ingresos: Gemini y Meta Ember leen
+// plataforma/monto/fecha; ChatGPT y Claude ya tenían ruta). El defecto
+// declarado es Gemini; la preferencia guardada del escáner manda si es
+// capaz, y cualquier valor incapaz (Amani, DeepSeek…) cae a Gemini en
+// pantalla, con su nombre visible — nunca bloqueo ni sustitución oculta.
+const SCANNER_READERS = [
+  { id: "gemini", label: "Gemini · image ready" },
+  { id: "meta", label: "Meta · image ready" },
+  { id: "openai", label: "ChatGPT · image ready" },
+  { id: "anthropic", label: "Claude · image and PDF ready" },
+] as const
+type ScannerReaderId = (typeof SCANNER_READERS)[number]["id"]
+function initialScannerReader(): ScannerReaderId {
+  try {
+    const saved = localStorage.getItem("copiloto_scanner_reader_provider")
+    return SCANNER_READERS.some((r) => r.id === saved) ? (saved as ScannerReaderId) : "gemini"
+  } catch { return "gemini" }
+}
 type Totales = { ingresos: number; gastos: number; presupuesto: number }
 
 const money = (n: number) =>
@@ -114,9 +135,7 @@ export function ReceiptScanner({
   totales: Totales
 }) {
   const [direccion, setDireccion] = useState<Direccion>(initialDireccion ?? "gasto")
-  const [readerProvider, setReaderProvider] = useState<string>(() => {
-    try { return localStorage.getItem("copiloto_agent_last_selected_provider") || localStorage.getItem("copiloto_scanner_reader_provider") || "gemini" } catch { return "gemini" }
-  })
+  const [readerProvider, setReaderProvider] = useState<ScannerReaderId>(initialScannerReader)
   const [modeConfirmed, setModeConfirmed] = useState(Boolean(initialDocTipo || initialFile || initialDireccion))
   const [foto, setFoto] = useState<string | null>(null)
   const [leyendo, setLeyendo] = useState(false)
@@ -187,6 +206,7 @@ export function ReceiptScanner({
   const [incomeVoucherNo, setIncomeVoucherNo] = useState("")
   const [incomeConfirmationNo, setIncomeConfirmationNo] = useState("")
   const [incomeReferenceId, setIncomeReferenceId] = useState("")
+  const [incomeInvoiceNo, setIncomeInvoiceNo] = useState("")
   const [incomeAmountDerived, setIncomeAmountDerived] = useState(false)
   const [incomeStartTime, setIncomeStartTime] = useState("")
   const [incomeEndTime, setIncomeEndTime] = useState("")
@@ -458,6 +478,8 @@ export function ReceiptScanner({
       }
       if (!res || !res.ok || !json?.success) throw new Error(json?.error || "Could not analyze document")
       const r = json.result || {}
+      const readerLabel = r.readerProvider === "meta" ? "Meta" : r.readerProvider === "openai" ? "ChatGPT" : r.readerProvider === "anthropic" ? "Claude" : "Gemini"
+      const readerSuffix = r.readerNote ? " " + r.readerNote : ""
       if (direccion === "ingreso") {
         // §136: la lista ÚNICA de plataformas (INCOME_PLATFORM_VALUES) —
         // antes el escáner solo aceptaba 6 valores y cualquier otra
@@ -471,11 +493,11 @@ export function ReceiptScanner({
           platformEvidence: typeof r.platformEvidence === "string" ? r.platformEvidence : undefined,
           documentType: (["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher", "trip_list"].includes(String(r.documentType)) ? r.documentType : "unknown") as IncomeDocumentType,
           date: typeof r.date === "string" ? r.date : undefined,
-          time: r.time, requestTime: r.requestTime, timeToPickup: r.timeToPickup, pickupTime: r.pickupTime, dropoffTime: r.dropoffTime, voucherNo: r.voucherNo, confirmationNo: r.confirmationNo, referenceId: r.referenceId, startTime: r.startTime, endTime: r.endTime,
+          time: r.time, requestTime: r.requestTime, timeToPickup: r.timeToPickup, pickupTime: r.pickupTime, dropoffTime: r.dropoffTime, voucherNo: r.voucherNo, confirmationNo: r.confirmationNo, referenceId: r.referenceId, invoiceNo: typeof r.invoiceNo === "string" ? r.invoiceNo : undefined, startTime: r.startTime, endTime: r.endTime,
           pickup: r.pickup, dropoff: r.dropoff,
           passengerName: typeof r.passenger === "string" ? r.passenger : undefined,
-          durationMinutes: Number.isFinite(Number(r.durationMinutes)) ? Number(r.durationMinutes) : undefined,
-          distance: Number.isFinite(Number(r.distance)) ? Number(r.distance) : undefined,
+          durationMinutes: r.durationMinutes != null && Number.isFinite(Number(r.durationMinutes)) ? Number(r.durationMinutes) : undefined,
+          distance: r.distance != null && Number.isFinite(Number(r.distance)) ? Number(r.distance) : undefined,
           distanceUnit: r.distanceUnit === "mi" || r.distanceUnit === "km" ? r.distanceUnit : "unknown",
           tripId: r.tripId,
           lineItems: Array.isArray(r.lineItems) ? r.lineItems : [],
@@ -580,6 +602,7 @@ export function ReceiptScanner({
         setIncomeVoucherNo(draft.voucherNo || "")
         setIncomeConfirmationNo(draft.confirmationNo || "")
         setIncomeReferenceId(draft.referenceId || "")
+        setIncomeInvoiceNo(draft.invoiceNo || "")
         setIncomeStartTime(draft.startTime || "")
         setIncomeEndTime(draft.endTime || "")
         setIncomePickup(draft.pickup || "")
@@ -628,7 +651,7 @@ export function ReceiptScanner({
           setImporte(listRows.reduce((s, row) => s + row.netAmount, 0).toFixed(2))
         }
         setComercio(draft.platform === "unknown" ? "Platform income" : draft.platform === "classic_ryde" ? "Classic Ryde" : (["limosys", "eco_ride", "throo", "aki_technology", "aventus_ride", "jurny", "curb", "coop_drive"] as IncomePlatform[]).includes(draft.platform) ? registerPlatformForIncome(draft.platform) : draft.platform.toUpperCase())
-        setAviso({ tipo: "ok", texto: "Income screenshot read and category suggested. Verify the category, platform, every amount and trip detail before saving." })
+        setAviso({ tipo: "ok", texto: `Income screenshot read by ${readerLabel} and category suggested. Verify the category, platform, every amount and trip detail before saving.${readerSuffix}` })
         // §132: hay una revisión viva esperando su Save — la cola no
         // avanza hasta que se guarde (o Miguel cierre el escáner).
         reviewPendingRef.current = true
@@ -673,7 +696,7 @@ export function ReceiptScanner({
         setDocTipo("factura")
         setAviso({ tipo: "ok", texto: "Payment program detected. Review the amount, start and end, then save." })
       }
-      setAviso({ tipo: "ok", texto: "Document read. Review the data and save." })
+      setAviso({ tipo: "ok", texto: `Document read by ${readerLabel}. Review the data and save.${readerSuffix}` })
     } catch (err) {
       setAviso({ tipo: "error", texto: String((err as Error)?.message || err) })
     } finally {
@@ -683,7 +706,7 @@ export function ReceiptScanner({
       // la cola sigue con la siguiente — una foto mala no mata la tanda.
       if (!reviewPendingRef.current) startNextScanRef.current()
     }
-  }, [direccion])
+  }, [direccion, readerProvider])
 
   // Foto del buzón (atajo de iOS): se procesa una sola vez, al montar.
   const initialFileHandled = useRef(false)
@@ -902,6 +925,7 @@ export function ReceiptScanner({
           voucherNo: incomeVoucherNo || undefined,
           confirmationNo: incomeConfirmationNo || undefined,
           referenceId: incomeReferenceId || undefined,
+          invoiceNo: incomeInvoiceNo.trim() || undefined,
           amountDerivedFromLineItems: incomeAmountDerived || undefined,
           startTime: incomeStartTime || undefined,
           endTime: incomeEndTime || undefined,
@@ -1146,41 +1170,21 @@ export function ReceiptScanner({
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <label htmlFor="today-scan-reader" className="text-xs font-bold" style={{ color: INK }}>AI reader · Selected Sala agent</label>
+            <label htmlFor="today-scan-reader" className="text-xs font-bold" style={{ color: INK }}>AI reader</label>
             <select
               id="today-scan-reader"
               value={readerProvider}
               onChange={(event) => {
-                const next = event.target.value
+                const next = event.target.value as ScannerReaderId
                 setReaderProvider(next)
                 try { localStorage.setItem("copiloto_scanner_reader_provider", next) } catch {}
               }}
               className="min-h-10 flex-1 rounded-lg border px-2 text-sm font-semibold"
               style={{ borderColor: LINE, background: SURFACE, color: INK }}
             >
-              <option value="gemini">Gemini · image ready</option>
-              <option value="openai">ChatGPT · image ready</option>
-              <option value="anthropic">Claude · image and PDF ready</option>
-              <option value="muse" disabled>Amani · image route not enabled</option>
-              <option value="deepseek" disabled>DeepSeek · image route not enabled</option>
-              <option value="xai" disabled>Grok · image route not enabled</option>
-              <option value="openrouter" disabled>OpenRouter · image route not enabled</option>
-              <option value="zai" disabled>Z.AI · image route not enabled</option>
-              <option value="groq" disabled>Groq · image route not enabled</option>
-              <option value="cloudflare" disabled>Cloudflare · image route not enabled</option>
-              <option value="antigravity" disabled>Antigravity · image route not enabled</option>
-              <option value="siliconflow" disabled>SiliconFlow · image route not enabled</option>
-              <option value="mistral" disabled>Mistral · image route not enabled</option>
-              <option value="cohere" disabled>Cohere · image route not enabled</option>
-              <option value="pollinations" disabled>Pollinations · image route not enabled</option>
-              <option value="scaleway" disabled>Scaleway · image route not enabled</option>
-              <option value="alibaba" disabled>Alibaba · image route not enabled</option>
-              <option value="requesty" disabled>Requesty · image route not enabled</option>
-              <option value="vercel-gateway" disabled>Vercel AI Gateway · image route not enabled</option>
-              <option value="netmind" disabled>NetMind · image route not enabled</option>
+              {SCANNER_READERS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
             </select>
           </div>
-          {!["gemini", "openai", "anthropic"].includes(readerProvider) && <p className="mt-1 rounded-lg px-3 py-2 text-xs font-semibold" style={{ background: "color-mix(in srgb, " + ERR + " 10%, transparent)", color: ERR }}>The selected Sala agent cannot scan images in this flow yet. Choose Gemini, ChatGPT, or Claude. No agent will be substituted.</p>}
           {!modeConfirmed && <p className="mt-2 rounded-lg px-3 py-2 text-center text-xs font-bold" style={{ background: SURFACE, color: INK }}>Choose EXPENSE or INCOME above before taking a photo.</p>}
           <div className="mt-3.5 grid grid-cols-2 gap-2">
             <button
@@ -1293,8 +1297,29 @@ export function ReceiptScanner({
                   abajo en una sola línea de lectura, para confirmar de un
                   vistazo — y cualquier corrección se hace después,
                   editando el registro. */}
-              {incomeListTrips.length === 0 && (incomePickup || incomeDropoff) && (
-                <p className="mt-2 text-[11px] leading-snug" style={{ color: SUB }}>{incomePickup || "—"} <span style={{ color: FAINT }}>→</span> {incomeDropoff || "—"}</p>
+              {/* §260 (Miguel, 2026-12-14): el formulario correctamente
+                  puesto — cada detalle leído en su campo etiquetado y
+                  editable: identificadores, ruta, duración y distancia.
+                  Lo que el screenshot no traiga queda vacío para que
+                  Miguel lo escriba; nunca inventado ni escondido en
+                  notas. */}
+              {incomeListTrips.length === 0 && (
+                <div className="mt-3">
+                  <p className="text-[10px] font-extrabold uppercase" style={{ color: SUB }}>Trip details from the screenshot</p>
+                  <div className="mt-1 grid grid-cols-2 gap-2">
+                    {([["Invoice #", incomeInvoiceNo, setIncomeInvoiceNo], ["Reference #", incomeReferenceId, setIncomeReferenceId], ["Trip ID", incomeTripId, setIncomeTripId], ["Voucher #", incomeVoucherNo, setIncomeVoucherNo], ["Confirmation #", incomeConfirmationNo, setIncomeConfirmationNo], ["Pickup time", incomePickupTime, setIncomePickupTime], ["Drop-off time", incomeDropoffTime, setIncomeDropoffTime], ["Duration (min)", incomeDuration, setIncomeDuration], ["Distance (" + (incomeDistanceUnit === "unknown" ? "mi" : incomeDistanceUnit) + ")", incomeDistance, setIncomeDistance]] as Array<[string, string, (v: string) => void]>).map(([label, value, setter]) => (
+                      <label key={label} className="text-[10px] font-bold" style={{ color: SUB }}>{label}
+                        <input value={value} onChange={(e) => setter(e.target.value)} placeholder="—" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} />
+                      </label>
+                    ))}
+                  </div>
+                  <label className="mt-2 block text-[10px] font-bold" style={{ color: SUB }}>Pickup
+                    <input value={incomePickup} onChange={(e) => setIncomePickup(e.target.value)} placeholder="—" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} />
+                  </label>
+                  <label className="mt-2 block text-[10px] font-bold" style={{ color: SUB }}>Drop-off
+                    <input value={incomeDropoff} onChange={(e) => setIncomeDropoff(e.target.value)} placeholder="—" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} />
+                  </label>
+                </div>
               )}
               {/* §138 (Miguel, 2026-12-09): el documento no imprime toll
                   pero la ruta cruza un peaje conocido → UNA pregunta
@@ -1308,20 +1333,6 @@ export function ReceiptScanner({
                     <button type="button" onClick={() => setRouteTollDone(true)} className="flex-1 rounded-lg px-3 py-2 text-[12px] font-bold active:scale-[0.98]" style={{ background: CARD, color: SUB, border: `1px solid ${LINE}` }}>No</button>
                   </div>
                 </div>
-              )}
-              {incomeListTrips.length === 0 && (incomeTripId || incomeVoucherNo || incomeConfirmationNo || incomeReferenceId || incomePickupTime || incomeDropoffTime || incomeDuration || incomeDistance) && (
-                <p className="mt-1 text-[10px] leading-snug" style={{ color: FAINT }}>
-                  {[
-                    incomePickupTime ? `Pickup ${incomePickupTime}` : "",
-                    incomeDropoffTime ? `Drop-off ${incomeDropoffTime}` : "",
-                    incomeDuration ? `${incomeDuration} min` : "",
-                    incomeDistance ? `${incomeDistance} ${incomeDistanceUnit === "unknown" ? "" : incomeDistanceUnit}`.trim() : "",
-                    incomeTripId ? `Trip ${incomeTripId}` : "",
-                    incomeVoucherNo ? `Voucher ${incomeVoucherNo}` : "",
-                    incomeConfirmationNo ? `Conf. ${incomeConfirmationNo}` : "",
-                    incomeReferenceId ? `Ref. ${incomeReferenceId}` : "",
-                  ].filter(Boolean).join(" · ")}
-                </p>
               )}
               {incomeListTrips.length === 0 && incomeLines.length > 0 && (
                 <div className="mt-3"><p className="text-[10px] font-extrabold uppercase" style={{ color: SUB }}>What the document shows</p>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { getBuiltInAgentKey } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, resolveMetaRoutes } from "@/lib/crm/agent-keys"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
 import { completeIncomeTotals, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
 
@@ -91,8 +91,10 @@ interface AnalysisResult {
   unrecognizedFields?: string[]
   uncertainFields?: string[]
   sourceText?: string
-  readerProvider?: "gemini" | "openai" | "anthropic"
+  readerProvider?: "gemini" | "openai" | "anthropic" | "meta"
   readerModel?: string
+  readerRoute?: string
+  readerNote?: string
 }
 
 export async function POST(req: Request) {
@@ -113,20 +115,35 @@ export async function POST(req: Request) {
     const image = typeof body.image === "string" ? body.image : ""
     const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg"
     const kind = typeof body.kind === "string" ? body.kind : ""
-    const readerProvider = typeof body.provider === "string" ? body.provider : "gemini"
-    if (!["gemini", "openai", "anthropic"].includes(readerProvider)) {
-      return NextResponse.json({ error: "The selected Sala agent does not currently support direct image scanning. Choose Gemini, ChatGPT, or Claude; no other agent will be substituted." }, { status: 422 })
-    }
+    // §260 (Miguel, 2026-12-14): el escáner nunca queda bloqueado por el
+    // agente de la Sala. Solo lectores con ruta de imagen real; cualquier
+    // otro valor (Amani, DeepSeek, un cliente viejo) cae al lector capaz
+    // por defecto, Gemini, DECLARADO en la respuesta (readerProvider +
+    // readerNote) — nunca bloqueo, nunca sustitución silenciosa.
+    const requestedProvider = typeof body.provider === "string" ? body.provider : "gemini"
+    const SCAN_READERS = ["gemini", "meta", "openai", "anthropic"]
+    const readerProvider = SCAN_READERS.includes(requestedProvider) ? requestedProvider : "gemini"
+    const readerName = readerProvider === "gemini" ? "Gemini" : readerProvider === "meta" ? "Meta" : readerProvider === "openai" ? "ChatGPT" : "Claude"
+    let readerNote = readerProvider !== requestedProvider
+      ? `The scanner reader is ${readerName} (the Sala agent does not read scanner photos).`
+      : undefined
     if (!image) {
       return NextResponse.json({ error: "Falta la imagen en base64" }, { status: 400 })
     }
-    if (mimeType === "application/pdf" && readerProvider === "openai") {
-      return NextResponse.json({ error: "ChatGPT image scanning in this flow accepts photos/screenshots, not PDF files. Choose Gemini or Claude for a PDF." }, { status: 422 })
+    if (mimeType === "application/pdf" && (readerProvider === "openai" || readerProvider === "meta")) {
+      return NextResponse.json({ error: readerName + " scanning in this flow accepts photos/screenshots, not PDF files. Choose Gemini or Claude for a PDF." }, { status: 422 })
     }
-    const apiKey = await getBuiltInAgentKey(readerProvider as "gemini" | "openai" | "anthropic")
-    if (!apiKey) {
-      const name = readerProvider === "gemini" ? "Gemini" : readerProvider === "openai" ? "ChatGPT" : "Claude"
-      return NextResponse.json({ error: name + " is not configured. Add its own API key in Settings → AGENTS — API KEYS. No fallback was used." }, { status: 503 })
+    // Meta (§260): Ember lee imagen probado en vivo 2026-12-14 (screenshot
+    // Uber → plataforma/monto/fecha exactos vía OpenRouter). Rutas como en
+    // la Sala: directo Meta primero si hay llave, OpenRouter declarado si
+    // directo falla; nunca otro modelo.
+    const metaRoutes = readerProvider === "meta" ? await resolveMetaRoutes() : []
+    const apiKey = readerProvider === "meta" ? "" : await getBuiltInAgentKey(readerProvider as "gemini" | "openai" | "anthropic")
+    if (readerProvider === "meta" && metaRoutes.length === 0) {
+      return NextResponse.json({ error: "Meta is not configured. Add a Meta or OpenRouter API key in Settings → AGENTS — API KEYS. No fallback was used." }, { status: 503 })
+    }
+    if (readerProvider !== "meta" && !apiKey) {
+      return NextResponse.json({ error: readerName + " is not configured. Add its own API key in Settings → AGENTS — API KEYS. No fallback was used." }, { status: 503 })
     }
 
     const cleanBase64 = image.replace(/^data:[^;]+;base64,/, "")
@@ -178,12 +195,12 @@ Return a JSON object with these exact keys:
 - requestTime: request/accepted time if printed.
 - timeToPickup: preserve source wording such as "6 min" or "0.8 mi / 4 min".
 - pickupTime and dropoffTime: pickup and drop-off times; do not substitute request time.
-- voucherNo, confirmationNo, referenceId: exact visible identifiers. ALWAYS return EVERY number the document prints — voucher number, confirmation number, reference id, invoice number, job/order number: they are saved as part of the record, never optional, never dropped. An App #, Folio or invoice number with no better-fitting key goes in referenceId.
+- voucherNo, confirmationNo, referenceId, invoiceNo: exact visible identifiers. invoiceNo is ONLY a number the document labels Invoice / Invoice # / Bill number; a Trip ID, confirmation or reference number is NEVER copied into invoiceNo, and vice versa — each identifier in its own key. ALWAYS return EVERY number the document prints — voucher number, confirmation number, reference id, invoice number, job/order number: they are saved as part of the record, never optional, never dropped. An App #, Folio or invoice number with no better-fitting key goes in referenceId.
 - passenger: the passenger / rider name exactly as printed when the document shows one (dispatch screens do); otherwise null.
 - date: YYYY-MM-DD when visible, otherwise null.
 - time, startTime, endTime: visible times as printed (preserve timezone/AM-PM in sourceText if relevant).
 - pickup, dropoff: the COMPLETE origin and destination exactly as printed — including cross streets in parentheses and the city/borough (for example "1468 Madison Ave (E 99 St / E 101 St): NYC" and "85-52 151st St (85th Ave / 85th Dr) Jamaica, QU"); never shorten them and never drop the parenthetical cross streets; never infer what is not printed. EVERYTHING the document shows must be filled in — amounts, route, passenger, times, identifiers; only what the document truly does not show stays empty.
-- durationMinutes: number only when explicitly visible.
+- durationMinutes: total minutes as a number when a duration is visible — convert hours: "1 hr 28 min" = 88, "45 min" = 45. Never return 1.28 for 1 hr 28 min.
 - distance: numeric distance only when visible.
 - distanceUnit: "mi" | "km" | "unknown".
 - tripId: trip/order/earning identifier when visible, copied exactly.
@@ -192,8 +209,8 @@ Return a JSON object with these exact keys:
 - lineItems: array preserving EVERY separate earning, adjustment and withholding row (up to 100). Each item has id, exact visible label, kind, amount, currency, note, confidence. Never combine tips, bonuses, incentives, surge, tolls, fees, taxes or deductions into base fare. For a deduction/fee/tax that reduces driver payout, encode amount as NEGATIVE even if source prints an unsigned positive amount; note the exact printed amount and wording. Amounts added to earnings are positive. Preserve adjustment sign. Do not manufacture rows.
 - grossAmount, deductionsTotal, netAmount, displayedTotal: values explicitly shown, PLUS their arithmetic completion when every component row is visible: grossAmount = the sum of the positive component rows, deductionsTotal = the sum of the withholding rows (0 when the document shows none), netAmount = grossAmount − deductionsTotal. Never invent a component row that is not visible, and never emit a printed subtotal as its own row.
 - PLATFORM LAYOUT GUIDES (each platform's own breakdown structure — use them to map the visible rows, never to invent values):
-  * UBER trip receipt / "Trip Details" (the "Your earnings" breakdown): the component rows (Fare, Tip, Toll, Surge…) are the lineItems. The row labeled "Your earnings" that repeats the components' sum is a SUBTOTAL — never a line item. A "Refunds" row carrying a value is the SUBTOTAL HEADER of the refund rows beneath it (for example "Toll") — emit only the child rows, once: a toll refund is kind "toll", POSITIVE (Uber pays it TO the driver as reimbursement). If the same toll amount appears both inside the earnings list and under Refunds, it is the same money — emit it once. "Trip balance" is the displayedTotal (earnings + refunds). The trip date is printed near the top of Trip Details (for example "Dec 8, 2026") — return it as date.
-  * LYFT trip receipt: the amount at the top is the displayedTotal (what the driver receives for the trip). Rows: "Lyft fare" / "Ride fare" → base_fare; "Tip" → tip; "Tolls" → toll (POSITIVE, reimbursed to the driver); "Lyft fee" / "Platform fee" / "Service fee" → fee, NEGATIVE. A row that repeats the top total is a subtotal, not a line item.
+  * UBER trip receipt / "Trip Details" (the "Your earnings" breakdown): the component rows (Fare, Tip, Toll, Surge…) are the lineItems. The row labeled "Your earnings" that repeats the components' sum is a SUBTOTAL — never a line item. A "Refunds" row carrying a value is the SUBTOTAL HEADER of the refund rows beneath it (for example "Toll") — when the child rows are VISIBLE, emit only the child rows, once: a toll refund is kind "toll", POSITIVE (Uber pays it TO the driver as reimbursement). When "Refunds" is COLLAPSED (its amount visible, no child rows shown), emit ONE lineItem labeled exactly "Refunds", kind "toll", POSITIVE with that amount — that money must appear as its own line so the lines sum to Trip balance; never drop it and never invent its children. If the same toll amount appears both inside the earnings list and under Refunds, it is the same money — emit it once. "Trip balance" is the displayedTotal (earnings + refunds). The trip date is printed near the top of Trip Details (for example "Dec 8, 2026") — return it as date.
+  * LYFT trip receipt / Trip Details: rows "Fare" / "Lyft fare" / "Ride fare" → base_fare; "Tip" → tip; "Tolls" → toll (POSITIVE, reimbursed to the driver); "Refunds" with a visible amount and no child rows shown → ONE lineItem labeled "Refunds", kind "toll", POSITIVE; "Lyft fee" / "Platform fee" / "Service fee" → fee, NEGATIVE. "Your earnings" repeating the fare/components sum is a SUBTOTAL, never a line item. "Trip balance" (or the amount at the top) is the displayedTotal. Duration ("1 hr 28 min" → durationMinutes 88), Distance, pickup and dropoff addresses, and points earned (in sourceText) are all extracted — nothing visible is dropped.
   * CLASSIC RYDE (a medical-transportation base; Limosys-style driver app) — the base's name is usually NOT printed on its earnings screens, so platformIdentified is false there unless the name is actually visible; the LAYOUT still maps exactly the same way. §136: this SAME Limosys-style layout also serves other bases (Aventus Ride, Eco Ride, Limosys) — if one of THOSE names is printed in the document, that printed platform is the answer (aventus_ride / eco_ride / limosys) and this guide still maps the money rows; never let the layout rename a document whose name is printed. Three screens:
     - EARNINGS DETAIL POPUP (one job; a header like "11/25/26 - 11:15 AM" over "Job #2462161 CH", then the route with a time beside each address, then money rows): the "Job #" digits → tripId. The header date → date (YYYY-MM-DD); the time beside the pickup address → pickupTime; the time beside the dropoff address → dropoffTime. The route addresses COMPLETE as printed, with their city lines. Money rows: "Base Fare" → base_fare line (positive); "Tolls & Parking" → toll line (positive); "Owed to Base" — usually printed in parentheses, e.g. ($2.95) — → fee line, NEGATIVE (it is what the driver owes the base). "Grand Total" → grossAmount. "Amount Earned" → netAmount AND displayedTotal. reconcileBasis "net". documentType "voucher". Check with the printed example: 59.00 + 7.46 = 66.46 (Grand Total) and 66.46 − 2.95 = 63.51 (Amount Earned).
     - "READY TO PAY" LIST (jobs grouped under day headers like "11/24/26 · 5 Trips · $239.12", each visible row showing a time, a # job number, pickup, dropoff and one amount): documentType "trip_list" and return listTrips with one object per VISIBLE job row — the row's amount is its Amount Earned (the driver's NET for that job; there is no breakdown on this screen). Each row's date is its day-header date, and each row's pickup and dropoff COMPLETE as printed on that row. displayedTotal = the printed total of the day group whose rows are visible. A COLLAPSED day header (its jobs not visible) contributes NO rows — never invent a job number for it — but DO return it in collapsedGroups with its date, trip count and printed total: that money was seen and is recorded for review, unidentified.
@@ -263,103 +280,138 @@ ${EXPENSE_CATEGORIES.map((c) => `   - "${c}"`).join("\n")}
 
 Respond with ONLY a valid JSON object with those exact keys: vendor, date, amount, category, notes, invoiceNo, invoiceRefs, confidence.`
 
-    const readerModel = readerProvider === "gemini" ? "gemini-3.5-flash-lite" : readerProvider === "openai" ? "gpt-4o-mini" : "claude-sonnet-4-5"
-    let requestUrl = ""
-    let requestHeaders: Record<string, string> = { "Content-Type": "application/json" }
-    let requestBody = ""
+    type ScanAttempt = { url: string; headers: Record<string, string>; body: string; model: string; route: string }
+    const attempts: ScanAttempt[] = []
     if (readerProvider === "gemini") {
-      requestUrl = "https://generativelanguage.googleapis.com/v1beta/models/" + readerModel + ":generateContent"
-      requestHeaders["x-goog-api-key"] = apiKey
-      requestBody = JSON.stringify({
-        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: resolvedMime, data: cleanBase64 } }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+      const model = "gemini-3.5-flash-lite"
+      attempts.push({
+        url: "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: resolvedMime, data: cleanBase64 } }] }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+        }),
+        model, route: "gemini-direct",
       })
     } else if (readerProvider === "openai") {
-      requestUrl = "https://api.openai.com/v1/chat/completions"
-      requestHeaders.Authorization = "Bearer " + apiKey
-      requestBody = JSON.stringify({
-        model: readerModel,
-        messages: [{ role: "user", content: [
-          { type: "text", text: prompt },
-          { type: "image_url", image_url: { url: "data:" + resolvedMime + ";base64," + cleanBase64 } },
-        ] }],
-        response_format: { type: "json_object" },
-        temperature: 0.1,
+      const model = "gpt-4o-mini"
+      attempts.push({
+        url: "https://api.openai.com/v1/chat/completions",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "user", content: [
+            { type: "text", text: prompt },
+            { type: "image_url", image_url: { url: "data:" + resolvedMime + ";base64," + cleanBase64 } },
+          ] }],
+          response_format: { type: "json_object" },
+          temperature: 0.1,
+        }),
+        model, route: "openai-direct",
       })
+    } else if (readerProvider === "meta") {
+      for (const r of metaRoutes) {
+        attempts.push({
+          url: r.endpoint + "/chat/completions",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + r.apiKey },
+          body: JSON.stringify({
+            model: r.model,
+            messages: [{ role: "user", content: [
+              { type: "text", text: prompt },
+              { type: "image_url", image_url: { url: "data:" + resolvedMime + ";base64," + cleanBase64 } },
+            ] }],
+            // Ember razona antes de escribir y cuenta en el tope (§259):
+            // esfuerzo bajo + 2400 en OpenRouter, o vuelve vacío.
+            max_tokens: 2400,
+            temperature: 0.1,
+            ...(r.route === "openrouter" ? { reasoning: { effort: "low" } } : {}),
+          }),
+          model: r.model, route: r.route,
+        })
+      }
     } else {
-      requestUrl = "https://api.anthropic.com/v1/messages"
-      requestHeaders["x-api-key"] = apiKey
-      requestHeaders["anthropic-version"] = "2023-06-01"
+      const model = "claude-sonnet-4-5"
       const mediaBlock = resolvedMime === "application/pdf"
         ? { type: "document", source: { type: "base64", media_type: resolvedMime, data: cleanBase64 } }
         : { type: "image", source: { type: "base64", media_type: resolvedMime, data: cleanBase64 } }
-      requestBody = JSON.stringify({
-        model: readerModel,
-        max_tokens: 5000,
-        system: "You are a precise document reader. Follow the extraction instructions and return only a valid JSON object.",
-        messages: [{ role: "user", content: [{ type: "text", text: prompt }, mediaBlock] }],
+      attempts.push({
+        url: "https://api.anthropic.com/v1/messages",
+        headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({
+          model,
+          max_tokens: 5000,
+          system: "You are a precise document reader. Follow the extraction instructions and return only a valid JSON object.",
+          messages: [{ role: "user", content: [{ type: "text", text: prompt }, mediaBlock] }],
+        }),
+        model, route: "anthropic-direct",
       })
     }
 
-    // Retry only transient failures. The selected provider is fixed for
-    // the entire scan: there is never an automatic switch to another agent.
-    let response: Response | null = null
-    let lastErr: unknown = null
-    for (let intento = 1; intento <= 3; intento++) {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 25000)
-      try {
-        response = await fetch(requestUrl, {
-          method: "POST",
-          headers: requestHeaders,
-          signal: controller.signal,
-          body: requestBody,
-        })
-        lastErr = null
-      } catch (e) {
-        lastErr = e
-        response = null
-      } finally {
-        clearTimeout(timer)
+    // §260: error del proveedor = causa visible con lector y HTTP, nunca
+    // pantalla en blanco. Solo Meta tiene segunda ruta (directo →
+    // OpenRouter, mismo Ember, caída declarada en readerNote).
+    let data: any = null
+    let readerModel = attempts[0].model
+    let readerRoute = attempts[0].route
+    let lastFailure = ""
+    for (let a = 0; a < attempts.length && !data; a++) {
+      const attempt = attempts[a]
+      for (let intento = 1; intento <= 3; intento++) {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 25000)
+        let response: Response | null = null
+        try {
+          response = await fetch(attempt.url, { method: "POST", headers: attempt.headers, signal: controller.signal, body: attempt.body })
+        } catch (e) {
+          lastFailure = e instanceof Error && e.name === "AbortError" ? "timed out after 25s" : "connection dropped"
+        } finally { clearTimeout(timer) }
+        if (response?.ok) {
+          data = await response.json().catch(() => null)
+          if (data) { readerModel = attempt.model; readerRoute = attempt.route; break }
+          lastFailure = "returned an unreadable response"
+        } else if (response) {
+          const errText = await response.text().catch(() => "")
+          let detail = ""
+          try { detail = String(JSON.parse(errText)?.error?.message || JSON.parse(errText)?.error || "") } catch { detail = errText }
+          lastFailure = `HTTP ${response.status}` + (detail ? `: ${detail.replace(/\s+/g, " ").slice(0, 180)}` : "")
+          console.error("[scan-receipt] " + readerProvider + " " + attempt.route + " API error:", response.status, errText.slice(0, 300))
+          if (response.status < 500) break // error real: no reintentar esta ruta
+        }
+        if (Date.now() - start > 50000) break
       }
-      if (response && response.status < 500) break
-      if (Date.now() - start > 50000) break
-      console.log("[scan-receipt] " + readerProvider + " attempt " + intento + " failed (" + (response ? response.status : String(lastErr)) + "); retrying")
+      if (!data && a + 1 < attempts.length) {
+        readerNote = [readerNote, `Meta direct failed (${lastFailure}); answered by the declared Meta via OpenRouter route.`].filter(Boolean).join(" ")
+      }
     }
-
-    if (!response) {
-      const aborted = lastErr instanceof Error && lastErr.name === "AbortError"
-      console.error("[scan-receipt] " + readerProvider + " did not respond after retries:", lastErr)
+    if (!data) {
       return NextResponse.json(
-        {
-          error: aborted
-            ? "The reading took too long — please try again"
-            : "The connection to the reading service dropped — please try again",
-        },
-        { status: 504 },
-      )
-    }
-
-    console.log(`[scan-receipt] ${readerProvider} responded in ${Date.now() - start}ms with status ${response.status}`)
-
-    if (!response.ok) {
-      const errText = await response.text()
-      console.error("[scan-receipt] " + readerProvider + " API error:", response.status, errText)
-      return NextResponse.json(
-        { error: `Error del servicio de IA (${response.status})` },
+        { error: `${readerName} could not read the photo — ${lastFailure || "no response"}. Try again or choose another AI reader.` },
         { status: 502 },
       )
     }
-
-    const data = await response.json()
-    const rawText = readerProvider === "gemini"
-      ? data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}"
-      : readerProvider === "openai"
-        ? data?.choices?.[0]?.message?.content || "{}"
-        : data?.content?.find((part: any) => part?.type === "text")?.text || "{}"
-    const parsed: AnalysisResult = JSON.parse(rawText)
+    console.log(`[scan-receipt] ${readerProvider} (${readerRoute}) responded in ${Date.now() - start}ms`)
+    const rawText = (readerProvider === "gemini"
+      ? (data?.candidates?.[0]?.content?.parts || []).map((part: any) => part?.text || "").join("")
+      : readerProvider === "anthropic"
+        ? (data?.content || []).filter((part: any) => part?.type === "text").map((part: any) => part?.text || "").join("")
+        : data?.choices?.[0]?.message?.content || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")
+    if (!rawText || rawText === "{}") {
+      return NextResponse.json(
+        { error: `${readerName} returned an empty reading for this photo. Try again or choose another AI reader.` },
+        { status: 502 },
+      )
+    }
+    let parsed: AnalysisResult
+    try { parsed = JSON.parse(rawText) } catch {
+      return NextResponse.json(
+        { error: `${readerName} returned an unreadable reading for this photo. Try again or choose another AI reader.` },
+        { status: 502 },
+      )
+    }
     parsed.readerProvider = readerProvider as AnalysisResult["readerProvider"]
     parsed.readerModel = readerModel
+    parsed.readerRoute = readerRoute
+    if (readerNote) parsed.readerNote = readerNote
 
     if (esPlatformIncome) {
       const cleanText = (v: unknown, max = 500): string | undefined => {
@@ -471,6 +523,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         pickupTime: cleanText((parsed as any).pickupTime, 40),
         dropoffTime: cleanText((parsed as any).dropoffTime, 40),
         voucherNo: cleanText((parsed as any).voucherNo, 120),
+        invoiceNo: cleanText((parsed as any).invoiceNo, 120),
         confirmationNo: cleanText((parsed as any).confirmationNo, 120),
         referenceId: cleanText((parsed as any).referenceId, 120),
         startTime: cleanText((parsed as any).startTime, 40),
@@ -497,6 +550,8 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         confidence: typeof parsed.confidence === "number" ? Math.max(0, Math.min(1, parsed.confidence)) : undefined,
         readerProvider: readerProvider as AnalysisResult["readerProvider"],
         readerModel,
+        readerRoute,
+        readerNote,
       }
       // §129: cierre determinista del desglose — si el modelo dejó
       // Gross/Deductions/Net en null pero el documento trae las líneas,
@@ -525,6 +580,14 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
       // revisión lo dice; el viaje no se inventa sin su número.
       if (droppedListRows > 0) {
         result.uncertainFields = [...(result.uncertainFields || []), `${droppedListRows}_visible_trip_rows_without_a_job_number_not_saved_as_trips`]
+      }
+      // §260: lectura sin nada reconocible NO abre un formulario en
+      // blanco como si hubiera leído — causa visible y salida clara.
+      if (result.platform === "unknown" && !result.amount && !result.date && (result.lineItems?.length ?? 0) === 0 && !(result.listTrips?.length)) {
+        return NextResponse.json(
+          { error: `${readerName} could not recognize a platform, amount or date in this photo. Try a clearer screenshot or choose another AI reader.` },
+          { status: 502 },
+        )
       }
       console.log(`[scan-receipt] Platform income read in ${Date.now() - start}ms:`, result.platform, result.documentType, result.displayedTotal)
       return NextResponse.json({ success: true, result })
@@ -581,6 +644,8 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         confidence: typeof parsed.confidence === "number" ? parsed.confidence : undefined,
         readerProvider: readerProvider as AnalysisResult["readerProvider"],
         readerModel,
+        readerRoute,
+        readerNote,
       }
       console.log(`[scan-receipt] Despacho leído en ${Date.now() - start}ms:`, tripResult.company, tripResult.amount, tripResult.voucherNo)
       return NextResponse.json({ success: true, result: tripResult })

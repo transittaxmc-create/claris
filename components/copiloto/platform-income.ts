@@ -132,6 +132,8 @@ export interface PlatformIncomeDraft {
   voucherNo?: string
   confirmationNo?: string
   referenceId?: string
+  /** §260: número de invoice impreso en el documento, en su propio campo. */
+  invoiceNo?: string
   /** Pasajero impreso en el documento (pantallas de despacho), tal cual. */
   passengerName?: string
   amountDerivedFromLineItems?: boolean
@@ -542,6 +544,7 @@ export function applyIncomeScanToOpenTrip(
     ...(draft.voucherNo ? { voucherNo: draft.voucherNo } : {}),
     ...(draft.confirmationNo ? { confirmationNo: draft.confirmationNo } : {}),
     ...(draft.referenceId ? { referenceId: draft.referenceId } : {}),
+    ...(draft.invoiceNo ? { invoiceNo: draft.invoiceNo } : {}),
     ...(draft.passengerName ? { passengerName: draft.passengerName } : {}),
   }
   return next
@@ -797,6 +800,7 @@ export function buildTripFromPlatformIncome(input: {
       ...(draft.voucherNo ? { voucherNo: draft.voucherNo } : {}),
       ...(draft.confirmationNo ? { confirmationNo: draft.confirmationNo } : {}),
       ...(draft.referenceId ? { referenceId: draft.referenceId } : {}),
+      ...(draft.invoiceNo ? { invoiceNo: draft.invoiceNo } : {}),
       ...(draft.passengerName ? { passengerName: draft.passengerName } : {}),
       // §136 (precisión de Miguel, 2026-12-09): la hora de recogida y la
       // de dejada son DATOS del registro del viaje, como los números del
@@ -1114,6 +1118,7 @@ export function mergeIncomeDraftEnrichment(
   fill("voucherNo")
   fill("confirmationNo")
   fill("referenceId")
+  fill("invoiceNo")
   fill("passengerName")
   fill("date")
   fill("time")

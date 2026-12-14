@@ -41,16 +41,45 @@ test("provider dispatch rejects missing, foreign, and non-participant cloud thre
   assert.match(provenance, /timingSafeEqual/)
 })
 
-test("TODAY scanner uses the selected Sala agent's own vision API without fallback", () => {
-  assert.match(workspace, /copiloto_agent_last_selected_provider/)
+test("§260 scanner has its own capable reader, never blocked by the Sala agent", () => {
+  // No hereda el agente de la Sala; defecto capaz declarado: Gemini.
+  assert.doesNotMatch(scanner, /copiloto_agent_last_selected_provider/)
+  assert.match(scanner, /initialScannerReader/)
+  assert.match(scanner, /copiloto_scanner_reader_provider/)
   assert.match(scanner, /provider: readerProvider/)
-  assert.match(scanner, /AI reader · Selected Sala agent/)
-  assert.match(scanRoute, /getBuiltInAgentKey\(readerProvider/)
-  assert.match(scanRoute, /selected Sala agent does not currently support direct image scanning/)
+  // El selector solo ofrece lectores con imagen real (incl. Meta Ember).
+  assert.match(scanner, /\{ id: "gemini", label: "Gemini · image ready" \}/)
+  assert.match(scanner, /\{ id: "meta", label: "Meta · image ready" \}/)
+  assert.doesNotMatch(scanner, /image route not enabled/)
+  assert.doesNotMatch(scanner, /cannot scan images/)
+  // Cambiar el lector surte efecto en el escaneo (sin closure vieja).
+  assert.match(scanner, /\}, \[direccion, readerProvider\]\)/)
+  // Servidor: valor incapaz cae a Gemini declarado, nunca 422 bloqueo.
+  assert.match(scanRoute, /SCAN_READERS\.includes\(requestedProvider\) \? requestedProvider : "gemini"/)
+  assert.doesNotMatch(scanRoute, /does not currently support direct image scanning/)
+  assert.match(scanRoute, /resolveMetaRoutes/)
+  assert.match(scanRoute, /reasoning: \{ effort: "low" \}/)
   assert.match(scanRoute, /No fallback was used/)
   assert.match(scanRoute, /readerProvider === "openai"/)
   assert.match(scanRoute, /claude-sonnet-4-5/)
   assert.match(scanRoute, /readerProvider === "gemini"/)
+  // Error/vacío del proveedor: causa visible, nunca formulario en blanco.
+  assert.match(scanRoute, /could not read the photo/)
+  assert.match(scanRoute, /returned an empty reading/)
+  assert.match(scanRoute, /could not recognize a platform, amount or date/)
+  // §260 detalle completo (Miguel, 2026-12-14): cada screenshot detallado
+  // entero — Refunds colapsado como línea propia, duración convertida,
+  // invoice/reference en su propio campo, formulario etiquetado editable.
+  assert.match(scanRoute, /COLLAPSED \(its amount visible, no child rows shown\), emit ONE lineItem labeled exactly "Refunds"/)
+  assert.match(scanRoute, /"1 hr 28 min" = 88/)
+  assert.match(scanRoute, /invoiceNo: exact visible identifiers/)
+  assert.match(scanRoute, /invoiceNo: cleanText\(\(parsed as any\)\.invoiceNo, 120\)/)
+  assert.match(scanner, /Trip details from the screenshot/)
+  assert.match(scanner, /\["Invoice #", incomeInvoiceNo, setIncomeInvoiceNo\]/)
+  assert.match(scanner, /\["Reference #", incomeReferenceId, setIncomeReferenceId\]/)
+  assert.match(scanner, /\["Trip ID", incomeTripId, setIncomeTripId\]/)
+  assert.match(scanner, /\["Duration \(min\)", incomeDuration, setIncomeDuration\]/)
+  assert.match(scanner, /invoiceNo: incomeInvoiceNo\.trim\(\) \|\| undefined/)
 })
 
 test("tool permissions are owner-scoped and separate read grants from the explicit FULL-access write switch", () => {
