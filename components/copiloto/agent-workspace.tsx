@@ -2603,6 +2603,8 @@ export function AgentWorkspace() {
     let finalMessages: ChatMessage[] = opts?.alreadyPosted ? [...messages] : [...messages, userMessage]
     setMessages(finalMessages); setSending(true); setNotice("")
     setWorkingIds(activeIds)
+    setPartialText({})
+    setLastMovementAt({})
     const startedAt = Date.now()
     setWorkingSince(Object.fromEntries(activeIds.map((id) => [id, startedAt])))
     setLivePaused(false)
@@ -2687,6 +2689,7 @@ export function AgentWorkspace() {
       setWorkingIds((current) => current.filter((item) => item !== id))
       setWorkingSince((current) => { const next = { ...current }; delete next[id]; return next })
       setPartialText((current) => { const next = { ...current }; delete next[id]; return next })
+      setLastMovementAt((current) => { const next = { ...current }; delete next[id]; return next })
     }
     // §92: ONE round, all at once — coordinated and free modes alike.
     // There is no second coordinator pass and no per-message report:
@@ -2757,14 +2760,18 @@ export function AgentWorkspace() {
     setMessages(nextMessages)
     saveLocal(threadId, nextMessages)
     setSending(true)
-    setWorkingIds([agent]); setWorkingSince({ [agent]: Date.now() }); setLivePaused(false)
+    setWorkingIds([agent]); setWorkingSince({ [agent]: Date.now() }); setPartialText({}); setLastMovementAt({}); setLivePaused(false)
     liveAbortRef.current = new AbortController(); interventionsRef.current = []
     setNotice("")
     try {
       void saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id) // §244 proveedor primero: el guardado no bloquea la respuesta
       nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agent] + " empezó a trabajar" + (agent === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", time: timeLabel(), at: Date.now(), eventStatus: "started", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
       setMessages(nextMessages); saveLocal(threadId, nextMessages)
-      const result = await requestAgent(agent, payload, false, "free", false, true, att?.type.startsWith("image/") ? att.dataUrl : undefined)
+      const result = await requestAgent(agent, payload, false, "free", false, true, att?.type.startsWith("image/") ? att.dataUrl : undefined, (text) => {
+        const signalAt = Date.now()
+        setLastMovementAt((current) => ({ ...current, [agent]: signalAt }))
+        setPartialText((current) => ({ ...current, [agent]: ((current[agent] || "") + text).slice(-1200) }))
+      })
       if (result.bridgeNotice) {
         // §231: el depósito en el Gateway queda como evento del hilo;
         // mientras no caiga la respuesta firmada, el estado dice
@@ -2795,7 +2802,7 @@ export function AgentWorkspace() {
       const reason = error instanceof Error ? error.message : "Connection error"
       setNotice(AGENT_NAMES[agent] + " could not respond: " + reason)
     } finally {
-      setWorkingIds([]); setWorkingSince({}); liveAbortRef.current = null
+      setWorkingIds([]); setWorkingSince({}); setLastMovementAt({}); setPartialText({}); liveAbortRef.current = null
       setSending(false)
     }
   }
@@ -3505,11 +3512,24 @@ export function AgentWorkspace() {
                       {workingIds.length || awaitingAmaniAt ? (
                         <div className="space-y-0.5">
                           {[...workingIds, ...(awaitingAmaniAt && !workingIds.includes("muse") ? ["muse" as ProviderId] : [])].slice(0, 2).map((id) => {
-                            const since = workingIds.includes(id) ? workingSince[id] : awaitingAmaniAt
+                            const isRequestActive = workingIds.includes(id)
+                            const since = isRequestActive ? workingSince[id] : awaitingAmaniAt
                             const secs = since ? Math.max(0, Math.floor((nowTick - since) / 1000)) : 0
+                            const signalAt = lastMovementAt[id]
+                            const signalFresh = Boolean(isRequestActive && signalAt && nowTick - signalAt <= 5000)
+                            const signalText = signalFresh
+                              ? (partialText[id] ? "señal real recibida · " + clipDigest(partialText[id] || "", 72) : lastMovement(id) || "paso real recibido")
+                              : isRequestActive ? "sin señal nueva · esperando respuesta" : "mensaje en su Gateway · esperando respuesta firmada"
                             return (
-                              <div key={id} className="truncate text-[14px] font-semibold leading-5 text-emerald-700">
-                                ● {AGENT_NAMES[id]}{isFull(id) ? " · FULL" : ""} · {secs}s · {workingIds.includes(id) ? (lastMovement(id) || "trabajando — esperando su primer paso real…") : "mensaje en su Gateway — esperando respuesta firmada"}
+                              <div key={id} className="space-y-0.5">
+                                <div className={"truncate text-[14px] font-semibold leading-5 " + (signalFresh ? "text-emerald-700" : "text-amber-700")}>
+                                  ● {AGENT_NAMES[id]}{isFull(id) ? " · FULL" : ""} · {secs}s · {signalText}
+                                </div>
+                                {isRequestActive && (
+                                  <div className="h-[3px] overflow-hidden rounded-full bg-slate-200" aria-label={signalFresh ? "Señal de actividad reciente" : "Sin señal de actividad reciente"}>
+                                    {signalFresh && <div className="h-full w-1/3 rounded-full bg-emerald-500 animate-[sala-token-travel_1.1s_linear_infinite]" />}
+                                  </div>
+                                )}
                               </div>
                             )
                           })}
