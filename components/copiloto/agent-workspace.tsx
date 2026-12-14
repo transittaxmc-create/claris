@@ -17,7 +17,7 @@ import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } fro
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
 type AgentProvenance = { provider: string; modelName: string; issuedAt: number; signature: string }
-type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string } }
+type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: { id: string; author: string; preview: string; agentId?: ProviderId } }
 type Conversation = {
   id: string
   title: string
@@ -625,6 +625,7 @@ export function AgentWorkspace() {
   const [staleSha, setStaleSha] = useState<string | null>(null)
   const [staleClosed, setStaleClosed] = useState(false)
   const [input, setInput] = useState("")
+  const [replyTarget, setReplyTarget] = useState<{ id: string; author: string; content: string; agentId?: ProviderId } | null>(null)
   const [sending, setSending] = useState(false)
   const [participantSaving, setParticipantSaving] = useState(false)
   const [listening, setListening] = useState(false)
@@ -1728,6 +1729,8 @@ export function AgentWorkspace() {
             const work = configured ? workFor(id) : null
             const touch = touchByAgent.get(id)
             const hasDoc = Boolean(touch) || messages.some((message) => message.role === "assistant" && message.agentId === id)
+            const requestPending = workingIds.includes(id)
+            const elapsedSeconds = requestPending && workingSince[id] ? Math.max(0, Math.floor((nowTick - (workingSince[id] as number)) / 1000)) : 0
             const statusLine = !configured
               ? "Not configured — add the API key in Settings."
               : work && work.file
@@ -1748,6 +1751,18 @@ export function AgentWorkspace() {
                   )}
                   {work && <div className="mt-1">{renderWorkTag(work.tag)}</div>}
                   <div className="mt-0.5 text-[10px] leading-4 text-slate-400">{statusLine}</div>
+                  {requestPending && (
+                    <div className="mt-2 space-y-1.5" role="status" aria-live="polite">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-emerald-300">
+                        <span>Solicitud activa · esperando respuesta del proveedor</span>
+                        <span className="shrink-0 tabular-nums">{String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:{String(elapsedSeconds % 60).padStart(2, "0")}</span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                        <div className="h-full w-1/3 rounded-full bg-emerald-400 animate-[sala-travel_1.4s_ease-in-out_infinite]" />
+                      </div>
+                      <div className="text-[9px] text-slate-500">La línea indica una petición HTTP aún abierta; no afirma que el modelo esté generando tokens. Se detiene al recibir respuesta, error o cancelación.</div>
+                    </div>
+                  )}
                   {act && !work && <div className="text-[10px] text-slate-500">{act.time}</div>}
                 </div>
                 {!configured && <span className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 text-[9px] font-bold text-amber-300">unavailable</span>}
@@ -2220,9 +2235,9 @@ export function AgentWorkspace() {
   // blockquote in the formatted view, and the brief instructs the
   // agents to reference earlier points by name the same way.
   const quoteMessage = (message: ChatMessage) => {
-    const label = message.role === "user" ? (salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Sala automation" : "Miguel") : (message.agentName || AGENT_NAMES[message.agentId || "openai"])
-    const firstLine = message.content.split("\n").find((line) => line.trim()) || message.content
-    setInput((old) => (old ? old + "\n" : "") + "> " + label + ": " + clipDigest(firstLine, 160) + "\n")
+    const author = message.role === "user" ? (salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Sala automation" : "Miguel") : (message.agentName || AGENT_NAMES[message.agentId || "openai"])
+    setReplyTarget({ id: message.id, author, content: message.content, ...(message.role === "assistant" && message.agentId ? { agentId: message.agentId } : {}) })
+    setNotice(message.role === "assistant" && message.agentId ? "Reply directed only to " + author + ". Other agents will not receive this continuation." : "Reply linked to the selected message.")
   }
 
   const scrollToMessage = (messageId: string) => {
@@ -2285,7 +2300,7 @@ export function AgentWorkspace() {
   // called). The round's outcome lands in topic_memory.sala: who
   // replied, who failed — and a failure marks the agent HUNG until
   // it is retried or its part is reassigned.
-  const runRound = async (content: string, opts?: { forceIds?: SpecialistId[]; skipOffer?: boolean; alreadyPosted?: boolean; attachment?: { name: string; type: string; dataUrl: string } }) => {
+  const runRound = async (content: string, opts?: { forceIds?: SpecialistId[]; skipOffer?: boolean; alreadyPosted?: boolean; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: { id: string; author: string; content: string; agentId?: ProviderId } }) => {
     if (sending || !threadId) return
     const pausedNow = salaRef.current.paused || []
     // Manual preserves owner-controlled switches. Automatic and collaborative
@@ -2296,7 +2311,7 @@ export function AgentWorkspace() {
     const specialistIds = routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
     const activeIds = routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds]))
     const coordinator: ProviderId | "none" = rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
-    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}) }
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}), ...(opts?.replyTo ? { replyTo: { id: opts.replyTo.id, author: opts.replyTo.author, preview: clipDigest(opts.replyTo.content, 220), ...(opts.replyTo.agentId ? { agentId: opts.replyTo.agentId } : {}) } } : {}) }
     // §121 (2026-12-06, reporte de Miguel ~00:37 EST: «el chat no
     // funciona — estoy haciendo preguntas pero no funciona»): con la
     // sala vacía (§115: nadie nace encendido y solo su switch
@@ -2371,7 +2386,8 @@ export function AgentWorkspace() {
     }
     // §92: every agent in this turn receives the SAME small payload —
     // pinned brief + rolling summary + the new message — built once.
-    const turnPayload = buildTurnPayload(content)
+    const replyContext = opts?.replyTo ? "[WHATSAPP REPLY — respond to this exact message]\nFrom: " + opts.replyTo.author + "\nMessage ID: " + opts.replyTo.id + "\nQuoted message:\n" + opts.replyTo.content.slice(0, 6000) + "\n\nMiguel's reply:\n" + content : content
+    const turnPayload = buildTurnPayload(replyContext)
     const callAgent = (id: ProviderId, isCoord: boolean) => requestAgent(id, turnPayload, research && !localOnly, mode, isCoord, localOnly, opts?.attachment?.type.startsWith("image/") ? opts.attachment.dataUrl : undefined)
     await addEvent(localOnly ? "Cloud storage is unavailable. Starting a local-only test; the transcript will not be archived to the CRM." : "Topic storage is connected. Team activity is beginning in this shared conversation.", "info", "workspace", !localOnly)
     if (routingMode !== "manual") await addEvent((routingMode === "automatic" ? "Automatic routing selected: " : "Collaborative routing selected: ") + activeIds.map((id) => AGENT_NAMES[id]).join(", ") + ".", "info", "Expertise & Task Routing", true)
@@ -2453,7 +2469,7 @@ export function AgentWorkspace() {
     }
   }
 
-  const runDirectChat = async (content: string, att?: { name: string; type: string; dataUrl: string }) => {
+  const runDirectChat = async (content: string, att?: { name: string; type: string; dataUrl: string }, reply?: { id: string; author: string; content: string; agentId?: ProviderId }) => {
     const agent = threadFilter
     if (agent === "all" || !threadId || sending) return
     if (agent !== "muse" && !statuses[agent]?.configured) {
@@ -2464,7 +2480,7 @@ export function AgentWorkspace() {
       .filter((message) => message.role === "user" || message.role === "assistant")
       .slice(-24)
     const userMessage: ChatMessage = {
-      id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent, ...(att ? { attachment: att } : {}),
+      id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent, ...(att ? { attachment: att } : {}), ...(reply ? { replyTo: { id: reply.id, author: reply.author, preview: clipDigest(reply.content, 220), ...(reply.agentId ? { agentId: reply.agentId } : {}) } } : {}),
     }
     // §231: el chat privado HEREDA el contexto del tema padre
     // (notas, resumen e historial reciente) además de su propio
@@ -2481,7 +2497,7 @@ export function AgentWorkspace() {
     })
     const payload: Array<{ role: string; content: string }> = [
       { role: "user", content: context },
-      { role: "user", content },
+      { role: "user", content: reply ? "[WHATSAPP REPLY — respond to this exact message]\nFrom: " + reply.author + "\nMessage ID: " + reply.id + "\nQuoted message:\n" + reply.content.slice(0, 6000) + "\n\nMiguel's reply:\n" + content : content },
     ]
     let nextMessages = [...messages, userMessage]
     setMessages(nextMessages)
@@ -2604,6 +2620,8 @@ export function AgentWorkspace() {
     const att = attachment || undefined
     const content = input.trim() || (att ? "📎 " + att.name : "")
     if (!content || !threadId) return
+    const reply = replyTarget
+    setReplyTarget(null)
     setAttachment(null)
     if (sending) { setInput(""); await intervene(content); return }
     // §113 (Parte 1.3): the slash commands are the room's own quick
@@ -2617,8 +2635,8 @@ export function AgentWorkspace() {
       return
     }
     setInput("")
-    if (threadFilter !== "all") await runDirectChat(content, att)
-    else await runRound(content, { attachment: att })
+    if (threadFilter !== "all") await runDirectChat(content, att, reply || undefined)
+    else await runRound(content, { attachment: att, ...(reply ? { replyTo: reply, ...(reply.agentId ? { forceIds: [reply.agentId] } : {}) } : {}) })
   }
 
   const newConversation = () => {
@@ -3203,6 +3221,12 @@ export function AgentWorkspace() {
                             {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[9px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
                           </div>
                         )}
+                        {message.replyTo && (
+                          <button type="button" onClick={() => scrollToMessage(message.replyTo!.id)} className="mb-2 block w-full rounded-lg border-l-[3px] border-[#4B78A8] bg-slate-100/90 px-3 py-2 text-left hover:bg-slate-200/80" aria-label={"Ver mensaje citado de " + message.replyTo.author}>
+                            <span className="block text-[11px] font-bold text-[#315A83]">↳ {message.replyTo.author}</span>
+                            <span className="block whitespace-pre-wrap text-[12px] leading-5 text-slate-600">{message.replyTo.preview}</span>
+                          </button>
+                        )}
                         {message.attachment && (message.attachment.type.startsWith("image/")
                           ? <img src={message.attachment.dataUrl} alt={message.attachment.name} className="mb-1 max-h-64 w-auto max-w-full rounded-xl" />
                           : <a href={message.attachment.dataUrl} download={message.attachment.name} className="mb-1 block rounded-xl bg-white/70 px-3 py-2 text-[14px] font-bold text-[#173B63] underline">📎 {message.attachment.name}</a>)}
@@ -3211,6 +3235,7 @@ export function AgentWorkspace() {
                             use it, pin it, and the time. No toolbar. */}
                         <div className="mt-1 flex items-center justify-end gap-1">
                           <button type="button" onClick={() => { void navigator.clipboard?.writeText(message.content).then(() => { setCopiedId(message.id); window.setTimeout(() => setCopiedId(""), 1600) }).catch(() => {}) }} aria-label="Copy this message" title="Copy" className={"flex h-7 items-center gap-1 rounded-full px-1.5 text-[11px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>{copiedId === message.id ? <><Check size={13} /> Copied</> : <Copy size={13} />}</button>
+                          <button type="button" onClick={() => quoteMessage(message)} aria-label="Reply to this message" title="Reply" className={"flex h-7 w-7 items-center justify-center rounded-full " + (isOwnerMessage ? "text-[#0B2A4A]/60 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}><Quote size={13} /></button>
                           <button type="button" onClick={() => void togglePin(message.id)} aria-label={(sala.pinned || []).includes(message.id) ? "Unpin this message" : "Pin this message"} aria-pressed={(sala.pinned || []).includes(message.id)} title="Pin" className={"flex h-7 w-7 items-center justify-center rounded-full " + ((sala.pinned || []).includes(message.id) ? "bg-[#F5C518] text-[#0B2A4A]" : message.role === "user" ? "text-[#0B2A4A]/60 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}><Pin size={13} /></button>
                           <span className={"pl-1 text-[11px] " + (isOwnerMessage ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
                         </div>
@@ -3262,6 +3287,15 @@ export function AgentWorkspace() {
                         <button type="button" className="min-h-10 rounded-full bg-[#F5C518] px-4 font-bold text-[#0B2A4A]" onClick={() => { const offer = specialistOffer; setSpecialistOffer(null); const next = Array.from(new Set([...participants, offer.specialistId])); setParticipants(next); void runRound(offer.content, { forceIds: next, skipOffer: true, alreadyPosted: true }) }}>Activar a {AGENT_NAMES[specialistOffer.specialistId]} y pasarle esto (ACTIVATE)</button>
                         <button type="button" className="min-h-10 rounded-full bg-[#173B63] px-4 font-bold text-white" onClick={() => { const offer = specialistOffer; setSpecialistOffer(null); void runRound(offer.content, { skipOffer: true, alreadyPosted: true }) }}>Seguir con {specialistOffer.activeNames}</button>
                       </div>
+                    </div>
+                  )}
+                  {replyTarget && (
+                    <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#4B78A8]/25 bg-[#EEF4FA] px-3 py-2">
+                      <div className="min-w-0 flex-1 border-l-[3px] border-[#4B78A8] pl-2">
+                        <div className="text-[11px] font-bold text-[#315A83]">Respondiendo a {replyTarget.author}{replyTarget.agentId ? " · solo este agente" : ""}</div>
+                        <div className="truncate text-[12px] text-slate-600">{clipDigest(replyTarget.content, 180)}</div>
+                      </div>
+                      <button type="button" onClick={() => setReplyTarget(null)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200" aria-label="Cancel reply"><X size={15} /></button>
                     </div>
                   )}
                   {attachment && (
@@ -3317,7 +3351,8 @@ export function AgentWorkspace() {
           </div>
         </section>
       </main>
-<style>{`        [data-sala-redesign="light"] { color-scheme: light; }
+<style>{`        @keyframes sala-travel { 0% { transform: translateX(-110%); } 100% { transform: translateX(330%); } }
+        [data-sala-redesign="light"] { color-scheme: light; }
         [data-sala-redesign="light"] main, [data-sala-redesign="light"] section { background-color: #F4F7FB; }
         [data-sala-redesign="light"] [class*="bg-[#0B2440]"], [data-sala-redesign="light"] [class*="bg-[#0C2748]"], [data-sala-redesign="light"] [class*="bg-[#0E2C4E]"], [data-sala-redesign="light"] [class*="bg-[#081E33]"], [data-sala-redesign="light"] [class*="bg-[#0A2038]"] { background-color: #FFFFFF !important; color: #263B54 !important; }
         [data-sala-redesign="light"] [class*="border-slate-800"], [data-sala-redesign="light"] [class*="border-white/"] { border-color: #E3EAF2 !important; }
