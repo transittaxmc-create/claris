@@ -63,7 +63,7 @@ test("WhatsApp reply references are stored with the exact original message", () 
 test("replying to an agent message routes the continuation only to that agent", () => {
   const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
   assert.match(workspace, /const targetedReplyAgent = opts\?\.replyTo\?\.agentId/)
-  assert.match(workspace, /const activeIds = targetedReplyAgent\s*\?\s*\[targetedReplyAgent\]/)
+  assert.match(workspace, /const activeIds = targetedReplyPaused\s*\?\s*\[\]\s*:\s*targetedReplyAgent\s*\?\s*\[targetedReplyAgent\]/)
   assert.match(workspace, /const coordinator: ProviderId \| "none" = targetedReplyAgent \? "none"/)
 })
 
