@@ -2621,7 +2621,15 @@ export function AgentWorkspace() {
       // other agent's — the "started" event is bookkeeping and never
       // delays a call, and no agent ever sees a sibling's reply to
       // this message before answering (parallel, not in sequence).
-      const resultPromise = callAgent(id, coordinator !== "none" && id === coordinator)
+      const rawPromise = callAgent(id, coordinator !== "none" && id === coordinator)
+      // §257 (foto Miguel 22:37 Meta colgado): deadline por agente.
+      // Si su proveedor no responde en 60s, sale con causa exacta
+      // (proveedor + ms) y la ronda sigue con los demás; ningún
+      // mensaje se queda pegado sin causa y salida.
+      const resultPromise = Promise.race([
+        rawPromise,
+        new Promise<never>((_resolve, reject) => window.setTimeout(() => reject(new Error(AGENT_NAMES[id] + " sin respuesta de su proveedor en 60000 ms (deadline del turno; la ronda sigue con los demás agentes)")), 60000)),
+      ])
       const deadlineTimer = window.setTimeout(() => { if (!firstTokenAt[id]) void addEvent(AGENT_NAMES[id] + " — 9s sin primer texto: sigue esperando al proveedor; si no responde, saldrá error visible con causa, no silencio.", "info", AGENT_NAMES[id], true, id) }, 9000)
       void resultPromise.finally(() => window.clearTimeout(deadlineTimer)).catch(() => {})
       void resultPromise.catch(() => {}) // the rejection is handled at the await below; this only marks it attended from the start
@@ -2662,7 +2670,7 @@ export function AgentWorkspace() {
     const prevHung = salaRef.current.hung || []
     const nextHung = Array.from(new Set([...prevHung.filter((id) => !activeIds.includes(id)), ...failedIds]))
     updateSala({ lastTurnAt: new Date().toISOString(), lastReplied: repliedIds, lastFailed: failedIds, hung: nextHung })
-    if (failedIds.length) setNotice(failedIds.map((id) => AGENT_NAMES[id]).join(", ") + " no respondió en su turno — quedó marcado como colgado en el panel de progreso. Queda marcado colgado con su causa; actívalo de nuevo o pasa su parte a otro agente.")
+    if (failedIds.length) setNotice("No respondió: " + failures.join(" · ") + " — la ronda siguió con los demás; reintenta ese agente o pasa su parte a otro.")
     // §92: the system folds this round into the rolling summary —
     // deterministically, with no extra agent call — and the thread
     // (the full record) is saved with it for the next turn.
@@ -3314,21 +3322,27 @@ export function AgentWorkspace() {
               {openDoc && <div className="hidden min-h-0 flex-1 flex-col p-3 sm:p-4 xl:flex">{renderDocEditor()}</div>}
               {/* Claude UX 2026-12-13: relevo + aviso FUERA del scroll, franja fija visible sobre la conversación; dentro del scroll quedaban arriba y Miguel abajo no los veía. */}
               {/* §253 (foto Miguel 22:01 «la pantalla se sobrepone una a otra»): relevo/notice en franja ≤15dvh con scroll propio y encogible; nunca tapa ni aplasta la conversación. */}
+              {/* §257 (Miguel 22:38 «un channel donde yo pueda ver lo que dicen… cosas que tapan… pantalla chiquitica»): la conversación manda la pantalla completa tipo canal/WhatsApp. Aviso y relevo son UNA línea pequeña colapsable en línea; nunca tapan ni achican la conversación. */}
               {(handoffCard || notice) && (
-                <div className="max-h-[15dvh] min-h-0 shrink space-y-1.5 overflow-y-auto px-3 pt-2 sm:px-6">
-                  {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-300 bg-amber-50 p-3 text-[15px] leading-6 text-amber-900">{notice}</div>}
-                  {handoffCard && (
-                    <div className="mb-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 shadow-sm" aria-label={"Relevo de " + AGENT_NAMES[handoffCard.agentId]}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="text-[15px] font-bold text-[#172B45]">● {AGENT_NAMES[handoffCard.agentId]} — entrando y actualizándose en este chat · {exactTime(handoffCard.at)}</div>
-                        <button type="button" onClick={() => setHandoffCard(null)} aria-label="Cerrar cuadrito de relevo" className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[14px] font-bold text-slate-600 ring-1 ring-slate-200">Cerrar</button>
+                <details className="shrink-0 px-3 pt-1.5 sm:px-6">
+                  <summary className="mx-auto max-w-[1240px] cursor-pointer truncate rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[14px] leading-5 text-amber-900 2xl:max-w-[1680px]">
+                    {notice || (handoffCard ? "● " + AGENT_NAMES[handoffCard.agentId] + " — entrando y actualizándose en este chat" : "")}
+                  </summary>
+                  <div className="mx-auto max-w-[1240px] space-y-1 pt-1 2xl:max-w-[1680px]">
+                    {notice && <div className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[14px] leading-5 text-amber-900">{notice}</div>}
+                    {handoffCard && (
+                      <div className="rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1.5" aria-label={"Relevo de " + AGENT_NAMES[handoffCard.agentId]}>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="text-[14px] font-bold text-[#172B45]">● {AGENT_NAMES[handoffCard.agentId]} — entrando y actualizándose · {exactTime(handoffCard.at)}</div>
+                          <button type="button" onClick={() => setHandoffCard(null)} aria-label="Cerrar cuadrito de relevo" className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[14px] font-bold text-slate-600 ring-1 ring-slate-200">Cerrar</button>
+                        </div>
+                        {handoffCard.lines.map((line, i) => (
+                          <div key={i} className="text-[14px] font-semibold leading-5 text-sky-900">{line}</div>
+                        ))}
                       </div>
-                      {handoffCard.lines.map((line, i) => (
-                        <div key={i} className="text-[14px] font-semibold leading-5 text-sky-900">{line}</div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                    )}
+                  </div>
+                </details>
               )}
               <div ref={scrollRef} style={{ background: "#EFEAE2" }} className={"min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 sm:px-6 sm:py-4" + (openDoc ? " xl:hidden" : "")}>
                 {historyLoading && <div className="mx-auto flex max-w-[1240px] 2xl:max-w-[1680px] items-center gap-2 text-[14px] text-slate-500"><Loader2 size={13} className="animate-spin" /> Loading topic history…</div>}

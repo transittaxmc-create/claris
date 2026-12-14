@@ -2,7 +2,7 @@ import "server-only"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { fullAccessOn, type GrantRow } from "@/lib/crm/agent-grants"
 import { validWritePath } from "@/lib/crm/agent-actions"
-import { sliceRepoReadRange, type FullToolCall } from "@/lib/crm/agent-full-tools"
+import { auditRangeEvidence, extractFileInventory, sliceRepoReadRange, type AuditTarget, type FullToolCall } from "@/lib/crm/agent-full-tools"
 import { consultGithub, consultSupabase, consultVercel, readServiceConfig, recordAgentAudit, type ServiceKeys } from "@/lib/crm/service-keys"
 import { AGENT_REGISTRY_PATHS, agentInventoryContext, extractAgentInventory, extractGrantAgentIds } from "@/lib/crm/agent-registry-inventory"
 
@@ -76,6 +76,33 @@ async function gh(keys: ServiceKeys, path: string, init?: RequestInit) {
 }
 
 const clip = (v: unknown, n = 9000) => JSON.stringify(v).slice(0, n)
+
+/**
+ * §257 precarga del servidor: resuelto el tema a su archivo, el
+ * servidor lo lee COMPLETO por rangos antes de que el agente
+ * redacte y firma la evidencia de tramos + inventario extraído.
+ * El agente no elige otro archivo ni afirma lectura no ocurrida.
+ */
+export async function preloadAuditTarget(
+  target: AuditTarget,
+  agentId: string,
+  threadId: string,
+): Promise<{ ok: true; evidence: string; totalLines: number } | { ok: false; reason: string }> {
+  const gate = await verifyFullGate(agentId, threadId)
+  if (!gate.ok) return { ok: false, reason: gate.reason }
+  if (!gate.keys.githubToken) return { ok: false, reason: "GitHub master key missing in Settings → SERVICE KEYS." }
+  const r = await consultGithub(gate.keys, "read_file", target.path)
+  if (!r.ok) return { ok: false, reason: `FAILED repo_read ${target.path}: ${r.error}` }
+  const content = String((r.data as { content?: string }).content || "")
+  if (!content) return { ok: false, reason: `FAILED repo_read ${target.path}: contenido vacío` }
+  const totalLines = content.split("\n").length
+  void recordAgentAudit([{ at: new Date().toISOString(), agent: agentId, kind: "read", text: `FULL audit preload ${target.path} ${totalLines} líneas` }])
+  return {
+    ok: true,
+    totalLines,
+    evidence: `${auditRangeEvidence(content, target.path)}\n${extractFileInventory(content, target.path)}`,
+  }
+}
 
 export async function executeFullTool(
   call: FullToolCall,

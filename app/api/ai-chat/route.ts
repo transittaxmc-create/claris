@@ -7,8 +7,8 @@ import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
-import { AUDIT_REPORT_ORDER, auditReportMissing, extractFullToolCalls, forcedRepoSearchQuery, isAuditInstruction, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath } from "@/lib/crm/agent-full-tools"
-import { executeFullTool, verifyFullGate } from "@/lib/crm/full-tool-executor"
+import { AUDIT_REPORT_ORDER, auditReplyProblems, auditReportMissing, extractFullToolCalls, forcedRepoSearchQuery, isAuditInstruction, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath, resolveAuditTarget } from "@/lib/crm/agent-full-tools"
+import { executeFullTool, preloadAuditTarget, verifyFullGate } from "@/lib/crm/full-tool-executor"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { buildSalaBridgeRequestRow } from "@/lib/crm/sala-bridge"
@@ -1954,6 +1954,24 @@ async function postJson(req: Request) {
       // con hallazgos repetidos ni «let me search»: reporte
       // estructurado completo o declaración exacta de lo que falta.
       const auditOrder = isAuditInstruction(lastUserText)
+      // §257: el servidor resuelve el tema a su archivo y lo
+      // precarga completo por rangos; el agente redacta sobre esa
+      // evidencia firmada, no elige otro archivo.
+      const auditTarget = auditOrder ? resolveAuditTarget(lastUserText) : null
+      let auditPreloadEvidence = ""
+      let auditTotalLines = 0
+      let auditPreloadDelivered = false
+      let auditBlocker = ""
+      if (auditTarget) {
+        const pre = await preloadAuditTarget(auditTarget, provider, threadId)
+        if (pre.ok) {
+          auditPreloadEvidence = pre.evidence
+          auditTotalLines = pre.totalLines
+          toolEvidence.push(pre.evidence.split("\n")[0].slice(0, 300))
+        } else {
+          auditBlocker = pre.reason
+        }
+      }
       let auditRounds = 0
       let forcedEvidenceText = ""
       const evidenceFallback = () =>
@@ -1979,8 +1997,14 @@ async function postJson(req: Request) {
         const explicitForced = explicitFull && !calls.length && forcedRounds === 0
         // §256: auditoría incompleta sin llamadas = seguir en el
         // mismo turno con la orden de reporte + lectura por rangos.
-        const auditMissing = auditOrder ? auditReportMissing(cleanText) : []
-        const auditForced = auditOrder && !calls.length && auditMissing.length > 0 && auditRounds < 3
+        const auditMissing = auditOrder
+          ? auditTarget && auditTotalLines
+            ? auditReplyProblems(cleanText, auditTarget, auditTotalLines)
+            : auditReportMissing(cleanText)
+          : []
+        const auditForced =
+          auditOrder && !auditBlocker && !calls.length && auditRounds < 4 &&
+          (auditMissing.length > 0 || (Boolean(auditPreloadEvidence) && !auditPreloadDelivered))
         if (!calls.length && !rejectedReasons.length && !refusal && !explicitForced && !auditForced) {
           if (explicitFull && forcedEvidenceText && (isGenericNoResultReply(cleanText) || isFullAccessRefusal(cleanText))) {
             finalReply = evidenceFallback()
@@ -1989,9 +2013,12 @@ async function postJson(req: Request) {
         }
         const results: string[] = []
         let serverOrder = auditForced
-          ? `${AUDIT_REPORT_ORDER}\nYour previous reply was NOT delivered as the audit: missing ${auditMissing.join(", ")}. Continue now with repo_read ranges and the complete structured report.\n`
+          ? `${AUDIT_REPORT_ORDER}\nYour previous reply was NOT delivered as the audit: problems: ${auditMissing.join(", ") || "server preload not yet answered"}. ` +
+            (auditTarget
+              ? `The server resolved Miguel's topic to ${auditTarget.path} (${auditTotalLines} lines) and preloaded it COMPLETE by ranges; evidence below is signed by the server. Audit THAT file only, cite its real lines, never claim a read that did not happen, never repeat earlier findings as a new audit.\n${auditPreloadEvidence}\n`
+              : "Continue now with repo_read ranges and the complete structured report.\n")
           : ""
-        if (auditForced) auditRounds++
+        if (auditForced) { auditRounds++; auditPreloadDelivered = true }
         if (refusal || explicitForced) {
           const gate = await verifyFullGate(provider, threadId)
           if (!gate.ok) {
@@ -2035,6 +2062,15 @@ async function postJson(req: Request) {
             "Never ask Miguel for a path, file or console error. If a tool result says DENIED/FAILED, report that exact cause.\n"
         }
         for (const call of calls) {
+          // §257: en auditoría con archivo resuelto, repo_read de
+          // otro archivo se rechaza sin ejecutar.
+          if (auditTarget && call.tool === "repo_read") {
+            const paths = (Array.isArray(call.args.paths) ? call.args.paths : [call.args.path]).map(String)
+            if (paths.some((x) => x !== auditTarget.path)) {
+              results.push(`REJECTED repo_read: Miguel's audit target is ${auditTarget.path}; reading ${paths.join(", ")} does not complete this request.`)
+              continue
+            }
+          }
           const result = await executeFullTool(call, provider, threadId, {
             workAuthorized: isWorkInstruction(lastUserText),
             publishAuthorized: isPublishInstruction(lastUserText),
@@ -2083,10 +2119,14 @@ async function postJson(req: Request) {
       // §256 última puerta: si tras las rondas la auditoría sigue
       // incompleta, se declara exactamente qué falta — nunca se
       // entrega como inventario completo lo que no lo es.
-      if (auditOrder) {
-        const missing = auditReportMissing(extractFullToolCalls(finalReply).text)
+      if (auditOrder && auditBlocker) {
+        finalReply = `BLOQUEO EXACTO (§257): no se pudo precargar ${auditTarget?.path}: ${auditBlocker}. La auditoría no se entrega incompleta en silencio; en cuanto se resuelva ese bloqueo, el servidor precarga el archivo completo y el agente entrega el reporte estructurado.`
+      } else if (auditOrder) {
+        const missing = auditTarget && auditTotalLines
+          ? auditReplyProblems(extractFullToolCalls(finalReply).text, auditTarget, auditTotalLines)
+          : auditReportMissing(extractFullToolCalls(finalReply).text)
         if (missing.length) {
-          finalReply = `${finalReply}\n\nAUDITORÍA INCOMPLETA (§256): falta ${missing.join(", ")}. Esto NO es el inventario completo; el agente debe seguir leyendo por rangos (repo_read startLine/endLine) hasta completar.`
+          finalReply = `${finalReply}\n\nAUDITORÍA INCOMPLETA (§257): ${missing.join(", ")}. Esto NO es el inventario completo de ${auditTarget?.path || "lo pedido"}; el servidor ya precargó la evidencia y el agente debe entregar el reporte concreto y coherente sobre ese archivo.`
         }
       }
     }

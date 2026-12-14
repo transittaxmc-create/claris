@@ -303,6 +303,101 @@ export const AUDIT_REPORT_ORDER =
   "Deliver the structured report in THIS reply: Pantalla/funciones/botones/lógica · Hecho (con evidencia de tramo leído este turno) · No hecho · Defectos (cada uno: causa / corrección / verificación) · Sugerencias propias. " +
   "Never repeat findings from earlier turns as a new audit, never close with 'let me search' and no report. If a range still cannot be read, declare exactly which lines are missing and why."
 
+/**
+ * §257 (Miguel 2026-12-13 22:36 EST: «Ellos no están completando
+ * las requests… no hay respuesta concreta, no hay coherencia»):
+ * Gemini/Claude auditaron ajustes.tsx (archivo equivocado),
+ * ChatGPT afirmó leer mensajes.tsx completo en 197 líneas (falso)
+ * y ninguno completó. El agente ya no elige archivo ni afirma
+ * lectura: el SERVIDOR resuelve el tema a su archivo, lo precarga
+ * completo por rangos con evidencia firmada y valida que la
+ * respuesta sea concreta, coherente y de ESE archivo.
+ */
+export type AuditTarget = { path: string; label: string }
+
+const AUDIT_TOPIC_MAP: Array<{ re: RegExp; target: AuditTarget }> = [
+  { re: /\b(chat de crm|crm chat|mensajes|messages|bandeja|inbox)\b/i, target: { path: "components/copiloto/crm/mensajes.tsx", label: "Chat de CRM" } },
+  { re: /\b(sala|agentes|agent workspace|agent-workspace)\b/i, target: { path: "components/copiloto/agent-workspace.tsx", label: "Sala de Agentes" } },
+  { re: /\b(ajustes|settings|configuraci[oó]n)\b/i, target: { path: "components/copiloto/crm/ajustes.tsx", label: "Settings" } },
+  { re: /\b(today|hoy|earnings)\b/i, target: { path: "components/copiloto/today.tsx", label: "TODAY" } },
+  { re: /\b(proyecciones|forecast)\b/i, target: { path: "components/copiloto/proyecciones.tsx", label: "Proyecciones" } },
+]
+
+/** Archivo que la orden nombra: ruta explícita primero, tema
+ *  conocido después. null = el servidor no adivina. */
+export function resolveAuditTarget(text: string): AuditTarget | null {
+  const t = String(text || "")
+  const explicit = t.match(/\b((?:components|app|lib)\/[\w./-]+\.(?:tsx|ts))\b/)
+  if (explicit) return { path: explicit[1], label: explicit[1] }
+  for (const row of AUDIT_TOPIC_MAP) if (row.re.test(t)) return row.target
+  return null
+}
+
+/** Inventario determinista del archivo COMPLETO, extraído por el
+ *  servidor: componentes/funciones, botones y handlers con su
+ *  línea real. Es la evidencia de pantalla/funciones/botones/
+ *  lógica sobre la que el agente redacta — no su memoria. */
+export function extractFileInventory(content: string, path: string): string {
+  const lines = String(content || "").split("\n")
+  const fns: string[] = []
+  const buttons: string[] = []
+  const handlers: string[] = []
+  lines.forEach((line, i) => {
+    const n = i + 1
+    const fn = line.match(/^(?:export\s+)?(?:default\s+)?function\s+([A-Za-z_$][\w$]*)|^(?:export\s+)?const\s+([A-Z][\w$]*)\s*=/)
+    if (fn && fns.length < 80) fns.push(`${fn[1] || fn[2]} (línea ${n})`)
+    if (/<button\b/.test(line) && buttons.length < 60) {
+      const label = line.match(/>\s*([A-Za-zÁÉÍÓÚÑ][^<{]{2,40})\s*</)?.[1]?.trim()
+      buttons.push(`línea ${n}${label ? `: ${label}` : ""}`)
+    }
+    const h = line.match(/\b(onClick|onChange|onSubmit|onKeyDown)\s*=/)
+    if (h && handlers.length < 40) handlers.push(`${h[1]} línea ${n}`)
+  })
+  return [
+    `INVENTARIO SERVIDOR de ${path}: ${lines.length} líneas, ${new TextEncoder().encode(String(content || "")).length} bytes.`,
+    `Componentes/funciones (${fns.length}): ${fns.join(" · ") || "ninguno detectado"}`,
+    `Botones <button> (${buttons.length}): ${buttons.join(" · ") || "ninguno detectado"}`,
+    `Handlers (${handlers.length}): ${handlers.join(" · ") || "ninguno detectado"}`,
+  ].join("\n")
+}
+
+/** Rangos completos que el servidor leyó: evidencia firmada de
+ *  tramos, sin huecos. */
+export function auditRangeEvidence(content: string, path: string): string {
+  const ranges: string[] = []
+  let start: number | undefined = 1
+  let total = 0
+  let guard = 0
+  while (start !== undefined && guard++ < 200) {
+    const r = sliceRepoReadRange(content, { startLine: start })
+    total = r.totalLines
+    ranges.push(`${r.startLine}–${r.endLine}`)
+    if (r.nextStartLine === null) break
+    start = r.nextStartLine
+  }
+  return `EVIDENCIA SERVIDOR §257: ${path} precargado COMPLETO por rangos líneas ${ranges.join(", ")} de ${total} · nextStartLine=null · sin huecos.`
+}
+
+/** Problemas de coherencia de una respuesta de auditoría contra
+ *  el archivo resuelto y su tamaño real. [] = concreta y válida. */
+export function auditReplyProblems(reply: string, target: AuditTarget, totalLines: number): string[] {
+  const t = String(reply || "")
+  const problems = auditReportMissing(t)
+  if (!t.includes(target.path)) problems.push(`no nombra el archivo auditado ${target.path}`)
+  const other = AUDIT_TOPIC_MAP.map((r) => r.target).filter((x) => x.path !== target.path)
+  for (const o of other) {
+    if (t.includes(o.path) && /(le[ií]|read|audit)/i.test(t)) {
+      problems.push(`audita/lee otro archivo (${o.path}) en vez de ${target.path}`)
+    }
+  }
+  const claim = t.match(/(?:l[ií]neas?|lines?)\s*1\s*[–-]\s*(\d+)/i)
+  if (claim && totalLines > 0 && Number(claim[1]) < totalLines && /(completo|complete|todo el archivo|entire)/i.test(t)) {
+    problems.push(`afirma lectura completa 1–${claim[1]} pero ${target.path} tiene ${totalLines} líneas`)
+  }
+  if (isGenericNoResultReply(t)) problems.push("respuesta genérica sin resultado")
+  return [...new Set(problems)]
+}
+
 export const FULL_TOOLS_PROMPT = [
   "FULL REAL ACCESS IS ON for you (Miguel opened your FULL switch). You are NOT a dummy chat: the server gives you real tools and executes them with master keys that never reach you.",
   "To use a tool, end your reply with fenced blocks, one per call, max 4:",
