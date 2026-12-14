@@ -17,7 +17,7 @@ import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } fro
 type ProviderId = "meta" | "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
 type AgentProvenance = { provider: string; modelName: string; issuedAt: number; signature: string }
-type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string } }
+type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: { messageId: string; senderName: string; preview: string; agentId?: ProviderId } }
 type Conversation = {
   id: string
   title: string
@@ -634,6 +634,7 @@ export function AgentWorkspace() {
   const [staleSha, setStaleSha] = useState<string | null>(null)
   const [staleClosed, setStaleClosed] = useState(false)
   const [input, setInput] = useState("")
+  const [replyTarget, setReplyTarget] = useState<{ messageId: string; senderName: string; preview: string; agentId?: ProviderId } | null>(null)
   const [sending, setSending] = useState(false)
   const [participantSaving, setParticipantSaving] = useState(false)
   const [agentRoles, setAgentRoles] = useState<Record<string, "trabaja" | "audita">>({}) // §246 Miguel designa quién trabaja y quién audita
@@ -708,6 +709,7 @@ export function AgentWorkspace() {
   const [workingSince, setWorkingSince] = useState<Partial<Record<ProviderId, number>>>({})
   // §248 SSE: texto parcial REAL de cada agente conforme llega.
   const [partialText, setPartialText] = useState<Partial<Record<ProviderId, string>>>({})
+  const [lastTokenAt, setLastTokenAt] = useState<Partial<Record<ProviderId, number>>>({})
   const [livePaused, setLivePaused] = useState(false)
   // §245 relevo: cuadrito visible en el chat cuando un agente entra
   // a la misma conversación — líneas reales de qué leyó y con qué
@@ -2366,7 +2368,7 @@ export function AgentWorkspace() {
     let next: ChatMessage[] = [...messages, { id: crypto.randomUUID(), role: "event", content: intro, time: timeLabel(), eventStatus: "started", eventSource: AGENT_NAMES[agentId], eventVerified: true }]
     setMessages(next); saveLocal(threadId, next)
     try {
-      const result = await requestAgent(agentId, buildTurnPayload(promptText), false, mode, coordinatorId !== "none" && agentId === coordinatorId, localOnly)
+      const result = await requestAgent(agentId, buildTurnPayload(promptText), false, mode, coordinatorId !== "none" && agentId === coordinatorId, localOnly, undefined, (text) => { setLastTokenAt((current) => ({ ...current, [agentId]: Date.now() })); setPartialText((current) => ({ ...current, [agentId]: ((current[agentId] || "") + text).slice(-1200) })) })
       next = result.bridgeNotice
         ? [...next, { id: crypto.randomUUID(), role: "event", content: result.reply, time: timeLabel(), eventStatus: "info", eventSource: AGENT_NAMES[agentId], eventVerified: true }]
         : [...next, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId, ...(result.modelName ? { agentName: result.modelName } : {}), ...(result.provenance ? { provenance: result.provenance } : {}) }]
@@ -2381,7 +2383,7 @@ export function AgentWorkspace() {
     }
     setMessages(next); saveLocal(threadId, next)
     await saveCloud(threadId, participants, next)
-    setWorkingIds([]); setSending(false)
+    setWorkingIds([]); setWorkingSince({}); setLastTokenAt((current) => { const next = { ...current }; delete next[agentId]; return next }); setPartialText((current) => { const next = { ...current }; delete next[agentId]; return next }); setSending(false)
   }
   const lastUserText = () => [...messages].reverse().find((message) => message.role === "user")?.content || ""
   const retryHung = async (id: ProviderId) => {
@@ -2469,6 +2471,11 @@ export function AgentWorkspace() {
   // the thread's own reference gesture. The quote renders as a
   // blockquote in the formatted view, and the brief instructs the
   // agents to reference earlier points by name the same way.
+  const replyToMessage = (message: ChatMessage) => {
+    const senderName = message.role === "assistant" && message.agentId ? AGENT_NAMES[message.agentId] : message.role === "assistant" ? (message.agentName || "Agent") : (salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Sala automation" : "Miguel")
+    setReplyTarget({ messageId: message.id, senderName, preview: clipDigest(message.content, 240), ...(message.role === "assistant" && message.agentId ? { agentId: message.agentId } : {}) })
+  }
+
   const quoteMessage = (message: ChatMessage) => {
     const label = message.role === "user" ? (salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Sala automation" : "Miguel") : (message.agentName || AGENT_NAMES[message.agentId || "openai"])
     const firstLine = message.content.split("\n").find((line) => line.trim()) || message.content
@@ -2535,7 +2542,7 @@ export function AgentWorkspace() {
   // called). The round's outcome lands in topic_memory.sala: who
   // replied, who failed — and a failure marks the agent HUNG until
   // it is retried or its part is reassigned.
-  const runRound = async (content: string, opts?: { forceIds?: SpecialistId[]; skipOffer?: boolean; alreadyPosted?: boolean; attachment?: { name: string; type: string; dataUrl: string } }) => {
+  const runRound = async (content: string, opts?: { forceIds?: SpecialistId[]; skipOffer?: boolean; alreadyPosted?: boolean; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: NonNullable<ChatMessage["replyTo"]> }) => {
     if (sending || !threadId) return
     const pausedNow = salaRef.current.paused || []
     // Manual preserves owner-controlled switches. Automatic and collaborative
@@ -2543,10 +2550,11 @@ export function AgentWorkspace() {
     const manualIds = opts?.forceIds ? opts.forceIds.filter((id) => !pausedNow.includes(id)) : roundActiveIds(participants, coordinatorId, mode, pausedNow)
     const eligibleIds = participants.filter((id) => (id === "muse" || statuses[id]?.configured) && !pausedNow.includes(id)) // §246 ningún modo activa agentes que Miguel no encendió
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
-    const specialistIds = routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
-    const activeIds = routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds]))
+    const replyOnlyIds = opts?.replyTo?.agentId ? [opts.replyTo.agentId] : null
+    const specialistIds = replyOnlyIds || (routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId))
+    const activeIds = replyOnlyIds || (routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds])))
     const coordinator: ProviderId | "none" = rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
-    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}) }
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}), ...(opts?.replyTo ? { replyTo: opts.replyTo } : {}) }
     // §121 (2026-12-06, reporte de Miguel ~00:37 EST: «el chat no
     // funciona — estoy haciendo preguntas pero no funciona»): con la
     // sala vacía (§115: nadie nace encendido y solo su switch
@@ -2624,9 +2632,11 @@ export function AgentWorkspace() {
     // §92: every agent in this turn receives the SAME small payload —
     // pinned brief + rolling summary + the new message — built once.
     const turnPayload = buildTurnPayload(content)
+    if (opts?.replyTo) turnPayload.push({ role: "user", content: "[WHATSAPP REPLY — respond directly to this exact message from " + opts.replyTo.senderName + "]\n" + opts.replyTo.preview })
     const firstTokenAt: Partial<Record<ProviderId, number>> = {}
     const callAgent = (id: ProviderId, isCoord: boolean) => requestAgent(id, turnPayload, research && !localOnly, mode, isCoord, localOnly, opts?.attachment?.type.startsWith("image/") ? opts.attachment.dataUrl : undefined, (text) => {
       if (!firstTokenAt[id]) firstTokenAt[id] = Date.now()
+      setLastTokenAt((current) => ({ ...current, [id]: Date.now() }))
       setPartialText((current) => ({ ...current, [id]: ((current[id] || "") + text).slice(-1200) }))
     })
     await addEvent("Team activity is beginning in this shared conversation.", "info", "workspace", true)
@@ -2655,13 +2665,14 @@ export function AgentWorkspace() {
       await addEvent(AGENT_NAMES[id] + " empezó a trabajar" + (id === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", "started", AGENT_NAMES[id], true, id)
       try {
         const result = await resultPromise
-        if (removedDuringRoundRef.current.has(id)) { await addEvent(AGENT_NAMES[id] + " salió del tema durante la ronda — su respuesta pendiente se descartó, no entra al hilo.", "info", AGENT_NAMES[id], true, id); setWorkingIds((current) => current.filter((item) => item !== id)); return }
+        if (removedDuringRoundRef.current.has(id)) { await addEvent(AGENT_NAMES[id] + " salió del tema durante la ronda — su respuesta pendiente se descartó, no entra al hilo.", "info", AGENT_NAMES[id], true, id); setWorkingIds((current) => current.filter((item) => item !== id)); setWorkingSince((current) => { const next = { ...current }; delete next[id]; return next }); setPartialText((current) => { const next = { ...current }; delete next[id]; return next }); setLastTokenAt((current) => { const next = { ...current }; delete next[id]; return next }); return }
         for (const activity of result.activity) await addEvent(activity.summary, "completed", activity.source, true, id)
         if (result.bridgeNotice) {
           // §146: Amani no «respondió» — su petición quedó en el
           // buzón del Gateway de la Amani real. Evento honesto, sin
           // burbuja fingida ni marca de respondido.
           await addEvent(result.reply, "info", AGENT_NAMES[id], true, id)
+          setWorkingIds((current) => current.filter((item) => item !== id)); setWorkingSince((current) => { const next = { ...current }; delete next[id]; return next }); setPartialText((current) => { const next = { ...current }; delete next[id]; return next }); setLastTokenAt((current) => { const next = { ...current }; delete next[id]; return next })
           return
         }
         finalMessages = [...finalMessages, { id: crypto.randomUUID(), role: "assistant", content: result.reply, time: timeLabel(), agentId: id, ...(result.modelName ? { agentName: result.modelName } : {}), ...(result.provenance ? { provenance: result.provenance } : {}) }]
@@ -2705,7 +2716,7 @@ export function AgentWorkspace() {
     setWorkingIds([]); setWorkingSince({}); setSending(false); liveAbortRef.current = null
   }
 
-  const runDirectChat = async (content: string, att?: { name: string; type: string; dataUrl: string }) => {
+  const runDirectChat = async (content: string, att?: { name: string; type: string; dataUrl: string }, replyTo?: NonNullable<ChatMessage["replyTo"]>) => {
     const agent = threadFilter
     if (agent === "all" || !threadId || sending) return
     if (agent !== "muse" && !statuses[agent]?.configured) {
@@ -2716,7 +2727,7 @@ export function AgentWorkspace() {
       .filter((message) => message.role === "user" || message.role === "assistant")
       .slice(-24)
     const userMessage: ChatMessage = {
-      id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent, ...(att ? { attachment: att } : {}),
+      id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent, ...(att ? { attachment: att } : {}), ...(replyTo ? { replyTo } : {}),
     }
     // §231: el chat privado HEREDA el contexto del tema padre
     // (notas, resumen e historial reciente) además de su propio
@@ -2740,6 +2751,7 @@ export function AgentWorkspace() {
     })
     const payload: Array<{ role: string; content: string }> = trimSalaConversation([
       { role: "user", content: context },
+      ...(replyTo ? [{ role: "user", content: "[WHATSAPP REPLY TO " + replyTo.senderName + "] " + replyTo.preview }] : []),
       { role: "user", content },
     ])
     let nextMessages = [...messages, userMessage]
@@ -2753,7 +2765,7 @@ export function AgentWorkspace() {
       void saveCloud(threadId, [agent], nextMessages, topicNotes, "free", "none", "", agent, teamContextRef.current?.id) // §244 proveedor primero: el guardado no bloquea la respuesta
       nextMessages = [...nextMessages, { id: crypto.randomUUID(), role: "event", content: AGENT_NAMES[agent] + " empezó a trabajar" + (agent === "muse" ? " · ruta Agent Gateway" : " · llamada real a su proveedor") + ".", time: timeLabel(), at: Date.now(), eventStatus: "started", eventSource: AGENT_NAMES[agent], eventVerified: true, eventAgentId: agent }]
       setMessages(nextMessages); saveLocal(threadId, nextMessages)
-      const result = await requestAgent(agent, payload, false, "free", false, true, att?.type.startsWith("image/") ? att.dataUrl : undefined)
+      const result = await requestAgent(agent, payload, false, "free", false, true, att?.type.startsWith("image/") ? att.dataUrl : undefined, (text) => { setLastTokenAt((current) => ({ ...current, [agent]: Date.now() })); setPartialText((current) => ({ ...current, [agent]: ((current[agent] || "") + text).slice(-1200) })) })
       if (result.bridgeNotice) {
         // §231: el depósito en el Gateway queda como evento del hilo;
         // mientras no caiga la respuesta firmada, el estado dice
@@ -2784,7 +2796,7 @@ export function AgentWorkspace() {
       const reason = error instanceof Error ? error.message : "Connection error"
       setNotice(AGENT_NAMES[agent] + " could not respond: " + reason)
     } finally {
-      setWorkingIds([]); setWorkingSince({}); liveAbortRef.current = null
+      setWorkingIds([]); setWorkingSince({}); setLastTokenAt((current) => { const next = { ...current }; delete next[agent]; return next }); setPartialText((current) => { const next = { ...current }; delete next[agent]; return next }); liveAbortRef.current = null
       setSending(false)
     }
   }
@@ -2811,6 +2823,7 @@ export function AgentWorkspace() {
     setRoomOpen(false)
     setParticipants([agent])
     persistLocalThread(directId, [agent])
+    setReplyTarget(null)
     setNotice("")
     if (!cloud) {
       saveLocal(directId, initialMessages)
@@ -2836,6 +2849,7 @@ export function AgentWorkspace() {
     setRoomOpen(team.roomOpen)
     persistLocalThread(team.id, team.participants)
     setThreadFilter("all")
+    setReplyTarget(null)
     setNotice("")
   }
 
@@ -2871,8 +2885,10 @@ export function AgentWorkspace() {
       return
     }
     setInput("")
-    if (threadFilter !== "all") await runDirectChat(content, att)
-    else await runRound(content, { attachment: att })
+    const quoted = replyTarget || undefined
+    setReplyTarget(null)
+    if (threadFilter !== "all") await runDirectChat(content, att, quoted)
+    else await runRound(content, { attachment: att, ...(quoted ? { replyTo: quoted, ...(quoted.agentId ? { forceIds: [quoted.agentId], skipOffer: true } : {}) } : {}) })
   }
 
   const newConversation = () => {
@@ -2884,6 +2900,7 @@ export function AgentWorkspace() {
     persistLocalThread(nextId, [])
     setThreadId(nextId)
     setThreadFilter("all")
+    setReplyTarget(null)
     setParticipants([])
     setMessages([])
     setTopicNotes("")
@@ -3455,6 +3472,7 @@ export function AgentWorkspace() {
                             {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[11px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
                           </div>
                         )}
+                        {message.replyTo && <div className="mb-2 max-w-full rounded-lg border-l-[3px] border-[#4B78A8] bg-slate-100/80 px-2.5 py-1.5 text-left"><div className="text-[12px] font-bold text-slate-700">↳ {message.replyTo.senderName}</div><div className="line-clamp-2 text-[13px] text-slate-500">{message.replyTo.preview}</div></div>}
                         {message.attachment && (message.attachment.type.startsWith("image/")
                           ? <img src={message.attachment.dataUrl} alt={message.attachment.name} className="mb-1 max-h-64 w-auto max-w-full rounded-xl" />
                           : <a href={message.attachment.dataUrl} download={message.attachment.name} className="mb-1 block rounded-xl bg-white/70 px-3 py-2 text-[14px] font-bold text-[#173B63] underline">📎 {message.attachment.name}</a>)}
@@ -3466,7 +3484,8 @@ export function AgentWorkspace() {
                           {REACTION_EMOJIS.map((emoji) => (
                             <button key={emoji} type="button" onClick={() => void toggleReaction(message.id, emoji)} aria-label={"React " + emoji} aria-pressed={(sala.reactions?.[message.id] || []).includes(emoji)} className={"flex h-7 w-7 items-center justify-center rounded-full text-[15px] " + ((sala.reactions?.[message.id] || []).includes(emoji) ? "bg-[#F5C518]/70" : "opacity-60 hover:bg-slate-900/5 hover:opacity-100")}>{emoji}</button>
                           ))}
-                          <button type="button" onClick={() => quoteMessage(message)} aria-label="Quote this message" title="Quote" className={"flex h-7 items-center rounded-full px-1.5 text-[14px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>Quote</button>
+                          <button type="button" onClick={() => replyToMessage(message)} aria-label="Reply to this message" title="Reply" className={"flex h-7 items-center rounded-full px-1.5 text-[14px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>Reply</button>
+                          <button type="button" onClick={() => quoteMessage(message)} aria-label="Quote this message into text" title="Quote text" className={"hidden h-7 items-center rounded-full px-1.5 text-[14px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>Quote</button>
                           <button type="button" onClick={() => { void navigator.clipboard?.writeText(message.content).then(() => { setCopiedId(message.id); window.setTimeout(() => setCopiedId(""), 1600) }).catch(() => {}) }} aria-label="Copy this message" title="Copy" className={"flex h-7 items-center gap-1 rounded-full px-1.5 text-[14px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>{copiedId === message.id ? <><Check size={13} /> Copied</> : <Copy size={13} />}</button>
                           <button type="button" onClick={() => void togglePin(message.id)} aria-label={(sala.pinned || []).includes(message.id) ? "Unpin this message" : "Pin this message"} aria-pressed={(sala.pinned || []).includes(message.id)} title="Pin" className={"flex h-7 w-7 items-center justify-center rounded-full " + ((sala.pinned || []).includes(message.id) ? "bg-[#F5C518] text-[#0B2A4A]" : message.role === "user" ? "text-[#0B2A4A]/60 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}><Pin size={13} /></button>
                           <span className={"pl-1 text-[14px] " + (isOwnerMessage ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
@@ -3490,9 +3509,12 @@ export function AgentWorkspace() {
                             const secs = since ? Math.max(0, Math.floor((nowTick - since) / 1000)) : 0
                             return (
                               <div key={id} className="truncate text-[14px] font-semibold leading-5 text-emerald-700">
-                                ● {AGENT_NAMES[id]}{isFull(id) ? " · FULL" : ""} · {secs}s · {workingIds.includes(id) ? (lastMovement(id) || "trabajando — esperando su primer paso real…") : "mensaje en su Gateway — esperando respuesta firmada"}
+                                ● {AGENT_NAMES[id]}{isFull(id) ? " · FULL" : ""} · {secs}s · {workingIds.includes(id) ? (lastTokenAt[id] && nowTick - (lastTokenAt[id] as number) < 7000 ? "recibiendo salida real del proveedor" : lastTokenAt[id] ? "sin señal nueva del proveedor · indicador detenido" : "esperando primer texto del proveedor") : "mensaje en su Gateway — esperando respuesta firmada"}
                               </div>
-                            )
+                              {workingIds.includes(id) && lastTokenAt[id] && nowTick - (lastTokenAt[id] as number) < 7000 && <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-emerald-100"><div className="h-full w-2/5 rounded-full bg-emerald-500 motion-safe:animate-[sala-live-sweep_1.4s_linear_infinite]" /></div>}
+                              {workingIds.includes(id) && (!lastTokenAt[id] || nowTick - (lastTokenAt[id] as number) >= 7000) && <div className="mt-0.5 h-1 rounded-full bg-slate-200" />}
+                            </div>
+                          )
                           })}
                           {(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) > 2 && (
                             <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">+{(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) - 2} más trabajando</div>
@@ -3553,6 +3575,7 @@ export function AgentWorkspace() {
                       </div>
                     </div>
                   )}
+                  {replyTarget && <div className="mb-2 flex items-center gap-2 rounded-xl border-l-4 border-[#4B78A8] bg-slate-100 px-3 py-2" role="status"><div className="min-w-0 flex-1"><div className="text-[13px] font-bold text-slate-700">Replying to {replyTarget.senderName}{replyTarget.agentId ? " · solo este agente recibirá la respuesta" : ""}</div><div className="truncate text-[13px] text-slate-500">{replyTarget.preview}</div></div><button type="button" onClick={() => setReplyTarget(null)} className="min-h-9 min-w-9 rounded-full text-slate-500 hover:bg-slate-200" aria-label="Cancel reply">×</button></div>}
                   {attachment && (
                     <div className="mb-2 flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2">
                       {attachment.type.startsWith("image/") ? <img src={attachment.dataUrl} alt={attachment.name} className="h-14 w-14 rounded-xl object-cover" /> : <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-white text-2xl">📎</span>}
@@ -3606,7 +3629,8 @@ export function AgentWorkspace() {
           </div>
         </section>
       </main>
-<style>{`        [data-sala-redesign="light"] { color-scheme: light; }
+<style>{`        @keyframes sala-live-sweep { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+        [data-sala-redesign="light"] { color-scheme: light; }
         [data-sala-redesign="light"] main, [data-sala-redesign="light"] section { background-color: #F4F7FB; }
         [data-sala-redesign="light"] [class*="bg-[#0B2440]"], [data-sala-redesign="light"] [class*="bg-[#0C2748]"], [data-sala-redesign="light"] [class*="bg-[#0E2C4E]"], [data-sala-redesign="light"] [class*="bg-[#081E33]"], [data-sala-redesign="light"] [class*="bg-[#0A2038]"] { background-color: #FFFFFF !important; color: #263B54 !important; }
         [data-sala-redesign="light"] [class*="border-slate-800"], [data-sala-redesign="light"] [class*="border-white/"] { border-color: #E3EAF2 !important; }
