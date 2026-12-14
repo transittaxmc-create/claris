@@ -100,5 +100,19 @@ export async function GET(req: Request) {
       Date.parse(reply.sentAt) || Date.now(),
     ),
   }))
-  return NextResponse.json({ available: true, ack, acks, instructions, replies: signedReplies, agentReplies })
+  // External Gateway replies are imported as first-class agent messages.
+  // Sign each one with the sender's own Sala identity so agent-threads can
+  // persist it under the correct author instead of rejecting it as unsigned.
+  const signedAgentReplies = agentReplies.map((reply) => ({
+    ...reply,
+    provenance: signAgentProvenance(
+      signingSecret,
+      reply.agentId,
+      threadId,
+      reply.text,
+      reply.agentName,
+      Date.parse(reply.sentAt) || Date.now(),
+    ),
+  }))
+  return NextResponse.json({ available: true, ack, acks, instructions, replies: signedReplies, agentReplies: signedAgentReplies })
 }
