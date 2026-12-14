@@ -90,7 +90,7 @@ test("group conversations can be displayed as independent side-by-side agent col
   const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
   assert.match(workspace, /Conversaciones lado a lado/)
   assert.match(workspace, /participants\.map\(\(id\) => \{/)
-  assert.match(workspace, /max-h-\[68vh\].*overflow-hidden/)
+  assert.match(workspace, /h-\[min\(68vh,760px\)\].*overflow-hidden/)
   assert.match(workspace, /columnMessages = messages\.filter/)
   assert.match(workspace, /Enviar solo a /)
 })
