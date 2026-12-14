@@ -84,3 +84,22 @@ test("direct agent chats also feed the live activity indicator from actual strea
   assert.match(direct, /setLastMovementAt\(\(current\) => \(\{ \.\.\.current, \[agent\]: signalAt \}\)\)/)
   assert.match(direct, /setPartialText\(\(current\) => \(\{ \.\.\.current, \[agent\]/)
 })
+
+
+test("group conversations can be displayed as independent side-by-side agent columns", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /Conversaciones lado a lado/)
+  assert.match(workspace, /participants\.map\(\(id\) => \{/)
+  assert.match(workspace, /max-h-\[68vh\].*overflow-hidden/)
+  assert.match(workspace, /columnMessages = messages\.filter/)
+  assert.match(workspace, /Enviar solo a /)
+})
+
+test("messages sent from an agent column are persisted as addressed only to that agent", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const route = readFileSync("app/api/agent-threads/route.ts", "utf8")
+  assert.match(workspace, /targetAgentId: recipient/)
+  assert.match(workspace, /message\.targetAgentId === id/)
+  assert.match(route, /invalid_target_agent/)
+  assert.match(route, /\.\.\.\(targetAgentId \? \{ targetAgentId \} : \{\}\)/)
+})
