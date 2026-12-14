@@ -202,6 +202,9 @@ export function entryToTrip(e: RawEntry): Trip {
     dropoffLoc: pointFromEntry(e.dropoff),
     time: e.datetime ? toTime(e.datetime) : "",
     ref: e.notes ?? "",
+    // §262: la nota del viaje (tolls plaza por plaza) vive en tripNotes;
+    // `notes` de la entrada es el ref heredado y no se pisa.
+    notes: typeof e.tripNotes === "string" && e.tripNotes ? e.tripNotes : undefined,
     status: e.reconciliation?.status === "matched" ? "matched" : "pending",
     // Marca de trabajo no realizado y estampe de recibido (2026-11-24):
     // solo se leen si vienen con un valor válido; los viajes viejos no
@@ -255,6 +258,7 @@ export function tripToEntry(t: Trip): RawEntry {
     pickup: locationEntry(base.pickup, t.pickupLoc, t.pickup),
     dropoff: locationEntry(base.dropoff, t.dropoffLoc, t.dropoff),
     notes: t.ref,
+    tripNotes: t.notes || undefined,
     status: base.status ?? "open",
     // La marca y el estampe viajan en la entrada guardada; si el viaje
     // no los trae, quedan undefined y el JSON ni los escribe (y una

@@ -12,7 +12,7 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
-import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, mergeTollNote, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
 import { suggestRouteToll, type RouteTollSuggestion } from "./toll-detect"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
@@ -131,7 +131,7 @@ export function ReceiptScanner({
   initialFile?: File | null
   onClose: () => void
   onSaveExpense: (e: Expense) => void
-  onSaveIncome: (e: { id?: string; description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft }) => boolean
+  onSaveIncome: (e: { id?: string; description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft }) => boolean | { ok: boolean; warning?: string; error?: string }
   totales: Totales
 }) {
   const [direccion, setDireccion] = useState<Direccion>(initialDireccion ?? "gasto")
@@ -321,6 +321,7 @@ export function ReceiptScanner({
       routeToll,
     )
     setIncomeLines(next.lineItems)
+    setNotas((prev) => mergeTollNote(prev, next.lineItems, platformIncome?.sourceText))
     if (next.grossAmount != null) setIncomeGross(next.grossAmount.toFixed(2))
     if (next.netAmount != null) setIncomeNet(next.netAmount.toFixed(2))
     if (next.displayedTotal != null) setIncomeDisplayed(next.displayedTotal.toFixed(2))
@@ -343,6 +344,8 @@ export function ReceiptScanner({
     setIncomeDisplayed(signed ? signed.toFixed(2) : "")
     if (signed) setImporte(signed.toFixed(2))
     setIncomeAmountDerived(false)
+    // §262: editar una línea de toll actualiza la nota plaza por plaza.
+    setNotas((prev) => mergeTollNote(prev, nextLines, platformIncome?.sourceText))
   }
   const updateIncomeLine = (id: string, patch: Partial<PlatformIncomeDraft["lineItems"][number]>) => {
     applyIncomeLines(incomeLines.map((line) => (line.id === id ? { ...line, ...patch } : line)))
@@ -357,6 +360,19 @@ export function ReceiptScanner({
   // que el propio escáner ya puebla solo (la fecha cae a hoy si el
   // documento no la trae).
   const listo = importe !== "" && Number(importe) > 0 && (direccion !== "ingreso" || (categoria !== "__new__" && Boolean(categoria) && Boolean(fecha) && (!incomeEvidenceRequired || incomeEvidenceReady)))
+  // §262: Save nunca se queda pegado sin explicación — si algo falta, se
+  // dice en pantalla, claro y visible junto al botón.
+  const faltaParaGuardar = leyendo
+    ? "Reading the document — wait for the reader to finish, then Save."
+    : importe === "" || !(Number(importe) > 0)
+      ? "Enter an amount greater than $0.00 to save."
+      : direccion === "ingreso" && (categoria === "__new__" || !categoria)
+        ? "Choose a category to save."
+        : direccion === "ingreso" && !fecha
+          ? "Enter the date to save."
+          : direccion === "ingreso" && incomeEvidenceRequired && !incomeEvidenceReady
+            ? "The screenshot is still being stored on this phone — wait a second, then Save."
+            : ""
 
   const escanear = useCallback(async (file: File) => {
     scanningRef.current = true
@@ -446,7 +462,7 @@ export function ReceiptScanner({
         try {
           const now = new Date()
           await storeLocalIncomeCapture(newIncomeCapture(
-            { entryId: incomeScanIdRef.current, originalDataUrl, originalMimeType: originalMime, originalByteSize: file.size, archiveDataUrl, archiveMimeType: archiveMime },
+            { entryId: incomeScanIdRef.current, originalDataUrl: "", originalMimeType: originalMime, originalByteSize: file.size, archiveDataUrl, archiveMimeType: archiveMime },
             now.toISOString(),
             incomeCaptureDueAt(now),
           ))
@@ -555,6 +571,9 @@ export function ReceiptScanner({
         draft.deductionsTotal = completedDraft.deductionsTotal
         draft.netAmount = completedDraft.netAmount
         draft.reconcileBasis = completedDraft.reconcileBasis
+        draft.notes = completedDraft.notes
+        // §262: Notes abre prellenado con el desglose de tolls.
+        setNotas(completedDraft.notes || "")
         // §131 (añadido de Miguel, 2026-12-08 16:06 EST): un voucher SIN
         // ningún número visible nace con su marca — visible ya en esta
         // revisión («Uncertain: no_reference_number_in_document») y
@@ -803,7 +822,10 @@ export function ReceiptScanner({
   }, [onClose, startNextQueuedScan])
 
   async function guardar() {
-    if (!listo || leyendo) return
+    if (!listo || leyendo) {
+      if (faltaParaGuardar) setAviso({ tipo: "error", texto: faltaParaGuardar })
+      return
+    }
     const monto = Number(importe)
     const nombre = comercio.trim() || (direccion === "gasto" ? "Unnamed expense" : "Unnamed income")
     // ANTI-DUPLICADO de recibos (Miguel, 2026-10-29): si esta foto ya está
@@ -894,7 +916,7 @@ export function ReceiptScanner({
             date: row.date || fecha,
             platformIncome: rowDraft,
           })
-          if (ok) savedCount++
+          if (ok === true || (ok && typeof ok === "object" && ok.ok)) savedCount++
         }
         if (savedCount === 0) {
           setAviso({ tipo: "error", texto: "Income could not be saved on this device. Existing records were left unchanged; please retry." })
@@ -926,6 +948,7 @@ export function ReceiptScanner({
         return
       }
       let incomeSaved = false
+      let saveErrorText = ""
       let uploadedEvidencePath = ""
       if (platformIncome) {
         const draft: PlatformIncomeDraft = {
@@ -968,6 +991,8 @@ export function ReceiptScanner({
           // formulario y nada se limpia para fingir certeza; la
           // corrección se hace después, editando el registro.
           uncertainFields: platformIncome.uncertainFields,
+          // §262: la nota que Miguel ve/edita en Notes viaja en el registro.
+          notes: mergeTollNote(notas, incomeLines, platformIncome.sourceText) || undefined,
         }
         // §131: la marca de «sin referencia» se aplica sobre el borrador
         // FINAL (con el tipo de documento que Miguel dejó en el selector).
@@ -997,7 +1022,7 @@ export function ReceiptScanner({
           // subida. Nada de esto bloquea el guardado.
           const nowForCapture = new Date()
           let capture: LocalIncomeCapture = newIncomeCapture(
-            { entryId: incomeEntryId, originalDataUrl: cap.originalDataUrl, originalMimeType: cap.originalMimeType, originalByteSize: cap.originalByteSize, archiveDataUrl: cap.archiveDataUrl, archiveMimeType: cap.archiveMimeType },
+            { entryId: incomeEntryId, originalDataUrl: "", originalMimeType: cap.originalMimeType, originalByteSize: cap.originalByteSize, archiveDataUrl: cap.archiveDataUrl, archiveMimeType: cap.archiveMimeType },
             nowForCapture.toISOString(),
             incomeCaptureDueAt(nowForCapture),
           )
@@ -1028,8 +1053,10 @@ export function ReceiptScanner({
             draft.evidence = { bucket: "crm-client-photos", path: result.path, sha256: result.sha256, mimeType: result.mimeType, byteSize: result.byteSize, savedAt: result.savedAt }
             draft.localEvidence = { ...draft.localEvidence, cloudUploaded: true }
             if (onDevice) {
+              // §262 retención: la copia ya subió a la nube — la imagen
+              // temporal sale del teléfono y libera su peso.
               capture = applyIncomeUploadSuccess(capture, result.path, new Date().toISOString())
-              try { await storeLocalIncomeCapture(capture) } catch {}
+              try { await deleteLocalIncomeCapture(incomeEntryId) } catch {}
             }
           } catch (error) {
             if (onDevice) {
@@ -1040,7 +1067,10 @@ export function ReceiptScanner({
             setLeyendo(false)
           }
         }
-        incomeSaved = onSaveIncome({ id: incomeEntryId, description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined, platformIncome: draft })
+        const saveResult = onSaveIncome({ id: incomeEntryId, description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: draft.notes, platformIncome: draft })
+        incomeSaved = saveResult === true || (typeof saveResult === "object" && saveResult.ok)
+        if (typeof saveResult === "object" && saveResult.warning) setAviso({ tipo: "info", texto: saveResult.warning })
+        if (typeof saveResult === "object" && saveResult.error) saveErrorText = saveResult.error
         // §128: cada guardado CONFIRMADO enseña la huella de su
         // plataforma — el próximo escaneo de la misma plataforma puebla
         // con más certeza. Solo se aprende de lo que sí se guardó.
@@ -1050,16 +1080,15 @@ export function ReceiptScanner({
           } catch {}
         }
       } else {
-        incomeSaved = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
+        const saveResult = onSaveIncome({ description: nombre, category: categoriaFinal, amount: monto, date: fecha, notes: notas.trim() || undefined })
+        incomeSaved = saveResult === true || (typeof saveResult === "object" && saveResult.ok)
+        if (typeof saveResult === "object" && saveResult.error) saveErrorText = saveResult.error
       }
       if (!incomeSaved) {
-        if (uploadedEvidencePath) {
-          await fetch("/api/crm/platform-income/evidence", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: uploadedEvidencePath }) }).catch(() => {})
-        }
-        // §130: si el registro no nació, su captura local tampoco queda
-        // huérfana en el teléfono.
-        try { await deleteLocalIncomeCapture(incomeScanIdRef.current) } catch {}
-        setAviso({ tipo: "error", texto: "Income could not be saved on this device. Existing records were left unchanged; please retry." })
+        // §262: el escaneo NO se pierde — la captura y su copia en la
+        // nube se conservan para el reintento (mismo id, sin duplicar)
+        // y el aviso dice la causa exacta. La pantalla sigue abierta.
+        setAviso({ tipo: "error", texto: saveErrorText || "Income could not be saved on this device. Existing records were left unchanged. Keep this screen open and tap Save again — retrying does not duplicate the trip." })
         return
       }
       if (freq !== "once") {
@@ -1257,7 +1286,7 @@ export function ReceiptScanner({
           {direccion === "ingreso" && platformIncome && (
             <div className="mt-3 rounded-xl border p-3" style={{ borderColor: LINE, background: BG }}>
               <p className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: SUB }}>Platform income review</p>
-              <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Filled in by the scanner. Check the platform, the date and the amounts, then Save — the capture is kept on this phone first and its cloud copy uploads at the end of the day. Anything can be fixed later by editing the record.</p>
+              <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Filled in by the scanner. Check the platform, the date and the amounts, then Save. The record (amounts, breakdown, toll notes, transcription) is saved on this phone. The screenshot image is temporary evidence: it stays on this phone only until its copy uploads to private cloud storage (tried at Save, then at the end of the day), and is then removed from the phone — it does not accumulate. Anything can be fixed later by editing the record.</p>
               {scanBatch && scanBatch.total > 1 && (
                 <p className="mt-2 rounded-lg px-3 py-2 text-[11px] font-bold" style={{ background: SURFACE, color: INK }}>
                   Photo {scanBatch.current} of {scanBatch.total} in this batch — each photo saves as its own record.{scanBatch.waiting > 0 ? ` ${scanBatch.waiting} more waiting after this one.` : ""}
@@ -1642,10 +1671,16 @@ export function ReceiptScanner({
             </label>
           )}
 
+          {faltaParaGuardar && (
+            <p className="mt-3 rounded-lg px-3 py-2 text-[11.5px] font-bold leading-snug" style={{ background: "color-mix(in srgb, var(--n1-neg) 12%, transparent)", color: ERR }}>{faltaParaGuardar}</p>
+          )}
+          {aviso && aviso.tipo === "error" && (
+            <p className="mt-3 rounded-lg px-3 py-2 text-[11.5px] font-bold leading-snug" style={{ background: "color-mix(in srgb, var(--n1-neg) 12%, transparent)", color: ERR }}>{aviso.texto}</p>
+          )}
           <button
             type="button"
             onClick={guardar}
-            disabled={!listo}
+            disabled={leyendo}
             className="mt-3.5 min-h-[44px] w-full rounded-xl py-3.5 text-[14px] font-extrabold uppercase tracking-wide disabled:opacity-40"
             style={{ background: ACCENT, color: "var(--s0)" }}
           >

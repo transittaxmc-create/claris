@@ -92,6 +92,8 @@ export interface PlatformIncomeDraft {
   reviewedByUser?: boolean
   reviewedAt?: string
   reviewNote?: string
+  /** §262 (Miguel, 2026-12-14): notas del registro — desglose de tolls plaza por plaza. */
+  notes?: string
   evidence?: {
     bucket: "crm-client-photos"
     path: string
@@ -497,6 +499,92 @@ export function completeIncomeTotals(draft: PlatformIncomeDraft): PlatformIncome
  * Displayed 59.67): el formulario cuadra consigo mismo y guardar no
  * depende de que el lector haya clasificado el bruto como el fare.
  */
+
+// ---------------------------------------------------------------------------
+// §262 (Miguel, 2026-12-14 10:13 EST): TODOS LOS TOLLS EN LAS NOTAS.
+// Cuánto se pagó y qué plaza se pasó; si son varios, la casilla de Tolls
+// lleva la SUMA y la nota desglosa cada plaza con su monto:
+// «Tolls: RFK Bridge $6.94 + Whitestone $6.94 = $13.88». Si la foto trae
+// un solo toll/refund SIN nombre de plaza (su caso de hoy: Refunds $7.46,
+// Massapequa → 3rd Ave), la nota dice el monto y que la plaza no sale en
+// la foto — JAMÁS se inventa una plaza ni se adivina por la ruta.
+// ---------------------------------------------------------------------------
+
+const GENERIC_TOLL_LABEL = /^(refunds?|tolls?|tolls?\s*(&|and)\s*parking|parking|toll reimbursement|reimbursement)$/i
+
+function moneyText(n: number): string {
+  return `$${Math.abs(round2cents(n)).toFixed(2)}`
+}
+
+/** Plazas nombradas en la transcripción: «RFK Bridge $6.94», «Whitestone Bridge: 6.94». */
+export function namedTollsFromSourceText(sourceText: string | undefined): Array<{ plaza: string; amount: number }> {
+  const text = String(sourceText || "")
+  const out: Array<{ plaza: string; amount: number }> = []
+  const re = /([A-Z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*){0,3}\s+(?:Bridge|Tunnel|Plaza|Turnpike|Expressway|Parkway|Crossing|Causeway))\s*[:\-–]?\s*\$?\s*([\d,]+\.\d{2})/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) !== null) {
+    const plaza = m[1].replace(/\s+/g, " ").trim()
+    const amount = round2cents(Number(m[2].replaceAll(",", "")))
+    if (!plaza || !amount) continue
+    if (/^(toll|refunds?)\b/i.test(plaza)) continue
+    if (out.some((t) => t.plaza.toLowerCase() === plaza.toLowerCase() && t.amount === amount)) continue
+    out.push({ plaza, amount })
+  }
+  return out
+}
+
+/** La línea de nota de tolls, o "" si el documento no trae toll. */
+export function tollNotesText(
+  lineItems: PlatformIncomeLine[] | undefined,
+  sourceText?: string,
+): string {
+  const tolls = (lineItems ?? []).filter((l) => l && l.kind === "toll" && Number(l.amount) !== 0)
+  if (!tolls.length) return ""
+  const total = round2cents(tolls.reduce((sum, l) => sum + Number(l.amount || 0), 0))
+  // Plazas nombradas en la transcripción que cuadran con el total de
+  // tolls: ese es el desglose plaza por plaza, aunque la línea venga
+  // colapsada en un solo «Refunds».
+  const named = namedTollsFromSourceText(sourceText)
+  const namedSum = round2cents(named.reduce((sum, t) => sum + t.amount, 0))
+  if (named.length && namedSum === Math.abs(total)) {
+    const parts = named.map((t) => `${t.plaza} ${moneyText(t.amount)}`)
+    return named.length > 1
+      ? `Tolls: ${parts.join(" + ")} = ${moneyText(total)}`
+      : `Tolls: ${parts[0]}`
+  }
+  const parts = tolls.map((l) => {
+    const label = String(l.label || "").trim()
+    if (label && !GENERIC_TOLL_LABEL.test(label)) return `${label} ${moneyText(Number(l.amount))}`
+    return `${moneyText(Number(l.amount))} (plaza not shown in screenshot)`
+  })
+  if (parts.length > 1) return `Tolls: ${parts.join(" + ")} = ${moneyText(total)}`
+  return `Tolls: ${parts[0]}`
+}
+
+/**
+ * Funde la línea de tolls en unas notas existentes sin duplicarla: el
+ * segmento «Tolls: …» anterior se reemplaza por el vigente y el resto de
+ * lo que Miguel escribió se conserva tal cual.
+ */
+export function mergeTollNote(existingNotes: string | undefined, lineItems: PlatformIncomeLine[] | undefined, sourceText?: string): string {
+  const tollNote = tollNotesText(lineItems, sourceText)
+  const segments = String(existingNotes || "")
+    .split(/\s*\|\s*|\n+/)
+    .map((seg) => seg.trim())
+    .filter(Boolean)
+    .filter((seg) => !/^tolls?:/i.test(seg))
+  if (tollNote) segments.unshift(tollNote)
+  return segments.join(" | ")
+}
+
+/** El borrador con su nota de tolls puesta (idempotente, sin duplicar). */
+export function withTollNotes(draft: PlatformIncomeDraft): PlatformIncomeDraft {
+  if (!draft) return draft
+  const notes = mergeTollNote(draft.notes, draft.lineItems, draft.sourceText)
+  if ((draft.notes || "") === notes) return draft
+  return { ...draft, notes: notes || undefined }
+}
+
 const SOURCE_MONEY_ROWS: Array<{ label: string; kind: IncomeLineKind; sign: 1 | -1; pattern: RegExp }> = [
   { label: "Base Fare", kind: "base_fare", sign: 1, pattern: /\bbase fare\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
   { label: "Fare", kind: "base_fare", sign: 1, pattern: /\bfare\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
@@ -578,7 +666,7 @@ export function ensureIncomeLineItems(draft: PlatformIncomeDraft): PlatformIncom
       lines = [{ id: "line-1", label: "Earnings", kind: "other", amount: round2cents(Number(target)), note: "Printed total — the reader returned no breakdown; split it in the form if the screenshot shows one." }]
     }
   }
-  if (!lines.length) return draft
+  if (!lines.length) return withTollNotes(draft)
   const signed = sum()
   const positive = round2cents(lines.filter((l) => l.amount > 0).reduce((s, l) => s + l.amount, 0))
   const negativeAbs = round2cents(Math.abs(lines.filter((l) => l.amount < 0).reduce((s, l) => s + l.amount, 0)))
@@ -599,7 +687,7 @@ export function ensureIncomeLineItems(draft: PlatformIncomeDraft): PlatformIncom
     next.netAmount = completed.netAmount
     next.reconcileBasis = completed.reconcileBasis ?? next.reconcileBasis
   }
-  return next
+  return withTollNotes(next)
 }
 
 /**
@@ -661,6 +749,12 @@ export function applyIncomeScanToOpenTrip(
   if (!next.pickup && draft.pickup) next.pickup = draft.pickup
   if (!next.dropoff && draft.dropoff) next.dropoff = draft.dropoff
   if (!next.ref) next.ref = draft.tripId || draft.voucherNo || draft.confirmationNo || draft.referenceId || ""
+  // §262: la nota de tolls entra al viaje abierto sin duplicar la suya.
+  const tollNote = mergeTollNote(next.notes, draft.lineItems, draft.sourceText)
+  const draftNotes = String(draft.notes || "").trim()
+  next.notes = draftNotes && !tollNote.includes(draftNotes) && !/^tolls?:/i.test(draftNotes)
+    ? [tollNote, draftNotes].filter(Boolean).join(" | ")
+    : tollNote || draftNotes || next.notes
   next.raw = {
     ...(openTrip.raw ?? {}),
     source: "today-open-trip+platform-income-scan",
@@ -914,6 +1008,8 @@ export function buildTripFromPlatformIncome(input: {
     dropoff: draft.dropoff || "",
     time,
     ref: draft.tripId || draft.voucherNo || draft.confirmationNo || draft.referenceId || "",
+    // §262: la nota de tolls (plaza por plaza) nace con el viaje.
+    notes: mergeTollNote(draft.notes, draft.lineItems, draft.sourceText) || undefined,
     status: "pending",
     createdAt: input.nowIso,
     raw: {
@@ -1331,6 +1427,16 @@ export function mergeIncomeDraftEnrichment(
   merged.unrecognizedFields = unionStrings(existing.unrecognizedFields, incoming.unrecognizedFields)
   // La identidad guardada del registro existente manda.
   merged.duplicateKey = existing.duplicateKey || incoming.duplicateKey
+  // §262: las notas de ambos escaneos se conservan y el segmento de
+  // tolls se recalcula UNA vez desde las líneas fundidas — re-escanear
+  // el mismo viaje nunca duplica la nota.
+  const noteSegments: string[] = []
+  for (const seg of [existing.notes, incoming.notes].flatMap((n) => String(n || "").split(/\s*\|\s*|\n+/))) {
+    const clean = seg.trim()
+    if (!clean || /^tolls?:/i.test(clean)) continue
+    if (!noteSegments.some((x) => x.toLowerCase() === clean.toLowerCase())) noteSegments.push(clean)
+  }
+  merged.notes = mergeTollNote(noteSegments.join(" | "), merged.lineItems, merged.sourceText) || undefined
   return merged
 }
 

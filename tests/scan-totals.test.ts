@@ -674,7 +674,7 @@ test("§130 end-of-day flush: the deferred upload processes the pending capture 
     entryExists: async () => true,
     nowIso: () => afterMidnight,
   })
-  assert.deepEqual(result, { attempted: 1, uploaded: 1, failed: 0 })
+  assert.deepEqual(result, { attempted: 1, uploaded: 1, failed: 0, purged: 0, freedBytes: 0 })
   const done = stored.get(capture.entryId)!
   assert.equal(done.status, "uploaded")
   assert.equal(done.cloudPath, "owner/platform-income/income-uber-live-130/ev.jpg")
@@ -702,7 +702,7 @@ test("§130: a failed deferred upload NEVER loses the capture — it stays on th
     nowIso: () => nowIso,
   })
   const first = await flushIncomeEvidence(deps(afterMidnight))
-  assert.deepEqual(first, { attempted: 1, uploaded: 0, failed: 1 })
+  assert.deepEqual(first, { attempted: 1, uploaded: 0, failed: 1, purged: 0, freedBytes: 0 })
   const afterFail = stored.get(capture.entryId)!
   assert.equal(afterFail.status, "pending") // NO se perdió
   assert.equal(afterFail.attempts, 1)
@@ -713,7 +713,7 @@ test("§130: a failed deferred upload NEVER loses the capture — it stays on th
   // Pasada la ventana, el reintento sube.
   const retryAt = new Date(new Date(afterMidnight).getTime() + 16 * 60 * 1000).toISOString()
   const second = await flushIncomeEvidence(deps(retryAt))
-  assert.deepEqual(second, { attempted: 1, uploaded: 1, failed: 0 })
+  assert.deepEqual(second, { attempted: 1, uploaded: 1, failed: 0, purged: 0, freedBytes: 0 })
   assert.equal(stored.get(capture.entryId)!.status, "uploaded")
 })
 
@@ -730,7 +730,7 @@ test("§130: a capture whose record was never saved is never uploaded (no orphan
     nowIso: () => afterMidnight,
   })
   assert.equal(uploads, 0)
-  assert.deepEqual(result, { attempted: 0, uploaded: 0, failed: 0 })
+  assert.deepEqual(result, { attempted: 0, uploaded: 0, failed: 0, purged: 0, freedBytes: 0 })
 })
 
 test("§130: localEvidence is inert for the money — the live Uber receipt still closes at 33.59 with the capture riding along", () => {

@@ -219,6 +219,7 @@ Return a JSON object with these exact keys:
 - reconcileBasis: "gross" | "net" | "displayed" only if the document explicitly makes clear that the lineItems sum corresponds to that total; otherwise null.
 - unrecognizedFields: visible labels/values you cannot map safely.
 - uncertainFields: field names whose reading is uncertain or clipped.
+- TOLL PLAZAS (Miguel, 2026-12-14): when the document names toll plazas/bridges/tunnels with amounts (for example "RFK Bridge $6.94", "Whitestone Bridge $6.94"), emit ONE lineItem per plaza, kind "toll", POSITIVE, with the plaza name EXACTLY as printed as its label and its exact amount — never collapse named plazas into one generic toll line, and never invent a plaza name that is not printed. A single generic "Refunds"/"Tolls" amount with no plaza printed stays ONE generic line as above.
 - sourceText: detailed transcription of ALL remaining legible labels and values not mapped elsewhere, preserving wording, identifiers, and small-print fees, bonuses, tolls, taxes, adjustments and trip details. MAXIMUM extraction: EVERYTHING visible lands in the record — data with no dedicated field (a "Round Trip" or "Wait & Return" note, a channel code like "CH", service or access notes printed on the document) MUST appear here, and any visible label you cannot map also goes in unrecognizedFields. Nothing visible stays only in the photo.
 - confidence: number from 0 to 1.
 

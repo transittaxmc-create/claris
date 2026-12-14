@@ -190,9 +190,52 @@ export interface IncomeEvidenceFlushDeps {
 
 const ORPHAN_CAPTURE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
-export async function flushIncomeEvidence(deps: IncomeEvidenceFlushDeps): Promise<{ attempted: number; uploaded: number; failed: number }> {
+/**
+ * §262 (Miguel, 2026-12-14 10:16 EST) — RETENCIÓN: la imagen de un
+ * screenshot de ingreso es evidencia TEMPORAL. Los datos, el desglose,
+ * la nota de tolls y la transcripción quedan guardados; la foto completa
+ * NO se acumula para siempre en el teléfono (cada captura guardaba el
+ * original Y la copia en base64, y las ya subidas nunca se borraban:
+ * ese peso llena la cuota del origen y rompe el guardado local).
+ * La imagen vive en el teléfono solo hasta que su copia sube a la nube
+ * (fin del día); al subir, se retira del teléfono. Si la subida falla,
+ * reintenta y a los 7 días la imagen temporal se retira igual — el
+ * registro y sus datos nunca se borran por esto. Recibos/gastos y
+ * documentos de respaldo NO pasan por aquí: esos son permanentes.
+ */
+export const INCOME_CAPTURE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Peso aproximado en bytes de una captura guardada (base64 en IndexedDB). */
+export function incomeCaptureBytes(capture: LocalIncomeCapture): number {
+  return (capture?.originalDataUrl?.length ?? 0) + (capture?.archiveDataUrl?.length ?? 0)
+}
+
+/** ¿Esta captura temporal ya venció y su imagen debe salir del teléfono? */
+export function incomeCaptureExpired(capture: LocalIncomeCapture, nowIso: string): boolean {
+  if (!capture) return false
+  if (capture.status === "uploaded") return true
+  const created = new Date(capture.createdAt).getTime()
+  const now = new Date(nowIso).getTime()
+  return Number.isFinite(created) && Number.isFinite(now) && now - created > INCOME_CAPTURE_MAX_AGE_MS
+}
+
+export async function flushIncomeEvidence(deps: IncomeEvidenceFlushDeps): Promise<{ attempted: number; uploaded: number; failed: number; purged: number; freedBytes: number }> {
   const captures = await deps.listCaptures().catch(() => [] as LocalIncomeCapture[])
-  const plan = planIncomeEvidenceFlush(captures, deps.nowIso())
+  // §262 retención: primero se retira la evidencia temporal vencida
+  // (ya subida, o pendiente de más de 7 días) y se libera su peso.
+  let purged = 0
+  let freedBytes = 0
+  const alive: LocalIncomeCapture[] = []
+  for (const capture of captures) {
+    if (deps.deleteCapture && incomeCaptureExpired(capture, deps.nowIso())) {
+      freedBytes += incomeCaptureBytes(capture)
+      purged++
+      await deps.deleteCapture(capture.entryId).catch(() => {})
+    } else {
+      alive.push(capture)
+    }
+  }
+  const plan = planIncomeEvidenceFlush(alive, deps.nowIso())
   let attempted = 0
   let uploaded = 0
   let failed = 0
@@ -204,6 +247,8 @@ export async function flushIncomeEvidence(deps: IncomeEvidenceFlushDeps): Promis
     const exists = await Promise.resolve().then(() => deps.entryExists(capture.entryId)).catch(() => false)
     if (!exists) {
       if (deps.deleteCapture && new Date(deps.nowIso()).getTime() - new Date(capture.createdAt).getTime() > ORPHAN_CAPTURE_MAX_AGE_MS) {
+        freedBytes += incomeCaptureBytes(capture)
+        purged++
         await deps.deleteCapture(capture.entryId).catch(() => {})
       }
       continue
@@ -212,7 +257,16 @@ export async function flushIncomeEvidence(deps: IncomeEvidenceFlushDeps): Promis
     try {
       const result = await deps.uploadCapture(capture)
       const done = applyIncomeUploadSuccess(capture, result.path, deps.nowIso())
-      await deps.storeCapture(done).catch(() => {})
+      // §262: la copia ya está en la nube — la imagen temporal sale del
+      // teléfono y libera su peso. Sin deleteCapture (dobles viejos) se
+      // guarda el estado subido como antes.
+      if (deps.deleteCapture) {
+        freedBytes += incomeCaptureBytes(capture)
+        purged++
+        await deps.deleteCapture(capture.entryId).catch(() => {})
+      } else {
+        await deps.storeCapture(done).catch(() => {})
+      }
       await Promise.resolve()
         .then(() =>
           deps.markEntryUploaded(capture.entryId, {
@@ -234,7 +288,7 @@ export async function flushIncomeEvidence(deps: IncomeEvidenceFlushDeps): Promis
       failed++
     }
   }
-  return { attempted, uploaded, failed }
+  return { attempted, uploaded, failed, purged, freedBytes }
 }
 
 // ---------------------------------------------------------------------------
@@ -289,9 +343,9 @@ function markIncomeEntryUploaded(entryId: string, evidence: NonNullable<Platform
  * al volver a ella y en intervalo — el fin del día llega solo, porque
  * cada captura vence a las 23:59 de su día. Nunca lanza.
  */
-export async function runIncomeEvidenceFlush(): Promise<{ attempted: number; uploaded: number; failed: number }> {
+export async function runIncomeEvidenceFlush(): Promise<{ attempted: number; uploaded: number; failed: number; purged: number; freedBytes: number }> {
   try {
-    if (typeof window === "undefined") return { attempted: 0, uploaded: 0, failed: 0 }
+    if (typeof window === "undefined") return { attempted: 0, uploaded: 0, failed: 0, purged: 0, freedBytes: 0 }
     return await flushIncomeEvidence({
       listCaptures: listLocalIncomeCaptures,
       storeCapture: storeLocalIncomeCapture,
@@ -313,6 +367,6 @@ export async function runIncomeEvidenceFlush(): Promise<{ attempted: number; upl
       nowIso: () => new Date().toISOString(),
     })
   } catch {
-    return { attempted: 0, uploaded: 0, failed: 0 }
+    return { attempted: 0, uploaded: 0, failed: 0, purged: 0, freedBytes: 0 }
   }
 }

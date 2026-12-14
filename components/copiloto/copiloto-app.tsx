@@ -38,7 +38,7 @@ import { guardarMovimiento, movimientoDeGasto } from "./cash-flow-store"
 import { purgeFinanceCloud, startFinanceCloud } from "./finance-cloud"
 import { executeCrmCloudReset, planCrmReset, readCrmRegistries, writeCrmResetRemainder } from "@/lib/crm/crm-reset"
 import { applyDifferenceToTrip, applyBankMatchesToTrips, normalizeTripStatus } from "./reconciliation"
-import { buildTripFromPlatformIncome, incomeDraftsSameTrip, incomeTripAmounts, isTripLikeIncomeDraft, mergeIncomeDraftEnrichment, registerPlatformForIncome, scannedIncomeBackfillCandidates, type PlatformIncomeDraft } from "./platform-income"
+import { buildTripFromPlatformIncome, incomeDraftsSameTrip, incomeTripAmounts, isTripLikeIncomeDraft, mergeIncomeDraftEnrichment, mergeTollNote, registerPlatformForIncome, scannedIncomeBackfillCandidates, type PlatformIncomeDraft } from "./platform-income"
 import { recordTrip } from "./mileage-log"
 import { SEED_TRIPS, newTrip, stampExpense, applyExpenseUpdatesToExpenses, grossOf, netOf, tripDateOf, money, type Expense, type ExpenseDocType, type Trip, type ScheduledEntry } from "./types"
 import {
@@ -924,6 +924,48 @@ export function CopilotoApp() {
   }) {
     // TODAY scanner intake belongs in EARNINGS for review, not MONEY.
     const key = "claris_platform_income_inbox_v1"
+    // §262 (Miguel, 2026-12-14 10:14 EST): el guardado de su Uber de hoy
+    // murió con «Income could not be saved on this device» — el setItem
+    // del inbox lanzaba (cuota del origen llena: capturas temporales
+    // acumuladas en IndexedDB + respaldos duplicados) y el catch
+    // devolvía false sin liberar nada ni reintentar: «please retry» en
+    // loop. Ahora: se dispara la limpieza de evidencia temporal vencida
+    // y la escritura del inbox libera respaldos duplicados, compacta
+    // transcripciones viejas y reintenta — el viaje se guarda igual.
+    void runIncomeEvidenceFlush().catch(() => {})
+    const writeInbox = (entries: unknown[]): boolean => {
+      try {
+        localStorage.setItem(key, JSON.stringify(entries))
+        return true
+      } catch {}
+      // Cuota apretada: fuera los respaldos duplicados (IndexedDB es la
+      // segunda copia) y a reintentar.
+      for (const backup of ["ic_tip_tracker_backup", "ic_expenses_backup"]) {
+        try { localStorage.removeItem(backup) } catch {}
+      }
+      try {
+        localStorage.setItem(key, JSON.stringify(entries))
+        return true
+      } catch {}
+      // Compactar: la transcripción larga de ítems viejos se recorta
+      // (datos, desglose y nota de tolls quedan enteros) y reintento.
+      const compact = (list: unknown[], keepSource: boolean) =>
+        list.map((item: any, i: number) => {
+          if (!item?.platformIncome?.sourceText) return item
+          if (keepSource && i === 0) return item
+          return { ...item, platformIncome: { ...item.platformIncome, sourceText: keepSource ? String(item.platformIncome.sourceText).slice(0, 1200) : undefined } }
+        })
+      try {
+        localStorage.setItem(key, JSON.stringify(compact(entries, true)))
+        return true
+      } catch {}
+      try {
+        localStorage.setItem(key, JSON.stringify(compact(entries, false)))
+        return true
+      } catch {
+        return false
+      }
+    }
     const entry = {
       id: e.id || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `income-${Date.now()}`),
       status: "pending_review" as const,
@@ -937,7 +979,21 @@ export function CopilotoApp() {
     }
     try {
       const raw = localStorage.getItem(key)
-      const previous = raw ? JSON.parse(raw) : []
+      // §262: un inbox ilegible NO tumba el guardado ni se pisa en
+      // silencio: el contenido original queda respaldado tal cual bajo
+      // otra clave y el escaneo nuevo guarda igual. Si ni el respaldo
+      // cabe, se devuelve la causa exacta y nada se toca.
+      let previous: unknown = []
+      if (raw) {
+        try { previous = JSON.parse(raw) } catch {
+          try {
+            localStorage.setItem(`${key}_unreadable_backup`, raw)
+          } catch {
+            return { ok: false, error: "The saved review inbox on this phone is unreadable and there is no room to back it up. Nothing was changed — free some space on the phone and tap Save again; this scan stays on screen." }
+          }
+          previous = []
+        }
+      }
       const entries = Array.isArray(previous) ? previous : []
       const duplicateKey = e.platformIncome?.duplicateKey
       // §131 (Miguel, 2026-12-08): el mismo viaje puede llegar por VARIAS
@@ -954,18 +1010,20 @@ export function CopilotoApp() {
           (e.platformIncome && item?.platformIncome && incomeDraftsSameTrip(item.platformIncome, e.platformIncome)),
       )
       if (existingIndex >= 0) {
+        let inboxWritten = true
         const existingEntry = entries[existingIndex]
         if (e.platformIncome && existingEntry?.platformIncome) {
           const merged = mergeIncomeDraftEnrichment(existingEntry.platformIncome, e.platformIncome)
           const mergedAmount = merged.displayedTotal ?? merged.netAmount ?? merged.grossAmount ?? existingEntry.amount
           const updatedEntry = {
             ...existingEntry,
+            notes: merged.notes || e.notes || existingEntry.notes,
             platformIncome: merged,
             amount: mergedAmount,
             date: merged.date || existingEntry.date,
             category: merged.incomeCategory || existingEntry.category,
           }
-          localStorage.setItem(key, JSON.stringify(entries.map((item: any, i: number) => (i === existingIndex ? updatedEntry : item))))
+          inboxWritten = writeInbox(entries.map((item: any, i: number) => (i === existingIndex ? updatedEntry : item)))
           try {
             const linkedTrip = tripsRef.current.find((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === existingEntry.id)
             if (linkedTrip) {
@@ -991,6 +1049,7 @@ export function CopilotoApp() {
                 pickup: linkedTrip.pickup || merged.pickup || "",
                 dropoff: linkedTrip.dropoff || merged.dropoff || "",
                 ref: linkedTrip.ref || merged.tripId || merged.voucherNo || merged.confirmationNo || merged.referenceId || "",
+                notes: mergeTollNote(linkedTrip.notes, merged.lineItems, merged.sourceText) || merged.notes || linkedTrip.notes,
                 isVoucher: linkedTrip.isVoucher || merged.documentType === "voucher",
                 raw: nextRaw,
               }
@@ -1006,9 +1065,11 @@ export function CopilotoApp() {
           } catch {}
         }
         window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
-        return true
+        return inboxWritten
+          ? true
+          : { ok: true, warning: "Trip saved on this phone. The review-inbox copy could not be written (storage full) — temporary screenshots were cleared; your records were not deleted." }
       }
-      localStorage.setItem(key, JSON.stringify([entry, ...entries]))
+      const inboxWritten = writeInbox([entry, ...entries])
       window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
       // §126 (Miguel, 2026-12-08): si el documento ES un viaje, el viaje
       // nace AQUÍ, en el mismo guardado, con el monto y su desglose en los
@@ -1041,8 +1102,16 @@ export function CopilotoApp() {
           }
         } catch {}
       }
-      return true
-    } catch { return false }
+      return inboxWritten
+        ? true
+        : { ok: true, warning: "Trip saved on this phone. The review-inbox copy could not be written (storage full) — temporary screenshots were cleared; your records were not deleted." }
+    } catch (err) {
+      // §262: causa exacta, nunca un genérico. El escaneo sigue en
+      // pantalla y reintentar es seguro: mismo id y duplicateKey, el
+      // ingreso se cuenta una vez.
+      const detail = err instanceof Error && err.message ? ` (${err.message})` : ""
+      return { ok: false, error: `Income could not be saved on this device${detail}. Existing records were left unchanged. Keep this screen open and tap Save again — retrying does not duplicate the trip.` }
+    }
   }
 
   const escanerTotales = useMemo(() => {
