@@ -780,7 +780,9 @@ test("the per-turn payload is pinned brief + rolling summary + the new message �
   assert.match(salaContext, /\[HISTORIAL RECIENTE DE ESTA CONVERSACIÓN\]/)
   assert.match(workspace, /const buildTurnPayload = \(userText: string\)/)
   // The payload is built ONCE per turn and shared by every agent called in it
-  assert.match(workspace, /const turnPayload = buildTurnPayload\(content\)/)
+  assert.match(workspace, /const replyContext = opts\?\.replyTo \?/)
+  assert.match(workspace, /const turnPayload = buildTurnPayload\(replyContext\)/)
+  assert.match(workspace, /Quoted message:/)
   assert.match(workspace, /requestAgent\(id, turnPayload,/)
   // The full-transcript builder survives ONLY for the §90 closing summary
   assert.match(workspace, /const transcriptForClosing = /)
