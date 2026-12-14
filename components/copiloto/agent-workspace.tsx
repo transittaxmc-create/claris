@@ -3555,7 +3555,7 @@ export function AgentWorkspace() {
                   )
                   const userOrigin = message.role === "user" ? salaUserMessageOrigin(message.content) : null
                   const isOwnerMessage = message.role === "user" && userOrigin === "owner"
-                  const label = message.role === "user" ? (userOrigin === "amani" ? "Amani · Gateway" : userOrigin === "system" ? "Sala automation" : "You") : message.agentName || AGENT_NAMES[message.agentId || "openai"]
+                  const label = message.role === "user" ? (message.targetAgentId ? "You → " + AGENT_NAMES[message.targetAgentId] : userOrigin === "amani" ? "Amani · Gateway" : userOrigin === "system" ? "Sala automation" : "You") : message.agentName || AGENT_NAMES[message.agentId || "openai"]
                   const agentColor = message.role === "assistant" ? AGENT_COLORS[message.agentId || "openai"] : undefined
                   const displayTime = message.role === "assistant" && message.provenance?.issuedAt ? new Date(message.provenance.issuedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : message.time
                   return (
