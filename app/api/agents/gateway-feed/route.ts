@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
+import { GATEWAY_AGENT_NAMES } from "@/lib/crm/gateway-channel"
 
 export const runtime = "nodejs"
 
-// Read-only view of the Agent Gateway traffic (Amani <-> ChatGPT) for the
-// workspace's live activity panel. Owner session only, exactly like
-// /api/agents/status. The Gateway tables (agent_messages) live in this same
-// CRM project and RLS decides what the owner's session may read: with no
-// owner read policy PostgREST returns an empty set, and this route then
-// reports available:false instead of inventing data. It returns metadata
-// plus a short preview only — never full bodies, never any credential —
-// and it never writes anything.
+// Owner-only read-only Gateway monitor. Unlike the old RLS-only query,
+// this uses the server-side CRM service role only after verifying the
+// exact CRM owner identity. It shows every agent pair, not only Amani ↔
+// ChatGPT, and returns previews/metadata only (never credentials or
+// unrestricted message bodies).
 export async function GET() {
   const supabase = await crmSupabaseServer()
   if (!supabase) {
@@ -21,28 +20,45 @@ export async function GET() {
   if (error || !userId) {
     return NextResponse.json({ error: "authentication_required" }, { status: 401 })
   }
-  const { data: rows, error: readError } = await supabase
+  const ownerId = (process.env.CRM_OWNER_USER_ID || "").trim()
+  if (!ownerId) {
+    return NextResponse.json({ available: false, reason: "crm_owner_not_configured", items: [] }, { status: 503 })
+  }
+  if (userId !== ownerId) {
+    return NextResponse.json({ error: "forbidden" }, { status: 403 })
+  }
+  const admin = await crmSupabaseAdminReady()
+  if (!admin) {
+    return NextResponse.json({ available: false, reason: "gateway_admin_unavailable", items: [] }, { status: 503 })
+  }
+  const { data: rows, error: readError } = await admin
     .from("agent_messages")
-    .select("id, sender_agent_id, recipient_agent_id, subject, message_type, body, sent_at")
+    .select("id, sender_agent_id, recipient_agent_id, subject, message_type, status, body, sent_at, acknowledgement")
     .order("sent_at", { ascending: false })
-    .limit(20)
+    .limit(100)
   if (readError) {
-    return NextResponse.json({ available: false, reason: "gateway_read_failed", items: [] })
+    console.error("[gateway-feed] read failed:", readError.code || readError.message)
+    return NextResponse.json({ available: false, reason: "gateway_read_failed", items: [] }, { status: 502 })
   }
-  if (!rows || rows.length === 0) {
-    return NextResponse.json({ available: false, reason: "gateway_owner_read_empty", items: [] })
-  }
-  const names: Record<string, string> = { muse: "Amani", chatgpt: "ChatGPT" }
-  const items = rows.map((row: Record<string, unknown>) => {
+  const items = (rows || []).map((row: Record<string, unknown>) => {
     const body = row.body && typeof row.body === "object" ? (row.body as Record<string, unknown>) : {}
+    const acknowledgement = row.acknowledgement && typeof row.acknowledgement === "object" ? row.acknowledgement as Record<string, unknown> : {}
     const text = typeof body.text === "string" ? body.text : ""
+    const senderId = String(row.sender_agent_id || "agent")
+    const recipientId = String(row.recipient_agent_id || "agent")
+    const attachments = Array.isArray(body.attachments) ? body.attachments : body.attachment ? [body.attachment] : []
     return {
       id: String(row.id),
-      from: names[String(row.sender_agent_id)] || String(row.sender_agent_id || "agent"),
-      to: names[String(row.recipient_agent_id)] || String(row.recipient_agent_id || "agent"),
+      fromId: senderId,
+      toId: recipientId,
+      from: GATEWAY_AGENT_NAMES[senderId] || senderId,
+      to: GATEWAY_AGENT_NAMES[recipientId] || recipientId,
       subject: typeof row.subject === "string" && row.subject ? row.subject : "(no subject)",
       type: typeof row.message_type === "string" ? row.message_type : "message",
-      preview: text.replace(/\s+/g, " ").slice(0, 240),
+      status: typeof row.status === "string" ? row.status : "unknown",
+      acknowledgedBy: typeof acknowledgement.by === "string" ? acknowledgement.by : null,
+      hasAttachments: attachments.length > 0,
+      preview: text.replace(/\\s+/g, " ").slice(0, 240),
       time: typeof row.sent_at === "string" ? new Date(row.sent_at).toLocaleString() : "",
     }
   })
