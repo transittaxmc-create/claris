@@ -88,7 +88,7 @@ test("direct agent chats also feed the live activity indicator from actual strea
 
 test("group conversations can be displayed as independent side-by-side agent columns", () => {
   const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
-  assert.match(workspace, /Conversaciones lado a lado/)
+  assert.match(workspace, /Side-by-side conversations/)
   assert.match(workspace, /participants\.map\(\(id\) => \{/)
   assert.match(workspace, /h-\[min\(68vh,760px\)\].*overflow-hidden/)
   assert.match(workspace, /columnMessages = messages\.filter/)
