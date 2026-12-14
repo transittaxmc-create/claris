@@ -90,5 +90,5 @@ test("Gateway inbox surfaces report payload fields beyond body.text without misa
 test("Gateway report inbox redacts obvious API secrets before display", () => {
   const bridge = readFileSync("lib/crm/sala-bridge.ts", "utf8")
   assert.match(bridge, /REDACTED SECRET/)
-  assert.match(bridge, /client\[_ \\-\]\?secret|access/)
+  assert.match(bridge, /access\[_ -\]\?token/)
 })
