@@ -141,7 +141,7 @@ test("gateway feed is owner-authenticated, read-only and returns previews only",
 
 test("workspace shows a live activity panel and refreshes the open thread every 10 seconds", () => {
   assert.match(workspace, /PROGRESO DEL PROYECTO/)
-  assert.match(workspace, /AGENT GATEWAY · TODOS LOS AGENTES/)
+  assert.match(workspace, /AGENT GATEWAY · ALL AGENTS/)
   assert.match(workspace, /setInterval\(\(\) => \{ void tick\(\) \}, 10000\)/)
   assert.match(workspace, /document\.hidden/)
   assert.match(workspace, /sendingRef\.current/)
