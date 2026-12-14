@@ -38,7 +38,7 @@ export function extractSalaGatewayText(value: unknown): string {
     .map((key) => body[key])
     .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
     .map((item) => item.trim())
-  return Array.from(new Set(parts)).join("\n\n").slice(0, 12000)
+  return Array.from(new Set(parts)).join("\n\n").replace(/\b(sk-[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,})\b/g, "[REDACTED SECRET]").replace(/(api[_ -]?key|access[_ -]?token|client[_ -]?secret|password)\s*[:=]\s*["\x27]?[^\s"\x27,;]+/gi, "$1=[REDACTED]").slice(0, 12000)
 }
 
 export const SALA_BRIDGE_REQUEST_PREFIX = "sala-bridge-request-v1:"
