@@ -2885,6 +2885,7 @@ export function AgentWorkspace() {
     const content = (panelInputs[panelAgent] || "").trim()
     if (!content || !threadId || sending) return
     const reply = replyTarget
+    if ((reply?.agentId && reply.agentId !== panelAgent) || (reply?.panelAgentId && reply.panelAgentId !== panelAgent)) return
     const recipient = reply?.agentId || reply?.panelAgentId || panelAgent
     setPanelInputs((current) => ({ ...current, [panelAgent]: "" }))
     setReplyTarget(null)
@@ -3481,6 +3482,7 @@ export function AgentWorkspace() {
                           || (message.role === "event" && (message.eventAgentId === id || message.eventSource === "workspace" || message.eventSource === "Sala en vivo"))
                         )
                         const activeReply = replyTarget && (!replyTarget.agentId || replyTarget.agentId === id) && (!replyTarget.panelAgentId || replyTarget.panelAgentId === id) ? replyTarget : null
+                        const replyLockedToOtherPanel = Boolean(replyTarget && ((replyTarget.agentId && replyTarget.agentId !== id) || (replyTarget.panelAgentId && replyTarget.panelAgentId !== id)))
                         const panelWorking = workingIds.includes(id)
                         const panelElapsed = panelWorking ? Math.max(0, Math.floor((nowTick - (workingSince[id] || nowTick)) / 1000)) : 0
                         const panelSignalAt = lastMovementAt[id]
@@ -3525,8 +3527,8 @@ export function AgentWorkspace() {
                             <div className="shrink-0 border-t border-slate-200 p-2">
                               {activeReply && <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-[#EEF4FA] px-2 py-1 text-[11px] text-[#315A83]"><span className="min-w-0 truncate">Reply to {activeReply.author}: {clipDigest(activeReply.content, 90)}</span><button type="button" onClick={() => setReplyTarget(null)} aria-label="Cancel reply">×</button></div>}
                               <div className="flex items-end gap-1.5">
-                                <textarea value={panelInputs[id] || ""} onChange={(event) => setPanelInputs((current) => ({ ...current, [id]: event.target.value }))} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendPanelMessage(id) } }} rows={2} placeholder={"Reply to " + AGENT_NAMES[id] + "…"} className="min-h-[52px] min-w-0 flex-1 resize-y rounded-xl border border-slate-200 px-2 py-2 text-[13px] text-slate-800 outline-none focus:border-[#4B78A8]" />
-                                <button type="button" onClick={() => void sendPanelMessage(id)} disabled={!panelInputs[id]?.trim() || sending} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white disabled:opacity-40" aria-label={"Send only to " + AGENT_NAMES[id]}><Send size={15} /></button>
+                                <textarea value={panelInputs[id] || ""} onChange={(event) => setPanelInputs((current) => ({ ...current, [id]: event.target.value }))} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendPanelMessage(id) } }} rows={2} disabled={replyLockedToOtherPanel || sending} placeholder={replyLockedToOtherPanel ? "Reply is addressed to " + AGENT_NAMES[replyTarget?.agentId || replyTarget?.panelAgentId || id] : "Reply to " + AGENT_NAMES[id] + "…"} className="min-h-[52px] min-w-0 flex-1 resize-y rounded-xl border border-slate-200 px-2 py-2 text-[13px] text-slate-800 outline-none focus:border-[#4B78A8] disabled:bg-slate-100 disabled:text-slate-400" />
+                                <button type="button" onClick={() => void sendPanelMessage(id)} disabled={!panelInputs[id]?.trim() || sending || replyLockedToOtherPanel} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white disabled:opacity-40" aria-label={"Send only to " + AGENT_NAMES[id]}><Send size={15} /></button>
                               </div>
                             </div>
                           </section>
