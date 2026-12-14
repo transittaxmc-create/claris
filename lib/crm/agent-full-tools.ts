@@ -31,7 +31,7 @@ export type FullToolName = (typeof FULL_TOOL_NAMES)[number]
 export type FullToolCall = { tool: FullToolName; args: Record<string, unknown> }
 
 const WORK_RE =
-  /\b(arregla|arr[eé]glalo|corrige|corregir|fix|implementa|implementar|construye|construir|modifica|modificar|cambia|cambiar|a[ñn]ade|agrega|crea|crear|audita|auditar|revisa|revisar|investiga|busca|buscar|lee|leer|prueba|probar|compila|compilar|sube|subir|publica|publicar|despliega|desplegar|deploy|merge|fusiona|hazlo|hacerlo|resuelve|resolver|termina|terminar|completa|completar|actualiza|actualizar|conecta|conectar|instala|configura)\b/i
+  /\b(arregla|arr[eé]glalo|corrige|corregir|fix|implementa|implementar|construye|construir|modifica|modificar|cambia|cambiar|a[ñn]ade|agrega|crea|crear|audita|auditar|revisa|revisar|investiga|busca|b[uú]scalo|buscar|localiza|local[ií]zalo|encuentra|encu[eé]ntralo|lee|l[eé]elo|leer|prueba|probar|compila|compilar|sube|subir|publica|publicar|despliega|desplegar|deploy|merge|fusiona|hazlo|hacerlo|resuelve|resolver|termina|terminar|completa|completar|actualiza|actualizar|conecta|conectar|instala|configura)\b/i
 const PUBLISH_RE =
   /\b(publica|publicar|publ[ií]calo|despliega|desplegar|despli[eé]galo|deploy|merge|mergea|fusiona|fusionar|a producci[oó]n|a main|aprueba y publica|aprobado.*publica|publica.*aprobado|haz deploy)\b|\b(sube|s[uú]belo|subirlo|subir)\b[^.\n]{0,40}\b(main|producci[oó]n)\b/i
 const NEGATED_PUBLISH_RE =
@@ -139,6 +139,73 @@ export function missingKeyDeniedMessage(evidence: string[]): string | null {
     `El único paso es cargar ${keys} en Copiloto → Settings → SERVICE KEYS; en cuanto esté, relanzo la búsqueda y localizo el repo yo mismo. ` +
     `No se te pide ruta ni error de consola: con FULL el agente encuentra los archivos con sus herramientas.\n\n— FULL evidence: ${joined}`
   )
+}
+
+/**
+ * §252 (Miguel 2026-12-13 21:53 EST: «Por qué no me da el
+ * resultado»): DeepSeek respondió «Hi Miguel. Aquí estoy. Dime
+ * qué necesitas ahora…» y el sistema lo entregó como RESULTADO
+ * firmado sin ejecutar repo_search/repo_read. Causa probada: el
+ * guard §245 solo forzaba herramientas ante una negativa (pedir
+ * ruta/consola) o si el modelo emitía bloques copiloto-tool; una
+ * respuesta genérica sin resultado no es ninguna de las dos, el
+ * loop rompía y salía tal cual. El modelo NO decide si la
+ * herramienta corre: una instrucción explícita de localizar/leer
+ * con herramientas FULL la ejecuta el servidor determinísticamente
+ * en el mismo turno, o nombra el switch/llave exacto que falta.
+ */
+const EXPLICIT_TOOL_RE = /\b(repo_search|repo_read|repo_tree|repo_write|vercel_logs|vercel_deployments|supabase_tables|supabase_query|registry)\b/
+const FULL_OPEN_RE = /\bFULL\b[^.\n]{0,40}\b(abierto|abierta|ON|encendido|activado)\b|\b(abierto|encendido)\b[^.\n]{0,20}\bFULL\b/i
+const LOCATE_READ_RE =
+  /\b(localiza|local[ií]zalo|busca|b[uú]scalo|encuentra|encu[eé]ntralo|lee|l[eé]elo|leer|dime la ruta|ruta real|primeras l[ií]neas)\b/i
+
+/** Instrucción explícita de Miguel de usar herramientas FULL este
+ *  turno: nombra la herramienta, o FULL abierto + localizar/leer. */
+export function isExplicitFullToolInstruction(text: string): boolean {
+  const t = String(text || "")
+  if (!t.trim()) return false
+  return EXPLICIT_TOOL_RE.test(t) || (FULL_OPEN_RE.test(t) && LOCATE_READ_RE.test(t))
+}
+
+const GENERIC_NO_RESULT_RE =
+  /\b(dime qu[eé] necesitas|qu[eé] necesitas ahora|aqu[ií] estoy|en qu[eé] (te )?puedo ayudar|how can i help|what do you need|lo resuelvo en un pase|dime qu[eé] (quieres|necesitas))\b/i
+
+/** Respuesta genérica sin resultado: saludo + «dime qué necesitas»
+ *  sin ruta, líneas ni evidencia. Con instrucción explícita de
+ *  herramienta, esto NUNCA sale como resultado firmado. */
+export function isGenericNoResultReply(reply: string): boolean {
+  const t = String(reply || "")
+  if (!t.trim()) return true
+  if (/OK repo_(search|read)|FULL evidence|DENIED|ruta real/i.test(t)) return false
+  return GENERIC_NO_RESULT_RE.test(t)
+}
+
+/** Mejor ruta de los hits de repo_search para leerla con repo_read:
+ *  componente .tsx de chat/crm primero, nunca una ruta pedida a
+ *  Miguel. Devuelve null si el resultado no trae rutas. */
+export function pickRepoReadPath(searchResult: string, instruction = ""): string | null {
+  const m = String(searchResult || "").match(/\[("[^"]*"(?:\s*,\s*"[^"]*")*)?\]/)
+  if (!m) return null
+  let paths: string[] = []
+  try {
+    paths = (JSON.parse(`[${m[1] || ""}]`) as unknown[]).filter((p): p is string => typeof p === "string")
+  } catch {
+    return null
+  }
+  if (!paths.length) return null
+  const wantChat = /\bchat\b/i.test(instruction)
+  const wantCrm = /\bcrm\b/i.test(instruction)
+  const score = (p: string) => {
+    const s = p.toLowerCase()
+    let n = 0
+    if (wantChat && s.includes("chat")) n += 4
+    if (wantCrm && s.includes("crm")) n += 4
+    if (s.startsWith("components/")) n += 2
+    if (s.endsWith(".tsx")) n += 2
+    if (s.includes("test")) n -= 3
+    return n
+  }
+  return [...paths].sort((a, b) => score(b) - score(a))[0]
 }
 
 const SEARCH_STOPWORDS = new Set([

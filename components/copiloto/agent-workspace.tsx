@@ -616,6 +616,9 @@ export function AgentWorkspace() {
   const [nowTick, setNowTick] = useState(() => Date.now())
   const research = researchUntil > nowTick
   const [permissions, setPermissions] = useState<Record<string, boolean>>({})
+  // §252: agentes con un toggle FULL guardándose ahora mismo; una
+  // lectura GET que llega tarde no puede revertir ese switch.
+  const pendingFullRef = useRef<Set<string>>(new Set())
   const [accessOpen, setAccessOpen] = useState(false)
   const [statusError, setStatusError] = useState("")
   const [loginEmail, setLoginEmail] = useState("")
@@ -1447,7 +1450,18 @@ export function AgentWorkspace() {
             next[`${item.agent_id}:${item.tool_key}`] = item.enabled === true && (item.access_level === "read" || item.access_level === "write") && item.approval_required === false
           }
         }
-        setPermissions(next)
+        // §252: no revertir un switch que Miguel acaba de tocar y
+        // todavía se está guardando (la lectura vieja llegaba
+        // después y apagaba el switch en pantalla: «no se queda»).
+        setPermissions((current) => {
+          const merged = { ...next }
+          for (const agentId of pendingFullRef.current) {
+            for (const key of Object.keys(current)) {
+              if (key.startsWith(agentId + ":")) merged[key] = current[key]
+            }
+          }
+          return merged
+        })
       })
       .catch((err) => {
         if (!alive) return
@@ -1541,7 +1555,13 @@ export function AgentWorkspace() {
   const LEGACY_FULL_TOOLS = ["github.write", "github.read", "vercel.deployments.read", "supabase.schema.read"]
   const fullOn = (agentId: ProviderId) => FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true) || LEGACY_FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true)
   const setFullAccess = async (agentId: ProviderId, enabled: boolean) => {
-    if (!grantThreadId) return // §246 FULL también en ronda; el guardado se encola abajo
+    if (!grantThreadId) {
+      // §252: nunca silencio — si no hay tema guardado, el switch
+      // no prende y Miguel ve la causa exacta en el mismo menú.
+      setNotice("FULL de " + AGENT_NAMES[agentId] + " no se guardó: este tema todavía no tiene hilo en la nube. Envía un mensaje en el tema y vuelve a tocar FULL.")
+      return
+    }
+    pendingFullRef.current.add(agentId)
     const previous = Object.fromEntries(FULL_TOOLS.map((k) => [k, permissions[`${agentId}:${k}`] === true]))
     setPermissions((current) => {
       const next = { ...current }
@@ -1569,7 +1589,22 @@ export function AgentWorkspace() {
           ? data.message
           : "Could not update this agent's FULL access switch. Nothing was granted.")
       } else {
-        setNotice("PERMISSIONS FULL " + (enabled ? "ON" : "OFF") + " for " + AGENT_NAMES[agentId] + " — saved. FULL works under your normal instruction for that work; publishing still needs your publish word.")
+        setNotice("PERMISSIONS FULL " + (enabled ? "ON" : "OFF") + " for " + AGENT_NAMES[agentId] + " — saved on the server. FULL works under your normal instruction for that work; publishing still needs your publish word.")
+        // §252: repintar desde el servidor — lo que ve Miguel es
+        // exactamente lo que el servidor va a aplicar al turno.
+        try {
+          const check = await fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(grantThreadId)}`, { cache: "no-store" })
+          const checkData = await check.json()
+          if (check.ok && Array.isArray(checkData.permissions)) {
+            const next: Record<string, boolean> = {}
+            for (const item of checkData.permissions) {
+              if (item && typeof item.agent_id === "string" && typeof item.tool_key === "string") {
+                next[`${item.agent_id}:${item.tool_key}`] = item.enabled === true && (item.access_level === "read" || item.access_level === "write") && item.approval_required === false
+              }
+            }
+            setPermissions(next)
+          }
+        } catch {}
       }
     } catch {
       setPermissions((current) => {
@@ -1578,6 +1613,8 @@ export function AgentWorkspace() {
         return next
       })
       setNotice("Could not update this agent's FULL access switch. Nothing was granted.")
+    } finally {
+      pendingFullRef.current.delete(agentId)
     }
   }
 
@@ -2946,36 +2983,49 @@ export function AgentWorkspace() {
                 <button type="button" onClick={() => void toggleMasterService()} className="min-h-10 shrink-0 rounded-full bg-[#173B63] px-4 text-[15px] font-bold text-white">{services?.accessEnabled ? "Apagar" : "Encender"}</button>
               </div>
               <button type="button" onClick={() => void probeActiveAgents()} disabled={probing} className="mb-2 min-h-10 w-full rounded-full border border-slate-300 px-4 text-[15px] font-bold text-slate-700 disabled:opacity-50">{probing ? "Probando activos…" : "Probar activos (ms reales + modelo)"}</button>
+              {/* §252: el aviso del switch se ve DENTRO del menú; antes
+                  quedaba tapado detrás y el switch parecía no prender. */}
+              {notice && <div className="mb-2 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-[14px] leading-5 text-amber-900">{notice}</div>}
               <div className="space-y-1">
                 {AGENTS.map((agent) => {
                   const selected = (threadFilter === "all" ? participants : (teamContextRef.current?.participants || [])).includes(agent.id)
                   const ready = agentCanToggleActivate(agent.id, statuses[agent.id]?.configured === true, selected)
                   const full = isFull(agent.id)
                   const working = workingIds.includes(agent.id)
+                  // §252 tarjetas compactas (foto Miguel 21:55: texto
+                  // palabra por línea, tarjeta enorme): nombre y estado
+                  // a todo el ancho arriba, controles en una sola fila
+                  // abajo. Aplica a TODOS los agentes.
                   return (
-                    <div key={agent.id} className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2.5" style={selected ? { backgroundColor: AGENT_COLORS[agent.id] + "1f", boxShadow: "inset 0 0 0 1px " + AGENT_COLORS[agent.id] + "59" } : undefined}>
-                      <AgentAvatar id={agent.id} size={34} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-semibold" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name}</span>
-                        <span className="block text-[14px] font-semibold text-slate-500">{working ? "● working now" : !selected ? "off" : full ? "can modify (FULL)" : "opinion only"}</span>
-                        <span className="block text-[14px] text-slate-500">{agent.id} · {statuses[agent.id]?.configured ? "configurado" : "No disponible — no probado"}{health[agent.id] ? " · " + health[agent.id] : ""} · {full ? "FULL ON" : "FULL OFF"}</span>
-                        {renderQuotaLight(agent.id)}
-                        {agent.id === "muse" ? <span className="mt-0.5 block text-[14px] font-semibold text-slate-500">Agent Gateway · sin llave</span> : <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="mt-0.5 block text-[14px] font-semibold text-sky-700 underline decoration-dotted underline-offset-2">{agent.id === "antigravity" ? "Gemini key ↗" : "Get key ↗"}</a>}
-                      </span>
-                      {selected && <button type="button" onClick={() => setAgentRoles((r) => ({ ...r, [agent.id]: r[agent.id] === "audita" ? "trabaja" : "audita" }))} className="min-h-9 shrink-0 rounded-full bg-sky-100 px-2.5 text-[14px] font-bold text-sky-900" aria-label={"Rol de " + agent.name}>{agentRoles[agent.id] === "audita" ? "Audita" : "Trabaja"}</button>}
-                      <button type="button" onClick={() => { if (ready && !sending) { openDirectChat(agent.id); setTeamMenuOpen(false); setNotice("") } }} disabled={!ready || sending} className="min-h-9 shrink-0 rounded-full border border-slate-300 px-3 text-[14px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">Chat</button>
-                      <span className="flex shrink-0 flex-col items-center gap-0.5">
-                        <span className="text-[14px] font-bold tracking-wide text-emerald-700">ACTIVATE</span>
-                        <button type="button" role="switch" aria-checked={selected} aria-label={"ACTIVATE " + agent.name + " to participate and give its opinion"} onClick={() => void toggleParticipant(agent.id)} className={"relative h-7 w-12 shrink-0 rounded-full transition " + (selected ? "bg-emerald-500" : "bg-slate-400") + ""}>
-                          <span className={"absolute top-1 h-5 w-5 rounded-full bg-white shadow " + (selected ? "left-6" : "left-1")} />
-                        </button>
-                      </span>
-                      <span className="flex shrink-0 flex-col items-center gap-0.5">
-                        <span className="text-[14px] font-bold tracking-wide text-amber-700">FULL</span>
-                        <button type="button" role="switch" aria-checked={full} aria-label={"PERMISSIONS FULL for " + agent.name + ": read repo, modify, compile (CI), subir a main/deploy with your publish word, Vercel, Supabase"} onClick={() => void setFullAccess(agent.id, !full)} className={"relative h-7 w-12 shrink-0 rounded-full transition " + (full ? "bg-amber-400" : "bg-slate-400") + ""}>
-                          <span className={"absolute top-1 h-5 w-5 rounded-full bg-white shadow " + (full ? "left-6" : "left-1")} />
-                        </button>
-                      </span>
+                    <div key={agent.id} className="w-full rounded-xl px-2.5 py-2" style={selected ? { backgroundColor: AGENT_COLORS[agent.id] + "1f", boxShadow: "inset 0 0 0 1px " + AGENT_COLORS[agent.id] + "59" } : undefined}>
+                      <div className="flex items-center gap-2">
+                        <AgentAvatar id={agent.id} size={28} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[15px] font-semibold leading-5" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name} <span className="font-semibold text-slate-500">· {working ? "● working now" : !selected ? "off" : full ? "can modify (FULL)" : "opinion only"}</span></span>
+                          <span className="block truncate text-[14px] leading-4 text-slate-500">{agent.id} · {statuses[agent.id]?.configured ? "configurado" : "No disponible — no probado"}{health[agent.id] ? " · " + health[agent.id] : ""} · {full ? "FULL ON" : "FULL OFF"}</span>
+                        </span>
+                        {agent.id === "muse" ? <span className="shrink-0 text-[14px] font-semibold text-slate-500">Gateway</span> : <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="shrink-0 text-[14px] font-semibold text-sky-700 underline decoration-dotted underline-offset-2">{agent.id === "antigravity" ? "Gemini key ↗" : "Get key ↗"}</a>}
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2 pl-9">
+                        <span className="flex items-center gap-1.5">
+                          {selected && <button type="button" onClick={() => setAgentRoles((r) => ({ ...r, [agent.id]: r[agent.id] === "audita" ? "trabaja" : "audita" }))} className="min-h-8 shrink-0 rounded-full bg-sky-100 px-2.5 text-[14px] font-bold text-sky-900" aria-label={"Rol de " + agent.name}>{agentRoles[agent.id] === "audita" ? "Audita" : "Trabaja"}</button>}
+                          <button type="button" onClick={() => { if (ready && !sending) { openDirectChat(agent.id); setTeamMenuOpen(false); setNotice("") } }} disabled={!ready || sending} className="min-h-8 shrink-0 rounded-full border border-slate-300 px-3 text-[14px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">Chat</button>
+                        </span>
+                        <span className="flex items-center gap-3">
+                          <span className="flex items-center gap-1.5">
+                            <span className="text-[14px] font-bold tracking-wide text-emerald-700">ACTIVATE</span>
+                            <button type="button" role="switch" aria-checked={selected} aria-label={"ACTIVATE " + agent.name + " to participate and give its opinion"} onClick={() => void toggleParticipant(agent.id)} className={"relative h-7 w-12 shrink-0 rounded-full transition " + (selected ? "bg-emerald-500" : "bg-slate-400")}>
+                              <span className={"absolute top-1 h-5 w-5 rounded-full bg-white shadow " + (selected ? "left-6" : "left-1")} />
+                            </button>
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <span className="text-[14px] font-bold tracking-wide text-amber-700">FULL</span>
+                            <button type="button" role="switch" aria-checked={full} aria-label={"PERMISSIONS FULL for " + agent.name + ": read repo, modify, compile (CI), subir a main/deploy with your publish word, Vercel, Supabase"} onClick={() => void setFullAccess(agent.id, !full)} className={"relative h-7 w-12 shrink-0 rounded-full transition " + (full ? "bg-amber-400" : "bg-slate-400")}>
+                              <span className={"absolute top-1 h-5 w-5 rounded-full bg-white shadow " + (full ? "left-6" : "left-1")} />
+                            </button>
+                          </span>
+                        </span>
+                      </div>
                     </div>
                   )
                 })}

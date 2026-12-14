@@ -7,7 +7,7 @@ import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
-import { extractFullToolCalls, forcedRepoSearchQuery, isFullAccessRefusal, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage } from "@/lib/crm/agent-full-tools"
+import { extractFullToolCalls, forcedRepoSearchQuery, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath } from "@/lib/crm/agent-full-tools"
 import { executeFullTool, verifyFullGate } from "@/lib/crm/full-tool-executor"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
@@ -1945,26 +1945,46 @@ async function postJson(req: Request) {
       // repo_search/repo_tree en esta misma petición; si la puerta
       // FULL no pasa, sale la causa exacta DENIED, nunca la ruta.
       let forcedRounds = 0
+      // §252: instrucción explícita de herramienta (repo_search/
+      // repo_read, o FULL abierto + localiza/lee) la ejecuta el
+      // SERVIDOR determinísticamente; el modelo no puede salir con
+      // «dime qué necesitas» como resultado firmado.
+      const explicitFull = isExplicitFullToolInstruction(lastUserText)
+      let forcedEvidenceText = ""
       const evidenceFallback = () =>
         // §251: llave faltante = mensaje determinista del servidor
         // (llave exacta + Settings → SERVICE KEYS), nunca la oferta
         // de pegar ruta/consola redactada por el modelo.
         missingKeyDeniedMessage(toolEvidence) ||
-        (toolEvidence.length
-          ? `FULL ejecutado en servidor. Evidencia: ${toolEvidence.join(" · ")}. No se te pide ruta ni error de consola: el agente localiza y lee el repo con sus herramientas.`
-          : "FAILED FULL: el agente no entregó conclusión con evidencia. No se te pide ruta ni error de consola.")
+        (forcedEvidenceText
+          ? `FULL ejecutado en servidor — ruta real y líneas leídas con repo_search/repo_read:\n\n${forcedEvidenceText.slice(0, 6000)}\n\nNo se te pide ruta ni error de consola: el agente localiza y lee el repo con sus herramientas.`
+          : toolEvidence.length
+            ? `FULL ejecutado en servidor. Evidencia: ${toolEvidence.join(" · ")}. No se te pide ruta ni error de consola: el agente localiza y lee el repo con sus herramientas.`
+            : "FAILED FULL: el agente no entregó conclusión con evidencia. No se te pide ruta ni error de consola.")
       for (let round = 0; round < 5; round++) {
         const { text: cleanText, calls, rejectedReasons } = extractFullToolCalls(finalReply)
         const refusal =
           !calls.length &&
           isFullAccessRefusal(cleanText) &&
           (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(cleanText) || /master key missing|URL\+service key missing/i.test(cleanText))
-        if (!calls.length && !rejectedReasons.length && !refusal) break
+        // §252: sin llamadas del modelo y con instrucción explícita,
+        // la primera ronda la fuerza el servidor sí o sí; si tras
+        // forzar el modelo sigue genérico/negativa, sale la
+        // evidencia determinista, nunca el saludo.
+        const explicitForced = explicitFull && !calls.length && forcedRounds === 0
+        if (!calls.length && !rejectedReasons.length && !refusal && !explicitForced) {
+          if (explicitFull && forcedEvidenceText && (isGenericNoResultReply(cleanText) || isFullAccessRefusal(cleanText))) {
+            finalReply = evidenceFallback()
+          }
+          break
+        }
         const results: string[] = []
         let serverOrder = ""
-        if (refusal) {
+        if (refusal || explicitForced) {
           const gate = await verifyFullGate(provider, threadId)
           if (!gate.ok) {
+            // Switch exacto que falta (master Service-key access,
+            // FULL del agente o ACTIVATE), nunca genérico.
             finalReply = `DENIED FULL: ${gate.reason}`
             toolEvidence.push(finalReply.slice(0, 300))
             break
@@ -1972,20 +1992,34 @@ async function postJson(req: Request) {
           if (forcedRounds >= 2) { finalReply = evidenceFallback(); break }
           forcedRounds++
           const query = forcedRepoSearchQuery(lastUserText, cleanText)
-          for (const call of [
-            { tool: "repo_search" as const, args: { query } },
-            { tool: "repo_tree" as const, args: { path: "app" } },
-          ]) {
-            const result = await executeFullTool(call, provider, threadId, {
-              workAuthorized: isWorkInstruction(lastUserText),
-              publishAuthorized: isPublishInstruction(lastUserText),
-            })
-            results.push(result)
-            toolEvidence.push(result.split("\n")[0].slice(0, 300))
+          const searchResult = await executeFullTool(
+            { tool: "repo_search" as const, args: { query } }, provider, threadId,
+            { workAuthorized: true, publishAuthorized: isPublishInstruction(lastUserText) },
+          )
+          results.push(searchResult)
+          toolEvidence.push(searchResult.split("\n")[0].slice(0, 300))
+          // §252: leer de una vez el mejor hit — ruta real + líneas
+          // en el mismo turno, sin depender de que el modelo pida.
+          const readPath = pickRepoReadPath(searchResult, lastUserText)
+          if (readPath) {
+            const readResult = await executeFullTool(
+              { tool: "repo_read" as const, args: { paths: [readPath] } }, provider, threadId,
+              { workAuthorized: true, publishAuthorized: isPublishInstruction(lastUserText) },
+            )
+            results.push(readResult)
+            toolEvidence.push(readResult.split("\n")[0].slice(0, 300))
+          } else {
+            const treeResult = await executeFullTool(
+              { tool: "repo_tree" as const, args: { path: "app" } }, provider, threadId,
+              { workAuthorized: true, publishAuthorized: isPublishInstruction(lastUserText) },
+            )
+            results.push(treeResult)
+            toolEvidence.push(treeResult.split("\n")[0].slice(0, 300))
           }
+          forcedEvidenceText = results.join("\n\n")
           serverOrder =
-            "SERVER ORDER (§245 FULL, verified ON for you in this topic): your previous reply asked Miguel for a file path or console error, or claimed no repo access. That reply was NOT delivered to Miguel and never will be. " +
-            "The server already ran repo_search/repo_tree for you; results below. Continue Miguel's instruction NOW: emit copiloto-tool repo_read for the files you need, then repo_write/ci_status as the instruction requires, or finish with findings and proof. " +
+            "SERVER ORDER (§245/§252 FULL, verified ON for you in this topic): Miguel's instruction explicitly ordered repo_search/repo_read. The server ALREADY executed them for you; verified results below with the real path and file lines. " +
+            "Answer NOW with that result: the real path and the first lines, signed as your result. That reply was NOT delivered to Miguel if it was a generic greeting or 'tell me what you need', and never will be. " +
             "Never ask Miguel for a path, file or console error. If a tool result says DENIED/FAILED, report that exact cause.\n"
         }
         for (const call of calls) {
@@ -2026,6 +2060,12 @@ async function postJson(req: Request) {
         isFullAccessRefusal(finalReply) &&
         (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(finalReply) || missingKeyDeniedMessage(toolEvidence))
       ) {
+        finalReply = evidenceFallback()
+      }
+      // §252 última puerta: instrucción explícita + respuesta
+      // genérica sin resultado = evidencia determinista del
+      // servidor (ruta real + líneas), nunca «dime qué necesitas».
+      if (explicitFull && forcedEvidenceText && isGenericNoResultReply(finalReply)) {
         finalReply = evidenceFallback()
       }
     }

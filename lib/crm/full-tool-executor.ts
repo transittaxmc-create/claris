@@ -44,10 +44,13 @@ export async function verifyFullGate(agentId: string, threadId: string): Promise
   const parentId = typeof tm.parentThreadId === "string" && /^[0-9a-f-]{36}$/i.test(tm.parentThreadId) ? tm.parentThreadId : null
   const grantThreadId = parentId || threadId
   // §245: FULL por agente — decisión más reciente entre hilos.
+  // §252: mismo límite que la pantalla (2000). Con 200, un agente
+  // con filas viejas en muchos hilos quedaba fuera de la lectura y
+  // el servidor veía FULL OFF mientras Miguel veía el switch ON.
   const { data: grants } = await supabase.from("agent_tool_permissions")
     .select("agent_id,tool_key,access_level,enabled,approval_required,updated_at")
     .eq("user_id", userId).eq("agent_id", agentId)
-    .order("updated_at", { ascending: false }).limit(200)
+    .order("updated_at", { ascending: false }).limit(2000)
   if (!fullAccessOn((grants || []) as GrantRow[], agentId)) {
     return { ok: false, reason: `PERMISSIONS FULL is OFF for ${agentId} in this topic. ACTIVATE alone is opinion only.` }
   }
