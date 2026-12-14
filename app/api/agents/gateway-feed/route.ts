@@ -62,7 +62,7 @@ export async function GET() {
       status: typeof row.status === "string" ? row.status : "unknown",
       acknowledgedBy: typeof acknowledgement.by === "string" ? acknowledgement.by : null,
       hasAttachments: attachments.length > 0,
-      preview: text.replace(/\\s+/g, " ").slice(0, 240),
+      preview: text.replace(/\s+/g, " ").slice(0, 240),
       content: text,
       isReport,
       threadId: typeof body.salaThreadId === "string" ? body.salaThreadId : undefined,
