@@ -28,6 +28,8 @@ import {
   diffOf,
   expectedOf,
   groupByPlatform,
+  incomeCloseBreakdown,
+  type IncomeCloseBreakdown,
   reconStateOf,
   reconSummary,
   receivedOf,
@@ -53,6 +55,28 @@ const RECON_TONE: Record<ReconState, { text: string; border: string; label: stri
 function signed(n: number): string {
   if (Math.abs(n) < 0.005) return money(0)
   return `${n > 0 ? "+" : "−"}${money(Math.abs(n))}`
+}
+
+/**
+ * §263 (Miguel, 2026-12-14): línea de cierre del ingreso — Base fee +
+ * Tolls totalizados + Tips (si los hay) − Fees = Net, exacta al
+ * centavo. Solo se lee; tocarla no hace nada (cada viaje se abre en su
+ * tarjeta, como siempre).
+ */
+function CloseBreakdownLine({ breakdown }: { breakdown: IncomeCloseBreakdown }) {
+  return (
+    <p className="text-[10px] leading-snug text-neutral-500">
+      Base fee <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.base)}</span>
+      {" + "}Tolls <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.tolls)}</span>
+      {Math.abs(breakdown.tips) >= 0.005 && (
+        <>
+          {" + "}Tips <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.tips)}</span>
+        </>
+      )}
+      {" − "}Fees <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.fees)}</span>
+      {" = "}Net <span className="font-bold text-green-400">{money(breakdown.net)}</span>
+    </p>
+  )
 }
 
 function GrossByPlatformCard({ total, groups }: { total: number; groups: PlatformGroup[] }) {
@@ -286,6 +310,7 @@ function PlatformGroupBlock({
             Bruto <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(group.gross)}</span> · neto{" "}
             <span className="font-bold text-green-400">{money(group.net)}</span>
           </p>
+          <CloseBreakdownLine breakdown={group.breakdown} />
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5">
           {hasDiff && (
@@ -477,6 +502,9 @@ export function RegisterScreen({
       .filter((t) => weekStartOf(tripDateOf(t)) === start)
       .reduce((s, t) => s + grossOf(t), 0)
   }, [trips, selectedDate])
+  // §263: cierre del día sobre los mismos viajes que suman el GROSS/NET
+  // del encabezado, para que la línea cuadre contra el NET que se ve.
+  const dayBreakdown = useMemo(() => incomeCloseBreakdown(visible), [visible])
   const platformGroups = useMemo(() => groupByPlatform(visible), [visible])
   const summary = useMemo(() => reconSummary(visible), [visible])
   const grouped = sortKey === "platform"
@@ -550,6 +578,11 @@ export function RegisterScreen({
             {showDetail ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
           </button>
         </div>
+        {visible.length > 0 && (
+          <div className="mt-1.5">
+            <CloseBreakdownLine breakdown={dayBreakdown} />
+          </div>
+        )}
       </header>
 
       {/* §153: EL botón del pase a PROYECCIONES, visible en Earnings (antes

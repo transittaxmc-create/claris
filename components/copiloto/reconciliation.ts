@@ -92,6 +92,60 @@ export function normalizeTripStatus(t: Trip): Trip {
   return next === t.status ? t : { ...t, status: next }
 }
 
+/**
+ * §263 (Miguel, 2026-12-14 11:10 EST): cierre del ingreso totalizado —
+ * Base fee + Tolls + Tips − Fees = Net, exacto al centavo, en el
+ * encabezado del día y en cada grupo de plataforma.
+ *
+ * De dónde sale cada línea, sin inventar ninguna:
+ * - Tolls: suma de la casilla `toll` de cada viaje (el peaje real
+ *   registrado; en el escaneo el Refunds/toll ya vive en esa casilla,
+ *   así que no se suma dos veces).
+ * - Tips: suma de `tips`. Fees: suma de `platformFee`.
+ * - Base fee: el resto del neto. En Uber/Lyft el peaje ya viene DENTRO
+ *   de lo que pagan (regla de Miguel 2026-10-19, ver grossOf), así que
+ *   su `earnings` incluye el toll y la base es earnings + extraCash −
+ *   toll (su viaje de hoy: $59.67 − $7.46 = Fare $52.21 exacto). En las
+ *   demás plataformas el toll se suma aparte en grossOf, y la base es
+ *   earnings + extraCash. Un viaje sin desglose separado cae entero en
+ *   Base fee y el total sigue cuadrando.
+ * La base se cierra contra el neto ya redondeado para que la línea
+ * impresa sume exacto siempre, sin diferencia de un centavo.
+ */
+export type IncomeCloseBreakdown = {
+  base: number
+  tolls: number
+  tips: number
+  fees: number
+  net: number
+  count: number
+}
+
+export function incomeCloseBreakdown(trips: Trip[]): IncomeCloseBreakdown {
+  let tolls = 0
+  let tips = 0
+  let fees = 0
+  let net = 0
+  for (const t of trips) {
+    tolls += Number(t.toll) || 0
+    tips += Number(t.tips) || 0
+    fees += Number(t.platformFee) || 0
+    net += netOf(t)
+  }
+  const tollsR = round2(tolls)
+  const tipsR = round2(tips)
+  const feesR = round2(fees)
+  const netR = round2(net)
+  return {
+    base: round2(netR - tollsR - tipsR + feesR),
+    tolls: tollsR,
+    tips: tipsR,
+    fees: feesR,
+    net: netR,
+    count: trips.length,
+  }
+}
+
 // Cuánto le falta o le sobra a esta plataforma en total.
 export type PlatformGroup = {
   platform: Platform
@@ -99,6 +153,8 @@ export type PlatformGroup = {
   count: number
   gross: number
   net: number
+  // §263: desglose de cierre del grupo (Base + Tolls + Tips − Fees = Net).
+  breakdown: IncomeCloseBreakdown
   // Suma de los netos esperados (respeta overrides de `expected`).
   expected: number
   // Suma de lo recibido, solo de los viajes que ya tienen pago registrado.
@@ -146,6 +202,7 @@ export function buildPlatformGroup(platform: Platform, trips: Trip[]): PlatformG
     count: trips.length,
     gross: round2(gross),
     net: round2(net),
+    breakdown: incomeCloseBreakdown(trips),
     expected: round2(expected),
     received: round2(received),
     diff: round2(received - expectedReconciled),
