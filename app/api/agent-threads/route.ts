@@ -119,8 +119,25 @@ export async function POST(req: Request) {
       && att.dataUrl.length <= 950000 && /^data:(image\/(png|jpeg|jpg|webp|gif)|application\/pdf|text\/plain);base64,/.test(att.dataUrl)
       ? { name: att.name.slice(0, 160), type: att.type.slice(0, 80), dataUrl: att.dataUrl } : undefined
     if (m.attachment !== undefined && !attachment) return NextResponse.json({ error: "invalid_attachment" }, { status: 400 })
+    let replyTo: { messageId: string; senderName: string; preview: string; agentId?: string } | undefined
+    if (m.replyTo !== undefined) {
+      const rawReply = m.replyTo && typeof m.replyTo === "object" && !Array.isArray(m.replyTo) ? m.replyTo as Record<string, unknown> : null
+      const quotedId = typeof rawReply?.messageId === "string" ? rawReply.messageId : ""
+      const quoted = quotedId
+        ? (body.messages as Array<Record<string, unknown>>).find((item) => item && typeof item === "object" && item.id === quotedId) || existingById.get(quotedId)
+        : undefined
+      const quotedAgent = typeof rawReply?.agentId === "string" ? rawReply.agentId : ""
+      if (!rawReply || !quotedId || quotedId.length > 80 || typeof rawReply.senderName !== "string" || !rawReply.senderName.trim() || rawReply.senderName.length > 80 || typeof rawReply.preview !== "string" || rawReply.preview.length > 240 || !quoted) {
+        return NextResponse.json({ error: "invalid_reply_reference" }, { status: 400 })
+      }
+      if (quotedAgent && (!ALLOWED.has(quotedAgent) || quoted.role !== "assistant" || quoted.agentId !== quotedAgent)) {
+        return NextResponse.json({ error: "reply_agent_mismatch" }, { status: 400 })
+      }
+      replyTo = { messageId: quotedId, senderName: rawReply.senderName.trim(), preview: rawReply.preview, ...(quotedAgent ? { agentId: quotedAgent } : {}) }
+    }
     messages.push({
       ...(attachment ? { attachment } : {}),
+      ...(replyTo ? { replyTo } : {}),
       id: messageId,
       role: String(m.role), content: m.content,
       ...(agentId ? { agentId } : {}),
