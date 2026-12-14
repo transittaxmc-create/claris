@@ -291,9 +291,14 @@ async function answerWithOpenAICompatible(opts: {
   }
 
   const emitOai = streamEmit()
-  const streamedOai = emitOai ? await readProviderStream(response, openAiDeltaFromChunk, emitOai) : null
-  const data = streamedOai ? null : await response.json()
-  const reply = streamedOai?.text || data?.choices?.[0]?.message?.content || "Could not generate a response."
+  const streamedOai = emitOai ? await readProviderStream(response, openAiDeltaFromChunk, emitOai).catch(() => null) : null
+  const data = streamedOai ? null : await response.json().catch(() => null)
+  const reply = streamedOai?.text || data?.choices?.[0]?.message?.content || ""
+  if (typeof reply !== "string" || !reply.trim()) {
+    clearTimeout(timer)
+    console.error(`[ai-chat] ${opts.label} returned an empty response`)
+    return NextResponse.json({ error: `${opts.label} returned an empty response.` }, { status: 502 })
+  }
   clearTimeout(timer)
   console.log(`[ai-chat] ${opts.label} response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: opts.providerTag, reply, activity: opts.activity || [] })
