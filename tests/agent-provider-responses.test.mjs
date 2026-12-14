@@ -160,3 +160,11 @@ test("one-agent messages are visibly labeled with their destination in the share
   const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
   assert.match(workspace, /message\.targetAgentId \? "You → " \+ AGENT_NAMES\[message\.targetAgentId\]/)
 })
+
+
+test("a quoted reply cannot accidentally be sent from a different agent column", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /replyLockedToOtherPanel/)
+  assert.match(workspace, /Reply is addressed to /)
+  assert.match(workspace, /reply\?\.agentId && reply\.agentId !== panelAgent/)
+})
