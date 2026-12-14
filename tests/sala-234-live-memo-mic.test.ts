@@ -34,7 +34,7 @@ test("§234 cuadrito por agente activo: quieto = no trabaja, segundos reales", (
 })
 test("§234 Search topics grande y legible", () => {
   assert.match(ws, /placeholder="Search topics"/)
-  assert.match(ws, /min-h-11 min-w-0 flex-1[^"]*text-\[18px\] font-semibold text-slate-900/) // §246: 44px táctil, controles ≤25%
+  assert.match(ws, /min-h-9 min-w-0 flex-1[^"]*text-\[16px\] font-semibold text-slate-900/) // §253: buscador compacto, conversación amplia
 })
 test("§234 DeepSeek (nombre original, orden Miguel) y Claude en lista con ruta propia; Claude FULL no simulado", () => {
   assert.match(ws, /id: "deepseek", name: "DeepSeek"/)

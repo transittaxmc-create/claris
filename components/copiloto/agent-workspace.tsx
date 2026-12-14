@@ -1483,15 +1483,32 @@ export function AgentWorkspace() {
       .catch(() => {})
     return () => { alive = false }
   }, [accessOpen])
+  const masterBusyRef = useRef(false)
   const toggleMasterService = async () => {
+    // §254 (Miguel 22:06: «el apagar y encender master no funciona»):
+    // cambio INMEDIATO en pantalla al tocar, guardado en servidor y
+    // VERIFICADO releyendo el estado; si el servidor no confirma el
+    // estado tocado, se revierte y se nombra el fallo. Doble toque
+    // no dispara dos guardados que se pisan.
+    if (masterBusyRef.current) return
+    masterBusyRef.current = true
+    const previous = services
     const enabled = !(services?.accessEnabled === true)
+    if (previous) setServices({ ...previous, accessEnabled: enabled })
+    setNotice("Master service switch " + (enabled ? "ON" : "OFF") + " — saving…")
     try {
       const r = await fetch("/api/crm/settings/service-keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ access: enabled }), signal: AbortSignal.timeout(15000) })
       const d = await r.json()
       if (!r.ok) throw new Error(d.error || "save_failed")
-      setServices(d)
+      const check = await fetch("/api/crm/settings/service-keys", { cache: "no-store", signal: AbortSignal.timeout(15000) })
+      const verified = await check.json()
+      if (!check.ok || verified?.accessEnabled !== enabled) throw new Error("master_not_confirmed")
+      setServices(verified)
       setNotice("Master service switch " + (enabled ? "ON" : "OFF") + " — saved on the server." + (enabled ? "" : " No agent can use service keys now."))
-    } catch { setNotice("Could not save the master service switch. Nothing changed.") }
+    } catch {
+      setServices(previous)
+      setNotice("Could not save the master service switch. Nothing changed.")
+    } finally { masterBusyRef.current = false }
   }
   const hasReadGrant = Object.values(permissions).some(Boolean)
   useEffect(() => {
@@ -2971,8 +2988,11 @@ export function AgentWorkspace() {
         <div className="hidden items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[14px] text-slate-600 lg:flex"><ShieldCheck size={14} className="text-emerald-400" /> Topic-scoped workspace</div>
         <div className="relative shrink-0">
           <button type="button" onClick={() => setTeamMenuOpen((value) => !value)} aria-haspopup="true" aria-expanded={teamMenuOpen} aria-label="Agents: activate and permissions" title="Agents — ACTIVATE / PERMISSIONS FULL" className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-[14px] font-semibold text-slate-700 hover:bg-slate-50"><span aria-hidden="true" className="text-base leading-none">👤</span> <span className="text-[15px]">Agents</span><ChevronDown size={13} className={teamMenuOpen ? "rotate-180 transition" : "transition"} /></button>
+          {/* §254 (foto Miguel 22:06): panel a TODO el ancho útil, fijo
+              de borde a borde; antes flotaba anclado al botón Agents
+              y el switch FULL quedaba cortado fuera de pantalla. */}
           {teamMenuOpen && (
-            <div className="absolute right-0 top-[calc(100%+8px)] z-40 max-h-[72vh] w-[min(94vw,400px)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 text-slate-800 shadow-2xl">
+            <div className="fixed inset-x-2 top-[calc(env(safe-area-inset-top,0px)+60px)] z-40 mx-auto max-h-[78dvh] w-auto max-w-[440px] overflow-x-hidden overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 text-slate-800 shadow-2xl">
               <div className="flex items-center justify-between px-2 py-1">
                 <span className="text-[14px] font-semibold tracking-[0.16em] text-slate-400">ALL AGENTS</span>
                 <button type="button" onClick={() => setTeamMenuOpen(false)} className="rounded-md px-2 py-1 text-[14px] font-semibold text-slate-600 hover:bg-slate-100">Close</button>
@@ -3006,12 +3026,12 @@ export function AgentWorkspace() {
                         </span>
                         {agent.id === "muse" ? <span className="shrink-0 text-[14px] font-semibold text-slate-500">Gateway</span> : <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="shrink-0 text-[14px] font-semibold text-sky-700 underline decoration-dotted underline-offset-2">{agent.id === "antigravity" ? "Gemini key ↗" : "Get key ↗"}</a>}
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2 pl-9">
+                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                         <span className="flex items-center gap-1.5">
                           {selected && <button type="button" onClick={() => setAgentRoles((r) => ({ ...r, [agent.id]: r[agent.id] === "audita" ? "trabaja" : "audita" }))} className="min-h-8 shrink-0 rounded-full bg-sky-100 px-2.5 text-[14px] font-bold text-sky-900" aria-label={"Rol de " + agent.name}>{agentRoles[agent.id] === "audita" ? "Audita" : "Trabaja"}</button>}
                           <button type="button" onClick={() => { if (ready && !sending) { openDirectChat(agent.id); setTeamMenuOpen(false); setNotice("") } }} disabled={!ready || sending} className="min-h-8 shrink-0 rounded-full border border-slate-300 px-3 text-[14px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">Chat</button>
                         </span>
-                        <span className="flex items-center gap-3">
+                        <span className="ml-auto flex shrink-0 items-center gap-3">
                           <span className="flex items-center gap-1.5">
                             <span className="text-[14px] font-bold tracking-wide text-emerald-700">ACTIVATE</span>
                             <button type="button" role="switch" aria-checked={selected} aria-label={"ACTIVATE " + agent.name + " to participate and give its opinion"} onClick={() => void toggleParticipant(agent.id)} className={"relative h-7 w-12 shrink-0 rounded-full transition " + (selected ? "bg-emerald-500" : "bg-slate-400")}>

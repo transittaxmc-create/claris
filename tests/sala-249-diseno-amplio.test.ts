@@ -25,7 +25,7 @@ test("§249 letra mínima: nada de 9/12/13px ni text-xs; badges 11px", () => {
 
 test("§249 brief colapsado por defecto y tope 25dvh (conversación ≥65%)", () => {
   assert.ok(src.includes("const [panelsOpen, setPanelsOpen] = useState(false)"))
-  assert.ok(src.includes("max-h-[25dvh]"))
+  assert.ok(src.includes("max-h-[18dvh]"))
   assert.ok(!src.includes("max-h-[42dvh]"))
 })
 

@@ -55,7 +55,7 @@ test("§252 tarjetas compactas y switch que se queda (foto 21:55)", () => {
   // nunca palabra por línea) y controles en una fila abajo.
   assert.match(src, /§252 tarjetas compactas/)
   assert.match(src, /block truncate text-\[15px\] font-semibold leading-5/)
-  assert.match(src, /mt-1\.5 flex items-center justify-between gap-2 pl-9/)
+  assert.match(src, /mt-1\.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1\.5/)
   // Switch FULL: lectura tardía no revierte el toggle en curso, sin
   // hilo se nombra la causa, y al guardar se repinta desde servidor.
   assert.match(src, /pendingFullRef/)

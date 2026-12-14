@@ -197,7 +197,7 @@ test("§112 cableado: botón grande, FINALIZAR arriba, mapa, tags, línea de tie
     "width:3px",
     "Línea {cursorIdx + 1}, Col {colNo}",
     "ACTIVIDAD EN VIVO",
-    "w-[min(94vw,400px)]",
+    "fixed inset-x-2",
     "editando · ",
     "ejecutando test · ",
   ]) {
