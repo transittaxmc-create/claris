@@ -119,6 +119,8 @@ export async function POST(req: Request) {
       && att.dataUrl.length <= 950000 && /^data:(image\/(png|jpeg|jpg|webp|gif)|application\/pdf|text\/plain);base64,/.test(att.dataUrl)
       ? { name: att.name.slice(0, 160), type: att.type.slice(0, 80), dataUrl: att.dataUrl } : undefined
     if (m.attachment !== undefined && !attachment) return NextResponse.json({ error: "invalid_attachment" }, { status: 400 })
+    const targetAgentId = typeof m.targetAgentId === "string" && ALLOWED.has(m.targetAgentId) ? m.targetAgentId : null
+    if (m.targetAgentId !== undefined && (!targetAgentId || m.role !== "user")) return NextResponse.json({ error: "invalid_target_agent" }, { status: 400 })
     const replyRaw = m.replyTo && typeof m.replyTo === "object" && !Array.isArray(m.replyTo) ? m.replyTo as Record<string, unknown> : null
     const replyAgentId = typeof replyRaw?.agentId === "string" && ALLOWED.has(replyRaw.agentId) ? replyRaw.agentId : null
     const replyTo = replyRaw && typeof replyRaw.id === "string" && replyRaw.id.length <= 80
@@ -131,6 +133,7 @@ export async function POST(req: Request) {
     messages.push({
       ...(attachment ? { attachment } : {}),
       ...(replyTo ? { replyTo } : {}),
+      ...(targetAgentId ? { targetAgentId } : {}),
       id: messageId,
       role: String(m.role), content: m.content,
       ...(agentId ? { agentId } : {}),
