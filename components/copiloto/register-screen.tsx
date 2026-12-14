@@ -58,7 +58,7 @@ function signed(n: number): string {
 }
 
 /**
- * §263 (Miguel, 2026-12-14): línea de cierre del ingreso — Base fee +
+ * §263 (Miguel, 2026-12-14): línea de cierre del ingreso — Fare +
  * Tolls totalizados + Tips (si los hay) − Fees = Net, exacta al
  * centavo. Solo se lee; tocarla no hace nada (cada viaje se abre en su
  * tarjeta, como siempre).
@@ -66,7 +66,7 @@ function signed(n: number): string {
 function CloseBreakdownLine({ breakdown }: { breakdown: IncomeCloseBreakdown }) {
   return (
     <p className="text-[10px] leading-snug text-neutral-500">
-      Base fee <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.base)}</span>
+      Fare <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.base)}</span>
       {" + "}Tolls <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.tolls)}</span>
       {Math.abs(breakdown.tips) >= 0.005 && (
         <>

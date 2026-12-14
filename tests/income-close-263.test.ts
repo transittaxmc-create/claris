@@ -6,7 +6,7 @@ import { netOf, type Trip } from "../components/copiloto/types.ts"
 
 /**
  * §263 (Miguel, 2026-12-14 11:10 EST, foto de Earnings): cierre del
- * ingreso totalizado — Base fee + Tolls + Tips − Fees = Net exacto,
+ * ingreso totalizado — Fare + Tolls + Tips − Fees = Net exacto,
  * junto al NET del día y en cada grupo de plataforma.
  */
 
@@ -75,7 +75,7 @@ test("§263 voucher Classic Ryde: Base $59.00 + Tolls $7.46 − Fees $2.95 = $63
   squares(b)
 })
 
-test("§263 viaje sin desglose separado cae entero en Base fee y cuadra; extraCash va en Base", () => {
+test("§263 viaje sin desglose separado cae entero en Fare y cuadra; extraCash va en Fare", () => {
   const b = incomeCloseBreakdown([
     trip({ platform: "Cash", earnings: 90, extraCash: 20 }),
     trip({ platform: "Lyft", earnings: 40, toll: 5, platformFee: 3 }),
@@ -112,7 +112,8 @@ test("§263 día vacío: todo en cero, sin línea inventada", () => {
 
 test("§263 cableado: la línea vive junto al NET del día y en el grupo; el botón a Projections no se tocó", () => {
   const src = readFileSync(new URL("../components/copiloto/register-screen.tsx", import.meta.url), "utf8")
-  assert.match(src, /Base fee/)
+  assert.match(src, /Fare <span/)
+  assert.doesNotMatch(src, /Base fee/)
   assert.match(src, /<CloseBreakdownLine breakdown=\{dayBreakdown\} \/>/)
   assert.match(src, /<CloseBreakdownLine breakdown=\{group\.breakdown\} \/>/)
   assert.match(src, /Update receivables → Projections/)
