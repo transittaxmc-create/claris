@@ -119,3 +119,11 @@ test("Gateway imported agent replies are not treated as Amani or ChatGPT", () =>
   assert.match(bridge, /row\.sender_agent_id === "chatgpt" \? "openai" : row\.sender_agent_id === "claude" \? "anthropic" : row\.sender_agent_id/)
   assert.match(bridge, /GATEWAY_AGENT_NAMES\[row\.sender_agent_id\]/)
 })
+
+
+test("a reply to an owner message from a specific panel stays with that panel agent", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /quoteMessage = \(message: ChatMessage, panelAgentId\?: ProviderId\)/)
+  assert.match(workspace, /reply\?\.agentId \|\| reply\?\.panelAgentId \|\| panelAgent/)
+  assert.match(workspace, /reply\.agentId \|\| reply\.panelAgentId/)
+})
