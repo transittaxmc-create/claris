@@ -29,7 +29,7 @@ type Conversation = {
 }
 type AgentStatus = { configured: boolean; source?: "settings" | "env" | null; route?: "meta-direct" | "openrouter" | null; model?: string | null }
 type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
-type GatewayFeedItem = { id: string; from: string; to: string; subject: string; type: string; preview: string; time: string }
+type GatewayFeedItem = { id: string; agentId: ProviderId; from: string; to: string; subject: string; type: string; preview: string; content: string; isReport: boolean; threadId?: string; resourceUrl?: string; time: string }
 type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem[] }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
@@ -1970,14 +1970,19 @@ export function AgentWorkspace() {
       <div>
         <div className="mb-2 text-[14px] font-semibold tracking-[0.16em] text-slate-400">GATEWAY · AMANI ↔ CHATGPT</div>
         {gatewayFeed === null && <p className="text-[14px] text-slate-500">Checking Gateway traffic…</p>}
-        {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[14px] leading-4 text-amber-300/80">Gateway traffic is not readable from this workspace yet ({gatewayFeed.reason || "owner read not enabled"}). Amani ↔ ChatGPT exchanges keep flowing through the Gateway itself.</p>}
-        {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.length === 0 && <p className="text-[14px] text-slate-500">No Gateway exchanges yet.</p>}
+        {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[14px] leading-4 text-amber-300/80">Gateway inbox unavailable ({gatewayFeed.reason || "owner read not enabled"}). No messages are being fabricated.</p>}
+        {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.length === 0 && <p className="text-[14px] text-slate-500">No Gateway messages yet.</p>}
         {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.map((item) => (
-          <div key={item.id} className="mb-1.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
-            <div className="flex items-center justify-between gap-2"><span className="text-[14px] font-bold text-slate-300">{item.from} → {item.to}</span><span className="text-[14px] text-slate-500">{item.time}</span></div>
-            <p className="text-[14px] font-medium leading-4 text-slate-200">{item.subject}</p>
-            {item.preview && <p className="text-[14px] leading-4 text-slate-500">{item.preview}</p>}
-          </div>
+          <details key={item.id} className="mb-1.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+            <summary className="cursor-pointer list-none">
+              <div className="flex items-center justify-between gap-2"><span className="text-[14px] font-bold text-slate-300">{item.from} → {item.to}{item.isReport ? " · REPORT" : ""}</span><span className="text-[14px] text-slate-500">{item.time}</span></div>
+              <p className="text-[14px] font-medium leading-4 text-slate-200">{item.subject}</p>
+              {item.preview && <p className="line-clamp-2 text-[14px] leading-4 text-slate-500">{item.preview}</p>}
+            </summary>
+            {item.content && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-black/20 p-2 text-[13px] leading-5 text-slate-200">{item.content}</pre>}
+            {item.resourceUrl && <a href={item.resourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[13px] font-semibold text-sky-300 underline">Open linked report or resource</a>}
+            <div className="mt-2 text-[11px] text-slate-500">{item.threadId ? "Linked Sala thread: " + item.threadId : "Gateway inbox item · no Sala thread ID was supplied, so it cannot be safely assigned to a conversation."}</div>
+          </details>
         ))}
       </div>
       <div className="rounded-2xl p-3" style={{ border: "1.5px solid #F5C518", background: "rgba(245,197,24,0.05)" }}>
