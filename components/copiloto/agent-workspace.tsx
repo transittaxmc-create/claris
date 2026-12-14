@@ -29,7 +29,7 @@ type Conversation = {
 }
 type AgentStatus = { configured: boolean; source?: "settings" | "env" | null; route?: "meta-direct" | "openrouter" | null; model?: string | null }
 type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
-type GatewayFeedItem = { id: string; fromId?: string; toId?: string; from: string; to: string; subject: string; type: string; status?: string; acknowledgedBy?: string | null; hasAttachments?: boolean; preview: string; time: string }
+type GatewayFeedItem = { id: string; fromId?: string; toId?: string; from: string; to: string; subject: string; type: string; status?: string; acknowledgedBy?: string | null; hasAttachments?: boolean; preview: string; content: string; isReport: boolean; threadId?: string; resourceUrl?: string; time: string }
 type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem[] }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
@@ -1976,12 +1976,15 @@ export function AgentWorkspace() {
         {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[14px] leading-4 text-amber-300/80">The Gateway inbox is unavailable ({gatewayFeed.reason || "owner-only read unavailable"}). A message's destination cannot be confirmed here.</p>}
         {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.length === 0 && <p className="text-[14px] text-slate-500">No Gateway exchanges yet.</p>}
         {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.map((item) => (
-          <div key={item.id} className="mb-1.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
-            <div className="flex items-center justify-between gap-2"><span className="text-[14px] font-bold text-slate-300">{item.from} → {item.to}</span><span className="text-[14px] text-slate-500">{item.time}</span></div>
+          <details key={item.id} className="mb-1.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2"><span className="text-[14px] font-bold text-slate-300">{item.from} → {item.to}{item.isReport ? " · REPORT" : ""}</span><span className="text-[14px] text-slate-500">{item.time}</span></div>
             <div className="mb-0.5 flex flex-wrap items-center gap-1.5"><span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] text-slate-400">{item.status || item.type}</span>{item.acknowledgedBy && <span className="text-[10px] text-emerald-300">ack: {item.acknowledgedBy}</span>}{item.hasAttachments && <span className="text-[10px] text-amber-300">attachment detected · no link in this view</span>}</div>
             <p className="text-[14px] font-medium leading-4 text-slate-200">{item.subject}</p>
-            {item.preview && <p className="text-[14px] leading-4 text-slate-500">{item.preview}</p>}
-          </div>
+            {item.preview && <p className="line-clamp-2 text-[14px] leading-4 text-slate-500">{item.preview}</p>}
+            {item.content && <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-black/20 p-2 text-[13px] leading-5 text-slate-200">{item.content}</pre>}
+            {item.resourceUrl && <a href={item.resourceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[13px] font-semibold text-sky-300 underline">Open linked report or resource</a>}
+            <div className="mt-2 text-[11px] text-slate-500">{item.threadId ? "Linked Sala thread: " + item.threadId : "Gateway inbox item · no Sala thread ID was supplied; it cannot be safely assigned to a conversation."}{item.hasAttachments ? " · attachment metadata present" : ""}</div>
+          </details>
         ))}
       </div>
       <div className="rounded-2xl p-3" style={{ border: "1.5px solid #F5C518", background: "rgba(245,197,24,0.05)" }}>
