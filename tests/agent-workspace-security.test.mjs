@@ -143,8 +143,8 @@ test("workspace shows a live activity panel and refreshes the open thread every 
 })
 
 test("openrouter is a built-in provider with a Settings key, env fallback and public status", () => {
-  assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind"/)
-  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"\]/)
+  assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind" \| "meta"/)
+  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind", "meta"\]/)
   assert.match(agentKeys, /openrouter: \(\) => \(process\.env\.OPENROUTER_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /openrouter: st\("openrouter"\)/)
   assert.match(settingsAgents, /openrouter: \(key\) =>\s*fetch\("https:\/\/openrouter\.ai\/api\/v1\/auth\/key"/)
