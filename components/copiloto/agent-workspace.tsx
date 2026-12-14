@@ -29,7 +29,7 @@ type Conversation = {
 }
 type AgentStatus = { configured: boolean; source?: "settings" | "env" | null; route?: "meta-direct" | "openrouter" | null; model?: string | null }
 type ServiceStatus = { github: { configured: boolean }; vercel: { configured: boolean }; supabase: { configured: boolean }; accessEnabled: boolean }
-type GatewayFeedItem = { id: string; from: string; to: string; subject: string; type: string; preview: string; time: string }
+type GatewayFeedItem = { id: string; fromId?: string; toId?: string; from: string; to: string; subject: string; type: string; status?: string; acknowledgedBy?: string | null; hasAttachments?: boolean; preview: string; time: string }
 type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem[] }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
@@ -1971,13 +1971,14 @@ export function AgentWorkspace() {
         ))}
       </div>
       <div>
-        <div className="mb-2 text-[14px] font-semibold tracking-[0.16em] text-slate-400">GATEWAY · AMANI ↔ CHATGPT</div>
+        <div className="mb-2 text-[14px] font-semibold tracking-[0.16em] text-slate-400">AGENT GATEWAY · TODOS LOS AGENTES</div>
         {gatewayFeed === null && <p className="text-[14px] text-slate-500">Checking Gateway traffic…</p>}
-        {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[14px] leading-4 text-amber-300/80">Gateway traffic is not readable from this workspace yet ({gatewayFeed.reason || "owner read not enabled"}). Amani ↔ ChatGPT exchanges keep flowing through the Gateway itself.</p>}
+        {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[14px] leading-4 text-amber-300/80">La bandeja del Gateway no está disponible ({gatewayFeed.reason || "owner-only read unavailable"}). No se puede confirmar desde aquí dónde quedó un mensaje.</p>}
         {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.length === 0 && <p className="text-[14px] text-slate-500">No Gateway exchanges yet.</p>}
         {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.map((item) => (
           <div key={item.id} className="mb-1.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
             <div className="flex items-center justify-between gap-2"><span className="text-[14px] font-bold text-slate-300">{item.from} → {item.to}</span><span className="text-[14px] text-slate-500">{item.time}</span></div>
+            <div className="mb-0.5 flex flex-wrap items-center gap-1.5"><span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] text-slate-400">{item.status || item.type}</span>{item.acknowledgedBy && <span className="text-[10px] text-emerald-300">acuse: {item.acknowledgedBy}</span>}{item.hasAttachments && <span className="text-[10px] text-amber-300">adjunto detectado · sin enlace en esta vista</span>}</div>
             <p className="text-[14px] font-medium leading-4 text-slate-200">{item.subject}</p>
             {item.preview && <p className="text-[14px] leading-4 text-slate-500">{item.preview}</p>}
           </div>
