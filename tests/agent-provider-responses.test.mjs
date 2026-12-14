@@ -143,3 +143,14 @@ test("Gateway monitor is owner-only and lists traffic for every agent identity",
   assert.match(workspace, /item\.acknowledgedBy/)
   assert.match(workspace, /item\.hasAttachments/)
 })
+
+
+test("each side-by-side agent header has its own timer and real-signal motion line", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /const panelWorking = workingIds\.includes\(id\)/)
+  assert.match(workspace, /const panelElapsed = panelWorking/)
+  assert.match(workspace, /const panelSignalFresh = Boolean\(panelWorking && panelSignalAt && nowTick - panelSignalAt <= 5000\)/)
+  assert.match(workspace, /Live signal/)
+  assert.match(workspace, /No new signal · waiting/)
+  assert.match(workspace, /animate-\[sala-token-travel_1\.1s_linear_infinite\]/)
+})
