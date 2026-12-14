@@ -790,7 +790,7 @@ test("the per-turn payload is pinned brief + rolling summary + the new message �
 })
 
 test("all agents are called in parallel in one round — the call starts before any bookkeeping (§92)", () => {
-  assert.match(workspace, /await Promise\.all\(activeIds\.map\(\(id\) => runOne\(id\)\)\)/)
+  assert.match(workspace, /await Promise\.all\(activeIds\.filter\(\(id\) => !unconfiguredIds\.includes\(id\)\)\.map\(\(id\) => runOne\(id\)\)\)/)
   // The provider call starts FIRST, in the same tick; the "started" event never delays it
   assert.match(workspace, /const resultPromise = callAgent\(id,/)
   assert.ok(workspace.indexOf("const resultPromise = callAgent(id,") < workspace.indexOf('AGENT_NAMES[id] + " empezó a trabajar"'), "the provider call starts before the started event is recorded")
