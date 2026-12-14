@@ -1968,7 +1968,7 @@ export function AgentWorkspace() {
         ))}
       </div>
       <div>
-        <div className="mb-2 text-[14px] font-semibold tracking-[0.16em] text-slate-400">GATEWAY · AMANI ↔ CHATGPT</div>
+        <div className="mb-2 text-[14px] font-semibold tracking-[0.16em] text-slate-400">GATEWAY · ALL AGENTS</div>
         {gatewayFeed === null && <p className="text-[14px] text-slate-500">Checking Gateway traffic…</p>}
         {gatewayFeed !== null && !gatewayFeed.available && <p className="text-[14px] leading-4 text-amber-300/80">Gateway inbox unavailable ({gatewayFeed.reason || "owner read not enabled"}). No messages are being fabricated.</p>}
         {gatewayFeed !== null && gatewayFeed.available && gatewayFeed.items.length === 0 && <p className="text-[14px] text-slate-500">No Gateway messages yet.</p>}
