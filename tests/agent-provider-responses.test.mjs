@@ -154,3 +154,9 @@ test("each side-by-side agent header has its own timer and real-signal motion li
   assert.match(workspace, /No new signal · waiting/)
   assert.match(workspace, /animate-\[sala-token-travel_1\.1s_linear_infinite\]/)
 })
+
+
+test("one-agent messages are visibly labeled with their destination in the shared transcript", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /message\.targetAgentId \? "You → " \+ AGENT_NAMES\[message\.targetAgentId\]/)
+})
