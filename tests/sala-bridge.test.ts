@@ -170,12 +170,13 @@ test("legacy Gateway report fields are extracted, bounded, and obvious secrets a
     reporte: "Informe de prueba",
     texto: "Hallazgos principales",
     deliverable: "Resumen final",
-    api_key: "not printed",
+    text: "api_key=FAKESECRET123456",
   })
   assert.match(text, /Informe de prueba/)
   assert.match(text, /Hallazgos principales/)
   assert.match(text, /Resumen final/)
   assert.doesNotMatch(text, /sk-[A-Za-z0-9_-]{12,}/)
+  assert.doesNotMatch(text, /FAKESECRET123456/)
   assert.equal(extractSalaGatewayText({ unrelated: { secret: "do not stringify" } }), "")
 })
 
