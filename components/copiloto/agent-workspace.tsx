@@ -2,7 +2,7 @@
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-  Activity, AlertCircle, ArrowLeft, Check, ChevronDown, Clock3, Copy, FileText, FolderOpen, Loader2, Mic, MicOff,
+  Activity, AlertCircle, ArrowLeft, Check, ChevronDown, Clock3, Copy, FileText, FolderOpen, Loader2, Mic, MicOff, Reply,
   PanelRightClose, PanelRightOpen, Pin, Plus, Quote, Send, Settings, ShieldCheck, Sparkles, Users,
   Volume2, VolumeX, Wifi, Zap, X,
 } from "lucide-react"
@@ -17,7 +17,7 @@ import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } fro
 type ProviderId = "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
 type AgentProvenance = { provider: string; modelName: string; issuedAt: number; signature: string }
-type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string } }
+type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: { messageId: string; senderName: string; preview: string; agentId?: ProviderId } }
 type Conversation = {
   id: string
   title: string
@@ -625,6 +625,7 @@ export function AgentWorkspace() {
   const [staleSha, setStaleSha] = useState<string | null>(null)
   const [staleClosed, setStaleClosed] = useState(false)
   const [input, setInput] = useState("")
+  const [replyTarget, setReplyTarget] = useState<{ messageId: string; senderName: string; preview: string; agentId?: ProviderId } | null>(null)
   const [sending, setSending] = useState(false)
   const [participantSaving, setParticipantSaving] = useState(false)
   const [listening, setListening] = useState(false)
@@ -2285,7 +2286,7 @@ export function AgentWorkspace() {
   // called). The round's outcome lands in topic_memory.sala: who
   // replied, who failed — and a failure marks the agent HUNG until
   // it is retried or its part is reassigned.
-  const runRound = async (content: string, opts?: { forceIds?: SpecialistId[]; skipOffer?: boolean; alreadyPosted?: boolean; attachment?: { name: string; type: string; dataUrl: string } }) => {
+  const runRound = async (content: string, opts?: { forceIds?: SpecialistId[]; skipOffer?: boolean; alreadyPosted?: boolean; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: NonNullable<ChatMessage["replyTo"]> }) => {
     if (sending || !threadId) return
     const pausedNow = salaRef.current.paused || []
     // Manual preserves owner-controlled switches. Automatic and collaborative
@@ -2293,10 +2294,11 @@ export function AgentWorkspace() {
     const manualIds = opts?.forceIds ? opts.forceIds.filter((id) => !pausedNow.includes(id)) : roundActiveIds(participants, coordinatorId, mode, pausedNow)
     const eligibleIds = PROVIDER_IDS.filter((id) => (id === "muse" || statuses[id]?.configured) && !pausedNow.includes(id))
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
-    const specialistIds = routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
-    const activeIds = routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds]))
+    const replyOnlyIds = opts?.replyTo?.agentId ? [opts.replyTo.agentId] : null
+    const specialistIds = replyOnlyIds || (routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId))
+    const activeIds = replyOnlyIds || (routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds])))
     const coordinator: ProviderId | "none" = rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
-    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}) }
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}), ...(opts?.replyTo ? { replyTo: opts.replyTo } : {}) }
     // §121 (2026-12-06, reporte de Miguel ~00:37 EST: «el chat no
     // funciona — estoy haciendo preguntas pero no funciona»): con la
     // sala vacía (§115: nadie nace encendido y solo su switch
@@ -2453,7 +2455,7 @@ export function AgentWorkspace() {
     }
   }
 
-  const runDirectChat = async (content: string, att?: { name: string; type: string; dataUrl: string }) => {
+  const runDirectChat = async (content: string, att?: { name: string; type: string; dataUrl: string }, replyTo?: NonNullable<ChatMessage["replyTo"]>) => {
     const agent = threadFilter
     if (agent === "all" || !threadId || sending) return
     if (agent !== "muse" && !statuses[agent]?.configured) {
@@ -2464,7 +2466,7 @@ export function AgentWorkspace() {
       .filter((message) => message.role === "user" || message.role === "assistant")
       .slice(-24)
     const userMessage: ChatMessage = {
-      id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent, ...(att ? { attachment: att } : {}),
+      id: crypto.randomUUID(), role: "user", content, time: timeLabel(), channelAgentId: agent, ...(att ? { attachment: att } : {}), ...(replyTo ? { replyTo } : {}),
     }
     // §231: el chat privado HEREDA el contexto del tema padre
     // (notas, resumen e historial reciente) además de su propio
@@ -2481,6 +2483,7 @@ export function AgentWorkspace() {
     })
     const payload: Array<{ role: string; content: string }> = [
       { role: "user", content: context },
+      ...(replyTo ? [{ role: "user", content: "[REPLY TO " + replyTo.senderName + "] " + replyTo.preview }] : []),
       { role: "user", content },
     ]
     let nextMessages = [...messages, userMessage]
@@ -2617,8 +2620,10 @@ export function AgentWorkspace() {
       return
     }
     setInput("")
-    if (threadFilter !== "all") await runDirectChat(content, att)
-    else await runRound(content, { attachment: att })
+    const quoted = replyTarget || undefined
+    setReplyTarget(null)
+    if (threadFilter !== "all") await runDirectChat(content, att, quoted)
+    else await runRound(content, { attachment: att, ...(quoted ? { replyTo: quoted, ...(quoted.agentId ? { forceIds: [quoted.agentId], skipOffer: true } : {}) } : {}) })
   }
 
   const newConversation = () => {
@@ -3146,7 +3151,8 @@ export function AgentWorkspace() {
                           return (
                             <div key={id} className={"min-w-0 rounded-xl border px-2.5 py-1 shadow-sm " + (working ? "border-emerald-300 bg-white" : awaiting ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white/80")}>
                               <div className="truncate text-[12px] font-bold text-[#172B45]">{working || awaiting ? "●" : "○"} {AGENT_NAMES[id]}{isFull(id) ? " · FULL" : ""}{(working || awaiting) ? " · " + secs + "s" + (since ? " · desde " + exactTime(since) : "") : " · no está trabajando"}</div>
-                              <div className={"truncate text-[11px] font-semibold " + (working ? "text-emerald-700" : awaiting ? "text-amber-800" : "text-slate-500")}>{working ? (move || "trabajando — esperando su primer paso real…") : awaiting ? (secs > 90 ? "sin respuesta firmada todavía (" + secs + "s) — no está trabajando en el hilo" : "mensaje en su Gateway — esperando su respuesta firmada") : lastReply ? "✓ último resultado firmado en el hilo · esperando tu mensaje" : "esperando tu mensaje — quieto = no trabaja"}</div>
+                              <div className={"truncate text-[11px] font-semibold " + (working ? "text-emerald-700" : awaiting ? "text-amber-800" : "text-slate-500")}>{working ? (move || "solicitud activa al proveedor — esperando respuesta") : awaiting ? (secs > 90 ? "sin respuesta firmada todavía (" + secs + "s) — no está trabajando en el hilo" : "mensaje en su Gateway — esperando su respuesta firmada") : lastReply ? "✓ último resultado firmado en el hilo · esperando tu mensaje" : "esperando tu mensaje — quieto = no trabaja"}</div>
+                              {working && <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-emerald-100" aria-label="La solicitud al proveedor sigue pendiente"><div className="h-full w-2/5 rounded-full bg-emerald-500 motion-safe:animate-[sala-request-sweep_1.6s_ease-in-out_infinite]" /></div>}
                             </div>
                           )
                         })}
@@ -3203,6 +3209,7 @@ export function AgentWorkspace() {
                             {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[9px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
                           </div>
                         )}
+                        {message.replyTo && <div className="mb-2 rounded-lg border-l-[3px] border-slate-400 bg-slate-50/90 px-2.5 py-1.5 text-left"><div className="text-[11px] font-bold text-slate-600">↳ {message.replyTo.senderName}</div><div className="line-clamp-2 text-[12px] text-slate-500">{message.replyTo.preview}</div></div>}
                         {message.attachment && (message.attachment.type.startsWith("image/")
                           ? <img src={message.attachment.dataUrl} alt={message.attachment.name} className="mb-1 max-h-64 w-auto max-w-full rounded-xl" />
                           : <a href={message.attachment.dataUrl} download={message.attachment.name} className="mb-1 block rounded-xl bg-white/70 px-3 py-2 text-[14px] font-bold text-[#173B63] underline">📎 {message.attachment.name}</a>)}
@@ -3211,6 +3218,7 @@ export function AgentWorkspace() {
                             use it, pin it, and the time. No toolbar. */}
                         <div className="mt-1 flex items-center justify-end gap-1">
                           <button type="button" onClick={() => { void navigator.clipboard?.writeText(message.content).then(() => { setCopiedId(message.id); window.setTimeout(() => setCopiedId(""), 1600) }).catch(() => {}) }} aria-label="Copy this message" title="Copy" className={"flex h-7 items-center gap-1 rounded-full px-1.5 text-[11px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>{copiedId === message.id ? <><Check size={13} /> Copied</> : <Copy size={13} />}</button>
+                          <button type="button" onClick={() => setReplyTarget({ messageId: message.id, senderName: label, preview: message.content.slice(0, 240), ...(message.role === "assistant" && message.agentId ? { agentId: message.agentId } : {}) })} aria-label="Reply to this message" title="Reply" className="flex h-7 w-7 items-center justify-center rounded-full text-slate-500 hover:bg-slate-900/5 hover:text-slate-800"><Reply size={13} /></button>
                           <button type="button" onClick={() => void togglePin(message.id)} aria-label={(sala.pinned || []).includes(message.id) ? "Unpin this message" : "Pin this message"} aria-pressed={(sala.pinned || []).includes(message.id)} title="Pin" className={"flex h-7 w-7 items-center justify-center rounded-full " + ((sala.pinned || []).includes(message.id) ? "bg-[#F5C518] text-[#0B2A4A]" : message.role === "user" ? "text-[#0B2A4A]/60 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}><Pin size={13} /></button>
                           <span className={"pl-1 text-[11px] " + (isOwnerMessage ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
                         </div>
@@ -3264,6 +3272,7 @@ export function AgentWorkspace() {
                       </div>
                     </div>
                   )}
+                  {replyTarget && <div className="mb-2 flex items-center gap-2 rounded-xl border-l-4 border-[#4B78A8] bg-slate-100 px-3 py-2" role="status"><div className="min-w-0 flex-1"><div className="text-xs font-bold text-slate-700">Replying to {replyTarget.senderName}{replyTarget.agentId ? " · only this agent will receive it" : ""}</div><div className="truncate text-xs text-slate-500">{replyTarget.preview}</div></div><button type="button" onClick={() => setReplyTarget(null)} className="min-h-9 min-w-9 rounded-full text-slate-500 hover:bg-slate-200" aria-label="Cancel reply">×</button></div>}
                   {attachment && (
                     <div className="mb-2 flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-2">
                       {attachment.type.startsWith("image/") ? <img src={attachment.dataUrl} alt={attachment.name} className="h-14 w-14 rounded-xl object-cover" /> : <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-white text-2xl">📎</span>}
@@ -3317,7 +3326,8 @@ export function AgentWorkspace() {
           </div>
         </section>
       </main>
-<style>{`        [data-sala-redesign="light"] { color-scheme: light; }
+<style>{`        @keyframes sala-request-sweep { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+        [data-sala-redesign="light"] { color-scheme: light; }
         [data-sala-redesign="light"] main, [data-sala-redesign="light"] section { background-color: #F4F7FB; }
         [data-sala-redesign="light"] [class*="bg-[#0B2440]"], [data-sala-redesign="light"] [class*="bg-[#0C2748]"], [data-sala-redesign="light"] [class*="bg-[#0E2C4E]"], [data-sala-redesign="light"] [class*="bg-[#081E33]"], [data-sala-redesign="light"] [class*="bg-[#0A2038]"] { background-color: #FFFFFF !important; color: #263B54 !important; }
         [data-sala-redesign="light"] [class*="border-slate-800"], [data-sala-redesign="light"] [class*="border-white/"] { border-color: #E3EAF2 !important; }
