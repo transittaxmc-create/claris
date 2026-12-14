@@ -130,6 +130,13 @@ export async function POST(req: Request) {
       ? { id: replyRaw.id, author: replyRaw.author, preview: replyRaw.preview, ...(replyAgentId ? { agentId: replyAgentId } : {}) }
       : undefined
     if (m.replyTo !== undefined && (!replyTo || m.role !== "user")) return NextResponse.json({ error: "invalid_reply_reference" }, { status: 400 })
+    if (replyTo) {
+      const quoted = messages.find((item) => item.id === replyTo.id) || existingById.get(replyTo.id)
+      if (!quoted) return NextResponse.json({ error: "reply_target_not_found" }, { status: 400 })
+      const quotedAgentId = quoted.role === "assistant" ? quoted.agentId : quoted.role === "event" ? quoted.eventAgentId : undefined
+      if (replyTo.agentId && quotedAgentId !== replyTo.agentId) return NextResponse.json({ error: "reply_agent_mismatch" }, { status: 400 })
+    }
+    const eventAgentId = typeof m.eventAgentId === "string" && ALLOWED.has(m.eventAgentId) ? m.eventAgentId : null
     messages.push({
       ...(attachment ? { attachment } : {}),
       ...(replyTo ? { replyTo } : {}),
@@ -140,7 +147,7 @@ export async function POST(req: Request) {
       ...(channelAgentId ? { channelAgentId } : {}),
       ...(m.role === "assistant" ? { agentName: trustedAgentName, provenanceVerified } : {}),
       ...(m.role === "assistant" && provenanceVerified ? { provenance: m.provenance } : {}),
-      ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: false } : {}),
+      ...(m.role === "event" ? { eventStatus: m.eventStatus, eventSource: m.eventSource, eventVerified: false, ...(eventAgentId ? { eventAgentId } : {}) } : {}),
       ...(trustedTime ? { time: trustedTime } : {}),
     })
   }
