@@ -123,7 +123,8 @@ test("Sala transcript hides operational clutter but preserves real conversation 
 
 test("Gemini never borrows the OpenAI key or silently changes provider identity", () => {
   const keys = readFileSync(new URL("../lib/crm/agent-keys.ts", import.meta.url), "utf8")
-  assert.match(keys, /gemini: \(\) => \(process\.env\.GEMINI_API_KEY \|\| ""\)\.trim\(\)/)
+  assert.match(keys, /gemini:\s*\(\)\s*=>\s*\(process\.env\.GEMINI_API_KEY\s*\|\|\s*""\)\.trim\(\)/)
+  assert.match(keys, /return cfg\.keys\[id\] \|\| customAliasAgent\(cfg, id\)\?\.apiKey \|\| ENV_FALLBACK\[id\]\(\)/)
   assert.doesNotMatch(keys, /gemini:\s*\(\)\s*=>[^\n]*OPENAI_API_KEY/)
 })
 
