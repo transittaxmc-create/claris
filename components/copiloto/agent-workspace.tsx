@@ -3481,15 +3481,25 @@ export function AgentWorkspace() {
                           || (message.role === "event" && (message.eventAgentId === id || message.eventSource === "workspace" || message.eventSource === "Sala en vivo"))
                         )
                         const activeReply = replyTarget && (!replyTarget.agentId || replyTarget.agentId === id) && (!replyTarget.panelAgentId || replyTarget.panelAgentId === id) ? replyTarget : null
+                        const panelWorking = workingIds.includes(id)
+                        const panelElapsed = panelWorking ? Math.max(0, Math.floor((nowTick - (workingSince[id] || nowTick)) / 1000)) : 0
+                        const panelSignalAt = lastMovementAt[id]
+                        const panelSignalFresh = Boolean(panelWorking && panelSignalAt && nowTick - panelSignalAt <= 5000)
                         return (
-                          <section key={id} className="flex h-[min(68vh,760px)] min-h-[440px] w-[85vw] min-w-[300px] max-w-[420px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label={"Conversación con " + AGENT_NAMES[id]}>
+                          <section key={id} className="flex h-[min(68vh,760px)] min-h-[440px] w-[85vw] min-w-[300px] max-w-[420px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label={"Conversation with " + AGENT_NAMES[id]}>
                             <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-2.5">
                               <AgentAvatar id={id} size={32} />
                               <div className="min-w-0 flex-1">
                                 <div className="truncate text-[14px] font-bold" style={{ color: AGENT_COLORS[id] }}>{AGENT_NAMES[id]}</div>
-                                <div className="text-[11px] text-slate-500">{workingIds.includes(id) ? "Working · " + Math.max(0, Math.floor((nowTick - (workingSince[id] || nowTick)) / 1000)) + "s" : "Individual conversation in this group"}</div>
+                                <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] font-semibold">
+                                  <span className={panelSignalFresh ? "text-emerald-700" : panelWorking ? "text-amber-700" : "text-slate-500"}>{panelWorking ? (panelSignalFresh ? "Live signal" : "No new signal · waiting") : "Idle · no active request"}</span>
+                                  <span className="shrink-0 tabular-nums text-slate-500">{panelWorking ? String(Math.floor(panelElapsed / 60)).padStart(2, "0") + ":" + String(panelElapsed % 60).padStart(2, "0") : ""}</span>
+                                </div>
+                                <div className="mt-1 h-[3px] overflow-hidden rounded-full bg-slate-200" aria-label={panelSignalFresh ? "Live provider activity" : "No recent provider activity"}>
+                                  {panelSignalFresh && <div className="h-full w-1/3 rounded-full bg-emerald-500 animate-[sala-token-travel_1.1s_linear_infinite]" />}
+                                </div>
                               </div>
-                              {workingIds.includes(id) && <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" aria-label="Solicitud activa" />}
+                              {panelWorking && <span className={"h-2 w-2 shrink-0 rounded-full " + (panelSignalFresh ? "animate-pulse bg-emerald-500" : "bg-amber-500")} aria-label={panelSignalFresh ? "Recent activity signal" : "No recent activity signal"} />}
                             </header>
                             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
                               {columnMessages.length === 0 && <div className="py-8 text-center text-[12px] text-slate-400">No messages with {AGENT_NAMES[id]}.</div>}
