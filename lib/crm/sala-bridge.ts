@@ -27,6 +27,20 @@
 // 20261208_agent_threads_allow_all_agents.sql en su SQL Editor. El
 // puente funciona sobre hilos que ya guardan; no corre SQL por él.
 
+
+/** Extract the report/text payload used by the Gateway's older and newer
+ *  message shapes. Never stringify arbitrary body fields or expose credentials. */
+export function extractSalaGatewayText(value: unknown): string {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return ""
+  const body = value as Record<string, unknown>
+  const keys = ["text", "texto", "reporte", "report", "deliverable", "result", "summary", "content", "message"]
+  const parts = keys
+    .map((key) => body[key])
+    .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    .map((item) => item.trim())
+  return Array.from(new Set(parts)).join("\n\n").slice(0, 12000)
+}
+
 export const SALA_BRIDGE_REQUEST_PREFIX = "sala-bridge-request-v1:"
 export const SALA_BRIDGE_MESSAGE_PREFIX = "gateway-"
 
@@ -96,9 +110,10 @@ export function extractSalaBridgeReplies(rows: unknown, threadId: string): SalaB
     // Reject same-agent rows and any other sender/recipient pair.
     if (r.sender_agent_id !== "muse" || r.recipient_agent_id !== "chatgpt") continue
     const body = r.body && typeof r.body === "object" ? (r.body as Record<string, unknown>) : null
-    if (!body || body.salaBridgeReply !== true) continue
-    if (body.salaThreadId !== threadId) continue
-    const text = typeof body.text === "string" ? body.text.trim() : ""
+    if (!body || body.salaThreadId !== threadId) continue
+    const isReplyOrReport = body.salaBridgeReply === true || body.salaReport === true || body.reporte !== undefined || body.report !== undefined || body.deliverable !== undefined || body.texto !== undefined
+    if (!isReplyOrReport || body.alreadyInThread === true) continue
+    const text = extractSalaGatewayText(body)
     if (!text) continue
     const gatewayId = typeof r.id === "string" && r.id ? r.id : ""
     if (!gatewayId) continue
