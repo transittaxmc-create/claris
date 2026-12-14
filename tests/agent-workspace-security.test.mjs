@@ -710,12 +710,12 @@ test("every agent carries the verified link to its key page — room dropdown an
 test("Settings classifies the agent keys behind one dropdown — only the picked agent's form opens (§90)", () => {
   assert.match(ajustes, /const \[agentPick, setAgentPick\] = useState<string>\("gemini"\)/)
   assert.match(ajustes, /<select value=\{agentPick\}/)
-  for (const id of ["amani", "gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
+  for (const id of ["amani", "meta", "gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind"]) {
     assert.ok(ajustes.includes('<option value="' + id + '">'), "missing option " + id)
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
   const gates = ajustes.match(/agentPick ===/g) || []
-  assert.equal(gates.length, 19)
+  assert.equal(gates.length, 20)
 })
 
 test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
