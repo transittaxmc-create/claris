@@ -90,9 +90,15 @@ export function extractFullToolCalls(reply: string): {
  * solo entrega evidencia o la causa exacta DENIED/FAILED.
  */
 const ASK_PATH_RE =
-  /(dime|p[áa]same|ind[íi]came|dame|necesito|cu[áa]l es|tell me|give me|what is|what's|which)\b[^.\n]{0,90}\b(ruta|path|archivo|file|componente|component)\b/i
+  /(dime|p[áa]same|ind[íi]came|dame|necesito|cu[áa]l es|tell me|give me|what is|what's|which|p[ée]gues|p[ée]ga|p[ée]game)\b[^.\n]{0,90}\b(ruta|path|archivo|file|componente|component)\b/i
 const ASK_CONSOLE_RE =
-  /(p[ée]game|p[áa]same|dime|manda|env[íi]ame|paste|send me|give me)\b[^.\n]{0,90}\b(consola|console)\b/i
+  /(p[ée]game|p[ée]gues|p[ée]ga|p[áa]same|dime|manda|env[íi]ame|paste|send me|give me)\b[^.\n]{0,90}\b(consola|console)\b/i
+// §251 (Miguel 2026-12-13 21:13 EST): «Que me pegues la ruta del
+// componente o el error de consola» escapó del guard. Cualquier
+// oferta de avanzar si Miguel pega ruta/consola es respuesta
+// prohibida con FULL, venga como venga redactada.
+const OFFER_PASTE_RE =
+  /\b(ruta del componente|error de consola|console error|component path)\b/i
 const NO_REPO_ACCESS_RE =
   /(no tengo|no cuento con|sin|i (don'?t|do not) have|no)\b[^.\n]{0,60}\b(lectura autom[áa]tica|acceso|lectura|automatic (repo )?read|access)\b[^.\n]{0,60}\b(repo|repositorio|c[óo]digo|archivos|code|files)\b/i
 const NO_FILE_ARRIVED_RE =
@@ -104,7 +110,35 @@ const NO_FILE_ARRIVED_RE =
 export function isFullAccessRefusal(reply: string): boolean {
   const t = String(reply || "")
   if (!t.trim()) return false
-  return ASK_PATH_RE.test(t) || ASK_CONSOLE_RE.test(t) || NO_REPO_ACCESS_RE.test(t) || NO_FILE_ARRIVED_RE.test(t)
+  // La frase determinista del servidor (§251) nombra la llave y el
+  // paso; no es una negativa del agente aunque mencione la ruta
+  // como prohibida.
+  if (t.includes("No se te pide ruta ni error de consola")) return false
+  return ASK_PATH_RE.test(t) || ASK_CONSOLE_RE.test(t) || OFFER_PASTE_RE.test(t) || NO_REPO_ACCESS_RE.test(t) || NO_FILE_ARRIVED_RE.test(t)
+}
+
+/**
+ * §251 mensaje DENIED determinista del servidor: si una herramienta
+ * FULL fue denegada por llave maestra faltante, la respuesta a
+ * Miguel la escribe el servidor — nombra la llave exacta y el paso
+ * Settings → SERVICE KEYS — y NUNCA ofrece «pégame la ruta o el
+ * error de consola». Con FULL el agente localiza el repo solo; si
+ * falta una llave, se dice la llave, no se le pasa el trabajo a
+ * Miguel. Devuelve null si la evidencia no es llave faltante.
+ */
+export function missingKeyDeniedMessage(evidence: string[]): string | null {
+  const joined = (evidence || []).join(" · ")
+  const missing: string[] = []
+  if (/GitHub master key missing/i.test(joined)) missing.push("GitHub master key")
+  if (/Vercel master key missing/i.test(joined)) missing.push("Vercel master key")
+  if (/Supabase URL\+service key missing/i.test(joined)) missing.push("Supabase URL + service key")
+  if (!missing.length) return null
+  const keys = missing.join(" y ")
+  return (
+    `No puedo leer el repo todavía: falta ${keys} en Settings → SERVICE KEYS (DENIED verificado en servidor). ` +
+    `El único paso es cargar ${keys} en Copiloto → Settings → SERVICE KEYS; en cuanto esté, relanzo la búsqueda y localizo el repo yo mismo. ` +
+    `No se te pide ruta ni error de consola: con FULL el agente encuentra los archivos con sus herramientas.\n\n— FULL evidence: ${joined}`
+  )
 }
 
 const SEARCH_STOPWORDS = new Set([

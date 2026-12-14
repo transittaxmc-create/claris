@@ -50,6 +50,18 @@ function sanitize(raw: unknown, rawAccess: unknown): ServiceConfig {
       if (typeof v === "string" && v.trim()) out[f] = v.trim()
     }
   }
+  // §251 fallback sellado: lo pegado en Settings manda; si falta,
+  // el servidor usa sus propias variables de entorno (nunca salen
+  // al navegador ni al modelo). Supabase CRM ya vive en Vercel
+  // (NEXT_PUBLIC_CRM_SUPABASE_URL + CRM_SUPABASE_SERVICE_ROLE_KEY,
+  // verificado por nombre 2026-12-13): Miguel no tiene que pegar
+  // esa llave otra vez. GitHub/Vercel no tienen variable hoy; si
+  // Miguel añade GITHUB_TOKEN / VERCEL_TOKEN en Vercel, entran por
+  // aquí sin pegado manual.
+  if (!out.githubToken && process.env.GITHUB_TOKEN?.trim()) out.githubToken = process.env.GITHUB_TOKEN.trim()
+  if (!out.vercelToken && process.env.VERCEL_TOKEN?.trim()) out.vercelToken = process.env.VERCEL_TOKEN.trim()
+  if (!out.supabaseUrl && process.env.NEXT_PUBLIC_CRM_SUPABASE_URL?.trim()) out.supabaseUrl = process.env.NEXT_PUBLIC_CRM_SUPABASE_URL.trim()
+  if (!out.supabaseServiceKey && process.env.CRM_SUPABASE_SERVICE_ROLE_KEY?.trim()) out.supabaseServiceKey = process.env.CRM_SUPABASE_SERVICE_ROLE_KEY.trim()
   const accessEnabled =
     !!rawAccess && typeof rawAccess === "object" && (rawAccess as { enabled?: unknown }).enabled === true
   return { keys: out, accessEnabled }

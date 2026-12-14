@@ -7,7 +7,7 @@ import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
-import { extractFullToolCalls, forcedRepoSearchQuery, isFullAccessRefusal, isPublishInstruction, isWorkInstruction } from "@/lib/crm/agent-full-tools"
+import { extractFullToolCalls, forcedRepoSearchQuery, isFullAccessRefusal, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage } from "@/lib/crm/agent-full-tools"
 import { executeFullTool, verifyFullGate } from "@/lib/crm/full-tool-executor"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
@@ -1946,15 +1946,19 @@ async function postJson(req: Request) {
       // FULL no pasa, sale la causa exacta DENIED, nunca la ruta.
       let forcedRounds = 0
       const evidenceFallback = () =>
-        toolEvidence.length
+        // §251: llave faltante = mensaje determinista del servidor
+        // (llave exacta + Settings → SERVICE KEYS), nunca la oferta
+        // de pegar ruta/consola redactada por el modelo.
+        missingKeyDeniedMessage(toolEvidence) ||
+        (toolEvidence.length
           ? `FULL ejecutado en servidor. Evidencia: ${toolEvidence.join(" · ")}. No se te pide ruta ni error de consola: el agente localiza y lee el repo con sus herramientas.`
-          : "FAILED FULL: el agente no entregó conclusión con evidencia. No se te pide ruta ni error de consola."
+          : "FAILED FULL: el agente no entregó conclusión con evidencia. No se te pide ruta ni error de consola.")
       for (let round = 0; round < 5; round++) {
         const { text: cleanText, calls, rejectedReasons } = extractFullToolCalls(finalReply)
         const refusal =
           !calls.length &&
           isFullAccessRefusal(cleanText) &&
-          (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(cleanText))
+          (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(cleanText) || /master key missing|URL\+service key missing/i.test(cleanText))
         if (!calls.length && !rejectedReasons.length && !refusal) break
         const results: string[] = []
         let serverOrder = ""
@@ -2016,9 +2020,11 @@ async function postJson(req: Request) {
       const stripped = extractFullToolCalls(finalReply)
       if (stripped.calls.length || stripped.rejectedReasons.length) finalReply = stripped.text
       // Última puerta: ni tras las rondas forzadas sale pedir ruta.
+      // §251: también cuando la evidencia ya es DENIED por llave
+      // faltante — ahí manda el mensaje determinista del servidor.
       if (
         isFullAccessRefusal(finalReply) &&
-        (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(finalReply))
+        (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(finalReply) || missingKeyDeniedMessage(toolEvidence))
       ) {
         finalReply = evidenceFallback()
       }
