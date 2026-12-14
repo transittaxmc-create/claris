@@ -2483,7 +2483,9 @@ export function AgentWorkspace() {
 
   const scrollToMessage = (messageId: string) => {
     if (typeof document === "undefined") return
-    document.getElementById("sala-msg-" + messageId)?.scrollIntoView({ behavior: "auto", block: "center" })
+    const exact = document.getElementById("sala-msg-" + messageId)
+    const panelCopy = exact || Array.from(document.querySelectorAll("[id]")).find((element) => element.id.startsWith("sala-msg-" + messageId + "-panel-"))
+    panelCopy?.scrollIntoView({ behavior: "auto", block: "center" })
   }
 
   // §113 (Parte 1.3): /resumen — the automatic summary on demand:
@@ -3520,7 +3522,7 @@ export function AgentWorkspace() {
                   )}
                 </div>
                 <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 sm:px-3" style={multiPanelView && threadFilter === "all" && participants.length > 1 ? { display: "none" } : undefined}>
-                {!multiPanelView && visibleMessages.map((message) => {
+                {(!multiPanelView || threadFilter !== "all" || participants.length <= 1) && visibleMessages.map((message) => {
                   if (message.role === "event" && message.id.startsWith("gateway-instr-")) return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="rounded-2xl border-2 border-[#F5C518] bg-[#FFF8DC] px-3.5 py-2.5 shadow-sm" aria-label="Instrucción de Miguel pasada por Amani">
                       <div className="text-[15px] font-extrabold uppercase tracking-wide text-[#7A5C00]">📨 Orden de Miguel, pasada por Amani · {message.at ? exactTime(message.at) : message.time}</div>
