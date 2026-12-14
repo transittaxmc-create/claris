@@ -3506,10 +3506,10 @@ export function AgentWorkspace() {
               {/* §259 cuadrito FIJO de quién trabaja: fuera del scroll, pegado sobre el composer. Reposo: «○ Nadie trabajando — esperando tu mensaje». Trabajando: ● nombre · FULL · segundos · línea real. Altura constante: parar uno o dos agentes no mueve nada. */}
               <div className="z-30 shrink-0 px-2.5 pb-1 pt-1 sm:px-5" style={{ background: "#EFEAE2" }} aria-label="Quién está trabajando">
                 <div className="mx-auto w-full max-w-[1400px]">
-                    <div className="h-[54px] overflow-hidden rounded-xl border border-slate-200 bg-white px-2.5 py-1 shadow-sm" aria-live="polite">
+                    <div className="max-h-[118px] min-h-[54px] overflow-y-auto rounded-xl border border-slate-200 bg-white px-2.5 py-1 shadow-sm" aria-live="polite">
                       {workingIds.length || awaitingAmaniAt ? (
                         <div className="space-y-0.5">
-                          {[...workingIds, ...(awaitingAmaniAt && !workingIds.includes("muse") ? ["muse" as ProviderId] : [])].slice(0, 2).map((id) => {
+                          {[...workingIds, ...(awaitingAmaniAt && !workingIds.includes("muse") ? ["muse" as ProviderId] : [])].map((id) => {
                             const since = workingIds.includes(id) ? workingSince[id] : awaitingAmaniAt
                             const secs = since ? Math.max(0, Math.floor((nowTick - since) / 1000)) : 0
                             return (
@@ -3521,9 +3521,7 @@ export function AgentWorkspace() {
                             </div>
                           )
                           })}
-                          {(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) > 2 && (
-                            <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">+{(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) - 2} más trabajando</div>
-                          )}
+)}
                         </div>
                       ) : (
                         <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">○ Nadie trabajando — esperando tu mensaje</div>
