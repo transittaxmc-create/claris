@@ -13,15 +13,19 @@ function section(name, nextName) {
 
 test("Anthropic keeps its abort timer alive until response body parsing finishes", () => {
   const body = section("answerWithAnthropic", "answerWithOpenAICompatible")
-  assert.ok(body.indexOf("await response.json()") < body.indexOf("clearTimeout(timer)\n  const reply"))
-  assert.match(body, /await response\.text\(\)\s*clearTimeout\(timer\)/)
+  const parse = body.indexOf("await response.json().catch(() => null)")
+  const clear = body.indexOf("clearTimeout(timer)", parse)
+  assert.ok(parse >= 0 && clear > parse)
+  assert.match(body, /readProviderStream\(response, anthropicDeltaFromChunk, emitAnthropic\)\.catch\(\(\) => null\)/)
   assert.doesNotMatch(body, /finally\s*\{\s*clearTimeout\(timer\)/)
 })
 
 test("OpenAI-compatible agents keep their abort timer alive through body parsing", () => {
   const body = section("answerWithOpenAICompatible", "answerWithOpenRouter")
-  assert.ok(body.indexOf("await response.json()") < body.indexOf("clearTimeout(timer)\n  const reply"))
-  assert.match(body, /await response\.text\(\)\s*clearTimeout\(timer\)/)
+  const parse = body.indexOf("await response.json().catch(() => null)")
+  const clear = body.indexOf("clearTimeout(timer)", parse)
+  assert.ok(parse >= 0 && clear > parse)
+  assert.match(body, /readProviderStream\(response, openAiDeltaFromChunk, emitOai\)\.catch\(\(\) => null\)/)
   assert.doesNotMatch(body, /finally\s*\{\s*clearTimeout\(timer\)/)
 })
 
