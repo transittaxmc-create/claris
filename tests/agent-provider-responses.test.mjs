@@ -117,7 +117,7 @@ test("external Gateway agent replies carry signed provenance before CRM thread p
 test("Gateway imported agent replies are not treated as Amani or ChatGPT", () => {
   const bridge = readFileSync("app/api/agents/sala-bridge/route.ts", "utf8")
   assert.match(bridge, /row\.sender_agent_id === "chatgpt" \? "openai" : row\.sender_agent_id === "claude" \? "anthropic" : row\.sender_agent_id/)
-  assert.match(bridge, /GATEWAY_AGENT_NAMES\[row\.sender_agent_id\]/)
+  assert.match(bridge, /AGENT_NAMES_BRIDGE\[row\.sender_agent_id\]/)
 })
 
 
