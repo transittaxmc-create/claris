@@ -85,7 +85,9 @@ test("§260 scanner has its own capable reader, never blocked by the Sala agent"
 test("tool permissions are owner-scoped and separate read grants from the explicit FULL-access write switch", () => {
   assert.match(permissions, /READ_TOOLS = GRANT_READ_TOOLS/)
   assert.match(permissions, /WRITE_TOOLS = GRANT_WRITE_TOOLS/)
-  assert.match(permissions, /\.eq\("thread_id", grantThreadId\)\.eq\("user_id", auth\.userId\)/)
+  assert.match(permissions, /\.eq\("user_id", auth\.userId\)/)
+  assert.match(permissions, /void threadId/)
+  assert.doesNotMatch(permissions, /\.eq\("thread_id", grantThreadId\)/)
   assert.match(permissions, /access_level: WRITE_TOOLS\.has\(key\) \? "write" : "read"/)
   assert.match(permissions, /toolKey === "full\.access" \? \[\.\.\.FULL_ACCESS_TOOLS\]/)
   assert.match(permissions, /approval_required: false/)
