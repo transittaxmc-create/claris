@@ -17,7 +17,7 @@ import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } fro
 type ProviderId = "meta" | "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
 type AgentProvenance = { provider: string; modelName: string; issuedAt: number; signature: string }
-type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: { id: string; author: string; preview: string; agentId?: ProviderId } }
+type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: { id: string; author: string; preview: string; agentId?: ProviderId }; targetAgentId?: ProviderId }
 type Conversation = {
   id: string
   title: string
@@ -635,6 +635,8 @@ export function AgentWorkspace() {
   const [staleClosed, setStaleClosed] = useState(false)
   const [input, setInput] = useState("")
   const [replyTarget, setReplyTarget] = useState<{ id: string; author: string; content: string; agentId?: ProviderId } | null>(null)
+  const [multiPanelView, setMultiPanelView] = useState(false)
+  const [panelInputs, setPanelInputs] = useState<Partial<Record<ProviderId, string>>>({})
   const [sending, setSending] = useState(false)
   const [participantSaving, setParticipantSaving] = useState(false)
   const [agentRoles, setAgentRoles] = useState<Record<string, "trabaja" | "audita">>({}) // §246 Miguel designa quién trabaja y quién audita
@@ -2539,7 +2541,7 @@ export function AgentWorkspace() {
   // called). The round's outcome lands in topic_memory.sala: who
   // replied, who failed — and a failure marks the agent HUNG until
   // it is retried or its part is reassigned.
-  const runRound = async (content: string, opts?: { forceIds?: SpecialistId[]; skipOffer?: boolean; alreadyPosted?: boolean; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: { id: string; author: string; content: string; agentId?: ProviderId } }) => {
+  const runRound = async (content: string, opts?: { forceIds?: SpecialistId[]; skipOffer?: boolean; alreadyPosted?: boolean; attachment?: { name: string; type: string; dataUrl: string }; replyTo?: { id: string; author: string; content: string; agentId?: ProviderId }; targetAgentId?: ProviderId }) => {
     if (sending || !threadId) return
     const pausedNow = salaRef.current.paused || []
     // Manual preserves owner-controlled switches. Automatic and collaborative
@@ -2547,7 +2549,7 @@ export function AgentWorkspace() {
     const manualIds = opts?.forceIds ? opts.forceIds.filter((id) => !pausedNow.includes(id)) : roundActiveIds(participants, coordinatorId, mode, pausedNow)
     const eligibleIds = participants.filter((id) => (id === "muse" || statuses[id]?.configured) && !pausedNow.includes(id)) // §246 ningún modo activa agentes que Miguel no encendió
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
-    const targetedReplyAgent = opts?.replyTo?.agentId
+    const targetedReplyAgent = opts?.replyTo?.agentId || opts?.targetAgentId
     const targetedReplyPaused = Boolean(targetedReplyAgent && pausedNow.includes(targetedReplyAgent))
     const specialistIds = targetedReplyPaused ? [] : targetedReplyAgent
       ? [targetedReplyAgent]
@@ -2556,7 +2558,7 @@ export function AgentWorkspace() {
       ? [targetedReplyAgent]
       : routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds]))
     const coordinator: ProviderId | "none" = targetedReplyAgent ? "none" : rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
-    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}), ...(opts?.replyTo ? { replyTo: { id: opts.replyTo.id, author: opts.replyTo.author, preview: clipDigest(opts.replyTo.content, 220), ...(opts.replyTo.agentId ? { agentId: opts.replyTo.agentId } : {}) } } : {}) }
+    const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}), ...(opts?.replyTo ? { replyTo: { id: opts.replyTo.id, author: opts.replyTo.author, preview: clipDigest(opts.replyTo.content, 220), ...(opts.replyTo.agentId ? { agentId: opts.replyTo.agentId } : {}) } } : {}), ...(opts?.targetAgentId ? { targetAgentId: opts.targetAgentId } : {}) }
     // §121 (2026-12-06, reporte de Miguel ~00:37 EST: «el chat no
     // funciona — estoy haciendo preguntas pero no funciona»): con la
     // sala vacía (§115: nadie nace encendido y solo su switch
@@ -2875,6 +2877,20 @@ export function AgentWorkspace() {
     void saveCloud(threadId, participants, next)
   }
   const pauseLive = () => { setLivePaused(true); liveAbortRef.current?.abort() }
+  const sendPanelMessage = async (panelAgent: ProviderId) => {
+    const content = (panelInputs[panelAgent] || "").trim()
+    if (!content || !threadId || sending) return
+    const reply = replyTarget
+    const recipient = reply?.agentId || panelAgent
+    setPanelInputs((current) => ({ ...current, [panelAgent]: "" }))
+    setReplyTarget(null)
+    await runRound(content, {
+      forceIds: [recipient],
+      targetAgentId: recipient,
+      ...(reply ? { replyTo: reply } : {}),
+    })
+  }
+
   const send = async () => {
     const att = attachment || undefined
     const content = input.trim() || (att ? "📎 " + att.name : "")
@@ -3442,8 +3458,69 @@ export function AgentWorkspace() {
                     </div>
                   )}
                 </div>
-                <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 sm:px-3">
-                {visibleMessages.map((message) => {
+                <div className="mx-auto w-full max-w-[1440px] px-1 sm:px-3">
+                  {threadFilter === "all" && participants.length > 1 && (
+                    <div className="mb-2 flex justify-end">
+                      <button type="button" onClick={() => setMultiPanelView((value) => !value)} className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-700 shadow-sm hover:bg-slate-50" aria-pressed={multiPanelView}>
+                        {multiPanelView ? "Vista de conversación única" : "Conversaciones lado a lado"}
+                      </button>
+                    </div>
+                  )}
+                  {multiPanelView && threadFilter === "all" && participants.length > 1 && (
+                    <div className="grid min-h-[440px] grid-cols-1 gap-3 xl:grid-cols-2 2xl:grid-cols-3">
+                      {participants.map((id) => {
+                        const columnMessages = messages.filter((message) =>
+                          (message.role === "user" && (!message.targetAgentId || message.targetAgentId === id))
+                          || (message.role === "assistant" && message.agentId === id)
+                          || (message.role === "event" && (message.eventAgentId === id || message.eventSource === "workspace" || message.eventSource === "Sala en vivo"))
+                        )
+                        const activeReply = replyTarget && (!replyTarget.agentId || replyTarget.agentId === id) ? replyTarget : null
+                        return (
+                          <section key={id} className="flex min-h-[440px] max-h-[68vh] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label={"Conversación con " + AGENT_NAMES[id]}>
+                            <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-2.5">
+                              <AgentAvatar id={id} size={32} />
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[14px] font-bold" style={{ color: AGENT_COLORS[id] }}>{AGENT_NAMES[id]}</div>
+                                <div className="text-[11px] text-slate-500">{workingIds.includes(id) ? "Trabajando · " + Math.max(0, Math.floor((nowTick - (workingSince[id] || nowTick)) / 1000)) + "s" : "Conversación individual dentro de este grupo"}</div>
+                              </div>
+                              {workingIds.includes(id) && <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" aria-label="Solicitud activa" />}
+                            </header>
+                            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+                              {columnMessages.length === 0 && <div className="py-8 text-center text-[12px] text-slate-400">Todavía no hay mensajes con {AGENT_NAMES[id]}.</div>}
+                              {columnMessages.map((message) => {
+                                const owner = message.role === "user"
+                                const label = owner ? "Tú" : message.role === "assistant" ? (message.agentName || AGENT_NAMES[id]) : (message.eventSource || AGENT_NAMES[id])
+                                return (
+                                  <div key={message.id} id={"sala-msg-" + message.id + "-panel-" + id} className={"flex " + (owner ? "justify-end" : "justify-start")}>
+                                    <div className={"max-w-[94%] min-w-0 rounded-2xl px-3 py-2 " + (owner ? "rounded-tr-md bg-[#D9FDD3]" : "rounded-tl-md bg-[#F1F5F9]")}>
+                                      <div className="mb-0.5 text-[11px] font-bold" style={{ color: owner ? "#3F7A34" : AGENT_COLORS[id] }}>{label}</div>
+                                      {message.replyTo && <button type="button" onClick={() => scrollToMessage(message.replyTo!.id)} className="mb-1 block w-full border-l-2 border-[#4B78A8] bg-white/70 px-2 py-1 text-left text-[11px] text-slate-600">↳ {message.replyTo.author}: {message.replyTo.preview}</button>}
+                                      <div className="whitespace-pre-wrap break-words text-[13px] leading-5 text-slate-700">{message.content}</div>
+                                      <div className="mt-1 flex items-center justify-end gap-2 text-[10px] text-slate-400">
+                                        <span>{message.time}</span>
+                                        <button type="button" onClick={() => quoteMessage(message)} className="font-semibold text-slate-500 hover:text-slate-900" aria-label={"Responder a " + label}>Reply</button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                              {workingIds.includes(id) && partialText[id] && <div className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] text-emerald-900"><strong>{AGENT_NAMES[id]} · en directo:</strong> {partialText[id]}</div>}
+                            </div>
+                            <div className="shrink-0 border-t border-slate-200 p-2">
+                              {activeReply && <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-[#EEF4FA] px-2 py-1 text-[11px] text-[#315A83]"><span className="min-w-0 truncate">Reply a {activeReply.author}: {clipDigest(activeReply.content, 90)}</span><button type="button" onClick={() => setReplyTarget(null)} aria-label="Cancelar reply">×</button></div>}
+                              <div className="flex items-end gap-1.5">
+                                <textarea value={panelInputs[id] || ""} onChange={(event) => setPanelInputs((current) => ({ ...current, [id]: event.target.value }))} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendPanelMessage(id) } }} rows={2} placeholder={"Reply a " + AGENT_NAMES[id] + "…"} className="min-h-[52px] min-w-0 flex-1 resize-y rounded-xl border border-slate-200 px-2 py-2 text-[13px] text-slate-800 outline-none focus:border-[#4B78A8]" />
+                                <button type="button" onClick={() => void sendPanelMessage(id)} disabled={!panelInputs[id]?.trim() || sending} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#173B63] text-white disabled:opacity-40" aria-label={"Enviar solo a " + AGENT_NAMES[id]}><Send size={15} /></button>
+                              </div>
+                            </div>
+                          </section>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+                <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 sm:px-3" style={multiPanelView && threadFilter === "all" && participants.length > 1 ? { display: "none" } : undefined}>
+                {!multiPanelView && visibleMessages.map((message) => {
                   if (message.role === "event" && message.id.startsWith("gateway-instr-")) return (
                     <div key={message.id} id={"sala-msg-" + message.id} className="rounded-2xl border-2 border-[#F5C518] bg-[#FFF8DC] px-3.5 py-2.5 shadow-sm" aria-label="Instrucción de Miguel pasada por Amani">
                       <div className="text-[15px] font-extrabold uppercase tracking-wide text-[#7A5C00]">📨 Orden de Miguel, pasada por Amani · {message.at ? exactTime(message.at) : message.time}</div>
