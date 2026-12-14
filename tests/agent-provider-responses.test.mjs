@@ -72,7 +72,7 @@ test("live activity line moves only while real SSE signals are fresh", () => {
   assert.match(workspace, /setLastMovementAt\(\(current\) => \(\{ \.\.\.current, \[id\]: signalAt \}\)\)/)
   assert.match(workspace, /nowTick - signalAt <= 5000/)
   assert.match(workspace, /signalFresh && <div className="h-full w-1\/3/)
-  assert.match(workspace, /sin señal nueva · esperando respuesta/)
+  assert.match(workspace, /no new signal · waiting for response/)
   assert.match(workspace, /setLastMovementAt\(\(current\) => \{ const next = \{ \.\.\.current \}; delete next\[id\]; return next \}\)/)
 })
 
@@ -139,7 +139,7 @@ test("Gateway monitor is owner-only and lists traffic for every agent identity",
   assert.match(feed, /\.limit\(100\)/)
   assert.match(feed, /hasAttachments: attachments\.length > 0/)
   assert.doesNotMatch(feed, /dataUrl/)
-  assert.match(workspace, /AGENT GATEWAY · TODOS LOS AGENTES/)
+  assert.match(workspace, /AGENT GATEWAY · ALL AGENTS/)
   assert.match(workspace, /item\.acknowledgedBy/)
   assert.match(workspace, /item\.hasAttachments/)
 })
