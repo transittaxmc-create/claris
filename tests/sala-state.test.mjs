@@ -121,7 +121,7 @@ test("cableado en la fuente: botones, panel y persistencia", () => {
     "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda.",
     "encendido pero sin llave guardada. Pega la llave en Settings → AGENTS — API KEYS y vuelve a preguntar.",
     "if (!activeIds.length) { blockedRound(",
-    "if (unconfiguredIds.length) { blockedRound(",
+    "if (unconfiguredIds.length && unconfiguredIds.length === activeIds.length) { blockedRound(", "se salta esta ronda; los demás responden",
   ]) {
     assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§121): " + needle)
   }
@@ -197,7 +197,7 @@ test("§112 cableado: botón grande, FINALIZAR arriba, mapa, tags, línea de tie
     "width:3px",
     "Línea {cursorIdx + 1}, Col {colNo}",
     "ACTIVIDAD EN VIVO",
-    "w-[400px]",
+    "w-[min(94vw,400px)]",
     "editando · ",
     "ejecutando test · ",
   ]) {
@@ -266,9 +266,9 @@ test("§113 el resumen automático sale del hilo: brief, turnos, archivos, fijad
 test("§113 cableado: los ocho conceptos en la fuente", () => {
   for (const needle of [
     // Parte 1.1 — indicador de quién escribe
-    "está escribiendo…", "están escribiendo…", "animate-bounce",
+    "trabajando — esperando su primer paso real", "trabajando ahora · movimiento en vivo", "animate-pulse",
     // Parte 1.2 — historial que sobrevive al cierre
-    "HISTORIAL DE SALAS — SE GUARDA AUNQUE SE CIERRE", "const openLocalTopic", "const historyTopics", "applySala(localId, readLocalSala(localId))", "if (!historyLoading) { try { localStorage.setItem(localTopicNotesKey(threadId)",
+    "placeholder=\"Search topics\"", "const historyTopics", "const openLocalTopic", "const historyTopics", "applySala(localId, readLocalSala(localId))", "if (!historyLoading) { try { localStorage.setItem(localTopicNotesKey(threadId)",
     // Parte 1.3 — slash commands
     'command === "/resumen"', 'command === "/ideas"', "const postAutoSummary", "const runIdeas",
     // Parte 1.4 — contador de turnos
@@ -276,11 +276,11 @@ test("§113 cableado: los ocho conceptos en la fuente", () => {
     // Parte 2.1 — reacciones rápidas con emojis
     "const REACTION_EMOJIS", "const toggleReaction", "sala.reactions?.[message.id]",
     // Parte 2.2 — fijar mensajes clave
-    "MENSAJES FIJADOS", "const togglePin", "📌 Fijado", "sala-msg-",
+    "PINNED MESSAGES", "const togglePin", "📌 Pinned", "sala-msg-",
     // Parte 2.3 — resumen automático al final
     "const digestFor", "buildSalaDigest", "resumen automático", "autoSummary: digest",
     // Parte 2.4 — referencias a mensajes pasados
-    "REFERENCE THE RECORD (§113)", "const quoteMessage", "reference it by name",
+    "REFERENCE THE RECORD (§113)", "const quoteMessage", "quote it when it matters",
   ]) {
     assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§113): " + needle)
   }
@@ -302,7 +302,7 @@ test("§111 cableado: cada vista con su salida y avatar → actividad de ese age
     "Viendo solo la actividad de",
     "Sin movimientos de este agente todavía.",
     "event.eventSource === AGENT_NAMES[liveFocus]",
-    "setLiveFocus(message.agentId || \"openai\"); setActivityOpen(true)",
+    "onClick={() => { setLiveFocus(id); setActivityOpen(true) }}",
   ]) {
     assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§111): " + needle)
   }

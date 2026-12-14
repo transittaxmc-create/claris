@@ -26,15 +26,24 @@ export const GRANT_AGENTS = new Set([
 
 export const GRANT_READ_TOOLS = new Set([
   "github.read",
+  "github.search",
+  "github.ci",
   "vercel.deployments.read",
+  "vercel.logs.read",
   "supabase.schema.read",
+  "supabase.query",
 ])
 
 // §150 (orden de Miguel 2026-12-10 ~08:02 EST): acceso FULL con
 // switch — el agente encendido puede AÑADIR, MODIFICAR y CORREGIR
 // código y subir el cambio. La herramienta de escritura es una
 // sola y separada de las de lectura: su switch es la aprobación.
-export const GRANT_WRITE_TOOLS = new Set(["github.write"])
+export const GRANT_WRITE_TOOLS = new Set([
+  "github.write",
+  "github.merge",
+  "vercel.deploy",
+  "supabase.write",
+])
 
 // §162 (orden de Miguel 2026-12-11 ~08:07 EST): UN switch por
 // agente, acceso COMPLETO — entrar y modificar Copiloto. El switch
@@ -42,7 +51,25 @@ export const GRANT_WRITE_TOOLS = new Set(["github.write"])
 // código + leer GitHub/Vercel/Supabase); apagado = nada, ni leer
 // ni modificar ni subir. Los secretos nunca llegan al agente: las
 // llaves viven solo en el servidor.
+// §245 FULL REAL: el switch enciende lectura/búsqueda/CI, escritura,
+// merge, deploy y Supabase operativo. Un FULL viejo (4 filas §162) ya
+// abierto por Miguel sigue contando como FULL abierto: nadie tiene
+// que volver a tocar el switch para que el acceso real aplique.
 export const FULL_ACCESS_TOOLS = [
+  "github.write",
+  "github.read",
+  "github.search",
+  "github.ci",
+  "github.merge",
+  "vercel.deployments.read",
+  "vercel.logs.read",
+  "vercel.deploy",
+  "supabase.schema.read",
+  "supabase.query",
+  "supabase.write",
+] as const
+
+export const LEGACY_FULL_ACCESS_TOOLS = [
   "github.write",
   "github.read",
   "vercel.deployments.read",
@@ -52,8 +79,13 @@ export const FULL_ACCESS_TOOLS = [
 /** El switch FULL de un agente está encendido solo si las cuatro
  *  herramientas están habilitadas para ESE agente. */
 export function fullAccessOn(rows: GrantRow[], agentId: string): boolean {
-  return grantAllowsWrite(rows, agentId, "github.write") &&
-    [...GRANT_READ_TOOLS].every((tool) => grantAllows(rows, agentId, tool))
+  const legacy = LEGACY_FULL_ACCESS_TOOLS.every((tool) =>
+    tool === "github.write" ? grantAllowsWrite(rows, agentId, tool) : grantAllows(rows, agentId, tool),
+  )
+  const current = FULL_ACCESS_TOOLS.every((tool) =>
+    GRANT_WRITE_TOOLS.has(tool) ? grantAllowsWrite(rows, agentId, tool) : grantAllows(rows, agentId, tool),
+  )
+  return legacy || current
 }
 
 export const SALA_SQL_FILE = "20261208_agent_threads_allow_all_agents.sql"
@@ -64,13 +96,37 @@ export type GrantRow = {
   access_level?: unknown
   enabled?: unknown
   approval_required?: unknown
+  updated_at?: unknown
+}
+
+/**
+ * §245 corrección (Miguel 2026-12-13 15:21 EST: «a Amani no le
+ * puedo dar FULL, el switch no se queda»): el switch FULL es POR
+ * AGENTE, no por tema. Las filas históricas viven por hilo, así
+ * que la decisión vigente es la fila MÁS RECIENTE de ese agente y
+ * esa herramienta entre todos los hilos del dueño. Abrir otro
+ * tema o el chat privado de Amani ya no apaga el switch, y
+ * apagarlo en cualquier tema lo apaga en todos (la fila apagada
+ * es la más reciente y manda).
+ */
+export function latestGrantRows(rows: GrantRow[]): GrantRow[] {
+  const byKey = new Map<string, GrantRow>()
+  for (const row of rows || []) {
+    if (!row || typeof row.agent_id !== "string" || typeof row.tool_key !== "string") continue
+    const key = `${row.agent_id}:${row.tool_key}`
+    const prev = byKey.get(key)
+    const at = typeof row.updated_at === "string" ? row.updated_at : ""
+    const prevAt = prev && typeof prev.updated_at === "string" ? prev.updated_at : ""
+    if (!prev || at >= prevAt) byKey.set(key, row)
+  }
+  return [...byKey.values()]
 }
 
 /** Un grant autoriza solo si la fila es de ese agente, de esa
  *  herramienta, está habilitada, es de lectura y no espera otra
  *  aprobación: el switch de Miguel ES la aprobación. */
 export function grantAllows(rows: GrantRow[], agentId: string, toolKey: string): boolean {
-  return (rows || []).some(
+  return latestGrantRows(rows || []).some(
     (row) =>
       row &&
       row.agent_id === agentId &&
@@ -84,7 +140,7 @@ export function grantAllows(rows: GrantRow[], agentId: string, toolKey: string):
 /** §150: escritura solo con fila habilitada, nivel write, sin
  *  aprobación pendiente y para ESE agente. */
 export function grantAllowsWrite(rows: GrantRow[], agentId: string, toolKey: string): boolean {
-  return (rows || []).some(
+  return latestGrantRows(rows || []).some(
     (row) =>
       row &&
       row.agent_id === agentId &&

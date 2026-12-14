@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { FULL_ACCESS_TOOLS, GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, SALA_SQL_PENDING_MESSAGE, isSalaSqlPendingError } from "@/lib/crm/agent-grants"
+import { FULL_ACCESS_TOOLS, GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, SALA_SQL_PENDING_MESSAGE, isSalaSqlPendingError, latestGrantRows } from "@/lib/crm/agent-grants"
 
 export const runtime = "nodejs"
 
@@ -43,19 +43,21 @@ export async function GET(req: Request) {
   if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "authentication_required" ? 401 : 503 })
   const threadId = new URL(req.url).searchParams.get("threadId") || ""
   if (!validId(threadId)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
-  const { data: thread } = await auth.supabase.from("agent_threads")
-    .select("id,topic_memory").eq("id", threadId).eq("user_id", auth.userId).maybeSingle()
-  if (!thread) return NextResponse.json({ permissions: [] })
-  const parentId = (thread.topic_memory as Record<string, unknown> | null)?.parentThreadId
-  const grantThreadId = typeof parentId === "string" && validId(parentId) ? parentId : threadId
+  // §245 corrección: FULL es por agente, no por tema — se lee la
+  // decisión más reciente entre TODOS los hilos del dueño, para
+  // que el switch se quede al cerrar/reabrir y sincronice entre
+  // temas y el chat privado de cada agente (Amani incluida).
+  void threadId
   const { data, error } = await auth.supabase.from("agent_tool_permissions")
-    .select("agent_id,tool_key,access_level,enabled,approval_required")
-    .eq("thread_id", grantThreadId).eq("user_id", auth.userId)
+    .select("agent_id,tool_key,access_level,enabled,approval_required,updated_at")
+    .eq("user_id", auth.userId)
+    .order("updated_at", { ascending: false })
+    .limit(2000)
   if (error) {
     console.error("[agent-tool-permissions] read failed:", error.code || error.message)
     return sqlPending(error) || NextResponse.json({ error: "permissions_unavailable" }, { status: 503 })
   }
-  return NextResponse.json({ permissions: data || [] })
+  return NextResponse.json({ permissions: latestGrantRows(data || []) })
 }
 
 export async function POST(req: Request) {

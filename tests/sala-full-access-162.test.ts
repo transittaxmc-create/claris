@@ -8,7 +8,7 @@ const AGENTS = ["muse","deepseek","openai","anthropic","gemini","xai","openroute
 const rowsFor = (agent: string, enabled = true) =>
   FULL_ACCESS_TOOLS.map((tool_key) => ({
     agent_id: agent, tool_key, enabled,
-    access_level: tool_key === "github.write" ? "write" : "read",
+    access_level: ["github.write","github.merge","vercel.deploy","supabase.write"].includes(tool_key) ? "write" : "read",
     approval_required: false,
   }))
 
@@ -17,11 +17,11 @@ test("§162 los 20 agentes de la Sala pueden recibir el switch FULL", () => {
   for (const a of AGENTS) assert.ok(GRANT_AGENTS.has(a), a)
 })
 
-test("§162 FULL enciende las cuatro herramientas; parcial no es FULL", () => {
-  assert.deepEqual([...FULL_ACCESS_TOOLS], ["github.write","github.read","vercel.deployments.read","supabase.schema.read"])
+test("§162/§245 FULL enciende las herramientas reales; parcial no es FULL", () => {
+  assert.deepEqual([...FULL_ACCESS_TOOLS], ["github.write","github.read","github.search","github.ci","github.merge","vercel.deployments.read","vercel.logs.read","vercel.deploy","supabase.schema.read","supabase.query","supabase.write"])
   for (const a of AGENTS) {
     assert.equal(fullAccessOn(rowsFor(a), a), true, a)
-    assert.equal(fullAccessOn(rowsFor(a).slice(0, 3), a), false, a + " parcial")
+    assert.equal(fullAccessOn(rowsFor(a).slice(0, 2), a), false, a + " parcial")
     assert.equal(fullAccessOn(rowsFor(a, false), a), false, a + " apagado")
     assert.equal(fullAccessOn(rowsFor(a), "openai" === a ? "gemini" : "openai"), false, a + " no presta")
   }
@@ -40,8 +40,8 @@ test("§162 cableado: ruta full.access, UI un switch todos, lectura con escritur
   assert.match(svc, /if \(canWrite\) \{[\s\S]*allowed\.add\("github\.read"\)/)
 })
 
-test("§162 pantalla grande y estable: 19px, sin scroll suave que salte", () => {
+test("§162 pantalla grande y estable: 21px (orden vigente letra grande), sin scroll suave que salte", () => {
   const ui = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
-  assert.match(ui, /text-\[19px\] leading-8/)
+  assert.match(ui, /text-\[21px\] leading-9/)
   assert.doesNotMatch(ui, /behavior: "smooth"/)
 })

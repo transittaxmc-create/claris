@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { buildSalaMemo } from "../lib/crm/sala-context.ts"
 const ws = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
-const names = { antigravity: "Antigravity", deepseek: "Dixie", anthropic: "Claude" }
+const names = { antigravity: "Antigravity", deepseek: "DeepSeek", anthropic: "Claude" }
 test("§234 memo: quién actualizó (Antigravity agente) y corrección de Miguel manda", () => {
   const memo = buildSalaMemo({ messages: [
     { role: "user", content: "prueba" },
@@ -34,10 +34,10 @@ test("§234 cuadrito por agente activo: quieto = no trabaja, segundos reales", (
 })
 test("§234 Search topics grande y legible", () => {
   assert.match(ws, /placeholder="Search topics"/)
-  assert.match(ws, /min-h-12 min-w-0 flex-1[^"]*text-\[18px\] font-semibold text-slate-900/)
+  assert.match(ws, /min-h-11 min-w-0 flex-1[^"]*text-\[18px\] font-semibold text-slate-900/) // §246: 44px táctil, controles ≤25%
 })
-test("§234 Dixie y Claude en lista con ruta propia; Claude FULL no simulado", () => {
-  assert.match(ws, /id: "deepseek", name: "Dixie"/)
+test("§234 DeepSeek (nombre original, orden Miguel) y Claude en lista con ruta propia; Claude FULL no simulado", () => {
+  assert.match(ws, /id: "deepseek", name: "DeepSeek"/)
   assert.match(ws, /id: "anthropic", name: "Claude"/)
   const ai = readFileSync("app/api/ai-chat/route.ts", "utf8")
   assert.match(ai, /provider === "deepseek"/); assert.match(ai, /provider === "anthropic"/)

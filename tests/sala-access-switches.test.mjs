@@ -107,7 +107,8 @@ test("§115 causa raíz eliminada: ningún mecanismo enciende agentes solo", () 
   // El ÚNICO setParticipants que enciende agentes es el del switch
   // que toca Miguel (toggleParticipant).
   const onSwitches = workspace.match(/setParticipants\(next\)/g) || []
-  assert.equal(onSwitches.length, 1, "only toggleParticipant turns agents on")
+  assert.equal(onSwitches.length, 1, "only Miguel taps turn agents on (toggleParticipant; especialista también pasa por ahí §246)")
+  assert.ok(workspace.includes("y pasarle esto (ACTIVATE)"), "specialist offer is ACTIVATE only")
 })
 
 test("§115 la sala nace apagada también al crearla y al reabrirla", () => {
@@ -118,12 +119,13 @@ test("§115 la sala nace apagada también al crearla y al reabrirla", () => {
 test("§115 ruta de switches de acceso: existe, es del dueño y cubre a TODOS los agentes de la sala", () => {
   assert.ok(existsSync(permissionsRoutePath), "app/api/agent-tool-permissions/route.ts exists")
   const route = readFileSync(permissionsRoutePath, "utf8")
-  for (const id of ["deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]) {
-    assert.ok(route.includes('"' + id + '"'), "permissions route allows agent: " + id)
+  const grants = readFileSync(new URL("../lib/crm/agent-grants.ts", import.meta.url), "utf8")
+  for (const id of ["meta", "muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]) {
+    assert.ok(grants.includes('"' + id + '"'), "GRANT_AGENTS allows agent: " + id)
   }
   for (const needle of [
-    '"github.read", "vercel.deployments.read", "supabase.schema.read"',
-    'access_level: "read"',
+    "GRANT_AGENTS", "GRANT_READ_TOOLS", "GRANT_WRITE_TOOLS", "FULL_ACCESS_TOOLS",
+    'access_level: WRITE_TOOLS.has(key) ? "write" : "read"',
     "approval_required: false",
     "authentication_required",
     '.eq("user_id", auth.userId)',
@@ -137,9 +139,8 @@ test("§115 ruta de switches de acceso: existe, es del dueño y cubre a TODOS lo
 test("§115 el servidor verifica el switch de ESE agente antes de consultar", () => {
   for (const needle of [
     "agent_tool_permissions",
-    '.eq("agent_id", agentId)',
-    '.eq("access_level", "read")',
-    ".eq(\"approval_required\", false)",
+    "allowedToolsFor(grants",
+    "fullAccessOn(grants",
     "cfg.accessEnabled",
     "github.read",
     "vercel.deployments.read",
@@ -152,6 +153,6 @@ test("§115 el servidor verifica el switch de ESE agente antes de consultar", ()
 test("§115 /api/ai-chat pasa agente e hilo a la consulta (antes: llamada muerta de un argumento)", () => {
   assert.ok(!aiChat.includes('buildServiceContext(String(lastUser?.content || ""))'), "the dead one-argument call is gone")
   assert.ok(aiChat.includes('buildServiceContext(String(lastUser?.content || ""), String(provider || ""), threadId)'), "ai-chat passes provider + threadId")
-  assert.ok(aiChat.includes('research === true'), "ai-chat only consults on research turns")
+  assert.ok(aiChat.includes('scopedThread === true && localOnly !== true'), "ai-chat consults FULL context on scoped Sala turns")
   assert.ok(aiChat.includes('"gemini", threadId'), "ai-chat passes the gemini agent id + threadId")
 })

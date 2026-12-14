@@ -37,10 +37,10 @@ test("message text readable on white bubble (no white on white)", () => {
 test("composer fixed, taller downward, no tap-avatar row", () => {
   assert.match(w, /z-30 mt-auto shrink-0 border-t/) // §231: composer pegado abajo sin blanco muerto
   assert.match(w, /rows=\{2\}/)
-  assert.match(w, /min-h-\[64px\]/)
+  assert.match(w, /min-h-\[56px\]/) // §246 composer compacto, conversación ≥65%
   assert.doesNotMatch(w, /Tap an avatar to see that agent live/)
 })
 test("brief card compact, movement label only with events", () => {
   assert.doesNotMatch(w, /mt-10 max-w-\[1080px\]/)
-  assert.match(w, /visibleMessages\.some\(\(m\) => m\.role === "event"\)/)
+  assert.match(w, /workingIds\.length > 0 && <div[^>]*>MOVIMIENTO EN VIVO/)
 })

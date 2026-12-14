@@ -1,9 +1,14 @@
-import { NextResponse } from "next/server"
-import { randomUUID } from "node:crypto"
+import { NextResponse, after } from "next/server"
+import { createHash, randomUUID } from "node:crypto"
+import { AsyncLocalStorage } from "node:async_hooks"
+import { anthropicDeltaFromChunk, cohereDeltaFromChunk, encodeSalaStreamEvent, geminiDeltaFromChunk, NO_STREAM_PROVIDERS, openAiDeltaFromChunk, readProviderStream } from "@/lib/crm/sala-stream"
+import { gatewayIdentityFor, recordGatewayTurn } from "@/lib/crm/gateway-channel"
 import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
+import { extractFullToolCalls, forcedRepoSearchQuery, isFullAccessRefusal, isPublishInstruction, isWorkInstruction } from "@/lib/crm/agent-full-tools"
+import { executeFullTool, verifyFullGate } from "@/lib/crm/full-tool-executor"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { buildSalaBridgeRequestRow } from "@/lib/crm/sala-bridge"
@@ -16,6 +21,14 @@ export const runtime = "nodejs"
 // Todos los demás adaptadores conservan su propio corte de 25 s, así
 // que el techo mayor no cambia su comportamiento.
 export const maxDuration = 300
+
+// §248 SSE: contexto por petición con el emisor de tokens. Solo
+// existe cuando la Sala pidió stream:true; sin él, cada adaptador
+// responde JSON exactamente como antes.
+const salaStreamContext = new AsyncLocalStorage<{ provider: string; emit: (text: string) => void }>()
+function streamEmit(): ((text: string) => void) | null {
+  return salaStreamContext.getStore()?.emit || null
+}
 
 /**
  * Proveedores tipo OpenAI (manual §75): Dixie (DeepSeek) y los agentes
@@ -173,6 +186,7 @@ async function answerWithAnthropic(opts: {
         // 2026-11-30 (404 verificado); sucesor probado en vivo.
         model: "claude-sonnet-4-6",
         max_tokens: 1800,
+        ...(streamEmit() ? { stream: true } : {}),
         system: opts.systemPrompt,
         messages: opts.messages.map((m) => ({
           role: m.role === "assistant" ? "assistant" : "user",
@@ -181,15 +195,15 @@ async function answerWithAnthropic(opts: {
       }),
     })
   } catch {
+    clearTimeout(timer)
     return NextResponse.json(
       { error: "Anthropic AI service is unreachable right now" },
       { status: 502 },
     )
-  } finally {
-    clearTimeout(timer)
   }
 
   if (!response.ok) {
+    clearTimeout(timer)
     const errText = await response.text()
     console.error("[ai-chat] Anthropic API error:", response.status, errText)
     return NextResponse.json(
@@ -198,14 +212,18 @@ async function answerWithAnthropic(opts: {
     )
   }
 
-  const data = await response.json()
+  const emitAnthropic = streamEmit()
+  const streamedAnthropic = emitAnthropic ? await readProviderStream(response, anthropicDeltaFromChunk, emitAnthropic) : null
+  const data = streamedAnthropic ? null : await response.json()
   const reply =
-    (Array.isArray(data?.content)
-      ? data.content
-          .filter((b: { type?: string }) => b?.type === "text")
-          .map((b: { text?: string }) => b.text || "")
-          .join("")
-      : "") || "Could not generate a response."
+    (streamedAnthropic?.text ||
+      (Array.isArray(data?.content)
+        ? data.content
+            .filter((b: { type?: string }) => b?.type === "text")
+            .map((b: { text?: string }) => b.text || "")
+            .join("")
+        : "")) || "Could not generate a response."
+  clearTimeout(timer)
   console.log(`[ai-chat] Anthropic response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: "anthropic", reply, activity: opts.activity || [] })
 }
@@ -245,18 +263,19 @@ async function answerWithOpenAICompatible(opts: {
         messages: chatMessages,
         temperature: 0.35,
         max_tokens: 1800,
+        ...(streamEmit() ? { stream: true } : {}),
       }),
     })
   } catch {
+    clearTimeout(timer)
     return NextResponse.json(
       { error: `${opts.label} AI service is unreachable right now` },
       { status: 502 },
     )
-  } finally {
-    clearTimeout(timer)
   }
 
   if (!response.ok) {
+    clearTimeout(timer)
     const errText = await response.text()
     console.error(`[ai-chat] ${opts.label} API error:`, response.status, errText)
     return NextResponse.json(
@@ -265,8 +284,11 @@ async function answerWithOpenAICompatible(opts: {
     )
   }
 
-  const data = await response.json()
-  const reply = data?.choices?.[0]?.message?.content || "Could not generate a response."
+  const emitOai = streamEmit()
+  const streamedOai = emitOai ? await readProviderStream(response, openAiDeltaFromChunk, emitOai) : null
+  const data = streamedOai ? null : await response.json()
+  const reply = streamedOai?.text || data?.choices?.[0]?.message?.content || "Could not generate a response."
+  clearTimeout(timer)
   console.log(`[ai-chat] ${opts.label} response generated in ${Date.now() - opts.start}ms`)
   return NextResponse.json({ success: true, provider: opts.providerTag, reply, activity: opts.activity || [] })
 }
@@ -314,6 +336,7 @@ async function answerWithOpenRouter(opts: {
           messages: chatMessages,
           temperature: 0.35,
           max_tokens: 1800,
+          ...(streamEmit() ? { stream: true } : {}),
         }),
       })
     } catch {
@@ -321,15 +344,18 @@ async function answerWithOpenRouter(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
-    clearTimeout(timer)
     if (!response.ok) {
+      clearTimeout(timer)
       lastStatus = response.status
       const errText = await response.text()
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    const data = await response.json()
-    const reply = data?.choices?.[0]?.message?.content
+    const emitPkg = streamEmit()
+    const streamedPkg = emitPkg ? await readProviderStream(response, openAiDeltaFromChunk, emitPkg).catch(() => null) : null
+    const data = streamedPkg ? null : await response.json().catch(() => null)
+    const reply = streamedPkg?.text || data?.choices?.[0]?.message?.content
+    clearTimeout(timer)
     if (typeof reply !== "string" || !reply.trim()) {
       causes.push(model.name + ': respuesta vacía')
       continue
@@ -399,6 +425,7 @@ async function answerWithFreePackage(opts: {
           messages: chatMessages,
           temperature: 0.35,
           max_tokens: 1800,
+          ...(streamEmit() ? { stream: true } : {}),
         }),
       })
     } catch {
@@ -406,15 +433,18 @@ async function answerWithFreePackage(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
-    clearTimeout(timer)
     if (!response.ok) {
+      clearTimeout(timer)
       lastStatus = response.status
       const errText = await response.text()
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    const data = await response.json()
-    const reply = data?.choices?.[0]?.message?.content
+    const emitPkg = streamEmit()
+    const streamedPkg = emitPkg ? await readProviderStream(response, openAiDeltaFromChunk, emitPkg).catch(() => null) : null
+    const data = streamedPkg ? null : await response.json().catch(() => null)
+    const reply = streamedPkg?.text || data?.choices?.[0]?.message?.content
+    clearTimeout(timer)
     if (typeof reply !== "string" || !reply.trim()) {
       causes.push(model.name + ': respuesta vacía')
       continue
@@ -481,6 +511,7 @@ async function answerWithCohere(opts: {
           messages: chatMessages,
           temperature: 0.35,
           max_tokens: 1800,
+          ...(streamEmit() ? { stream: true } : {}),
         }),
       })
     } catch {
@@ -488,19 +519,22 @@ async function answerWithCohere(opts: {
       causes.push(model.name + ': sin conexión/timeout')
       continue
     }
-    clearTimeout(timer)
     if (!response.ok) {
+      clearTimeout(timer)
       lastStatus = response.status
       const errText = await response.text()
       causes.push(model.name + ': HTTP ' + response.status)
       continue
     }
-    const data = await response.json()
+    const emitCohere = streamEmit()
+    const streamedCohere = emitCohere ? await readProviderStream(response, cohereDeltaFromChunk, emitCohere).catch(() => null) : null
+    const data = streamedCohere ? null : await response.json().catch(() => null)
     const content = Array.isArray(data?.message?.content) ? data.message.content : []
-    const reply = content
+    const reply = streamedCohere?.text || content
       .filter((b: { type?: string }) => b?.type === "text")
       .map((b: { text?: string }) => b.text || "")
       .join("")
+    clearTimeout(timer)
     if (!reply.trim()) {
       causes.push(model.name + ': respuesta vacía')
       continue
@@ -593,11 +627,13 @@ async function answerWithMeta(opts: {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${resolved.apiKey}` },
         signal: controller.signal,
-        body: JSON.stringify({ model: resolved.model, messages: chatMessages, temperature: 0.35, max_tokens: 400 }),
+        body: JSON.stringify({ model: resolved.model, messages: chatMessages, temperature: 0.35, max_tokens: 400, ...(streamEmit() ? { stream: true } : {}) }),
       })
-      const text = await response.text()
-      let data: any = null
-      try { data = JSON.parse(text) } catch {}
+      const emitMeta = streamEmit()
+      const streamedMeta = response.ok && emitMeta ? await readProviderStream(response, openAiDeltaFromChunk, emitMeta).catch(() => null) : null
+      const text = streamedMeta ? "" : await response.text()
+      let data: any = streamedMeta ? { model: streamedMeta.model, choices: [{ message: { content: streamedMeta.text } }] } : null
+      if (!streamedMeta) { try { data = JSON.parse(text) } catch {} }
       if (!response.ok) {
         const detail = typeof data?.error?.message === "string" ? data.error.message.slice(0, 240) : ""
         // §243/§244: 402 sin saldo, 409 conflicto del proveedor
@@ -618,7 +654,12 @@ async function answerWithMeta(opts: {
       }
       if (!data) return NextResponse.json({ error: `${routeLabel} returned invalid JSON — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
       const returnedModel = typeof data.model === "string" ? data.model : ""
-      if (returnedModel !== resolved.model) return NextResponse.json({ error: `${routeLabel} returned a different model (${returnedModel || "none"}) than requested (${resolved.model}) — rejected, no silent substitution`, route: resolved.route, model: resolved.model, responseModel: returnedModel || null, elapsedMs: Date.now() - opts.start }, { status: 502 })
+      // §245 analítico: OpenRouter puede devolver el mismo modelo
+      // declarado sin el sufijo de variante (:free) o con él; eso es
+      // EL MISMO modelo firmado, no sustitución. Base distinta sí se
+      // rechaza con causa visible.
+      const baseModel = (m: string) => m.replace(/:(free|beta|nitro|floor)$/, "")
+      if (!returnedModel || baseModel(returnedModel) !== baseModel(resolved.model)) return NextResponse.json({ error: `${routeLabel} returned a different model (${returnedModel || "none"}) than requested (${resolved.model}) — rejected, no silent substitution`, route: resolved.route, model: resolved.model, responseModel: returnedModel || null, elapsedMs: Date.now() - opts.start }, { status: 502 })
       const reply = data?.choices?.[0]?.message?.content
       if (typeof reply !== "string" || !reply.trim()) return NextResponse.json({ error: `${routeLabel} returned an empty response — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
       return NextResponse.json({ success: true, provider: "meta", route: resolved.route, source: resolved.source, model: returnedModel, modelName, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason, routeNote: `Meta direct returned ${fallback.reason}; answered by the declared OpenRouter route` } : {}), elapsedMs: Date.now() - opts.start, reply, activity: opts.activity || [] })
@@ -764,7 +805,8 @@ async function answerWithAntigravity(opts: {
 async function handlePost(req: Request) {
   const start = Date.now()
   try {
-    const { messages, context, image, provider, agentId, research, scopedThread, threadId, agentMode, isCoordinator, localOnly, topicMemory, metaModel } = await req.json()
+    const { messages, context, image, provider, agentId, research, scopedThread, threadId, agentMode, isCoordinator, localOnly: localOnlyRaw, topicMemory, metaModel } = await req.json()
+    let localOnly = localOnlyRaw // §246 proveedor primero: si el hilo ya existe en nube, el turno entra con contexto FULL aunque el cliente no esperó la cáscara
 
     // Agent-workspace requests must be authenticated. Keep the legacy
     // accounting assistant (which sends no provider field) unchanged.
@@ -803,10 +845,16 @@ async function handlePost(req: Request) {
           return NextResponse.json({ error: "A valid topic thread is required" }, { status: 400 })
         }
         if (localOnly === true) {
-          // No cloud thread is read in local-only mode. The signed-in owner
-          // sends only the transcript and notes from this browser topic.
-          if (typeof topicMemory === "string") topicMemoryText = topicMemory.slice(0, 8000)
-        } else {
+          const { data: existing } = await supabase.from("agent_threads").select("id, participant_ids, topic_memory").eq("id", threadId).eq("user_id", userId).maybeSingle()
+          const etm = (existing?.topic_memory || {}) as Record<string, unknown>
+          const eincluded = existing && ((Array.isArray(existing.participant_ids) && existing.participant_ids.includes(provider)) || etm.channelAgentId === provider || (Array.isArray(etm.activeAgentIds) && etm.activeAgentIds.includes(provider)))
+          if (eincluded) {
+            localOnly = false
+            const enotes = etm.notes
+            if (typeof enotes === "string") topicMemoryText = enotes.slice(0, 8000)
+          } else if (typeof topicMemory === "string") topicMemoryText = topicMemory.slice(0, 8000)
+        }
+        if (localOnly !== true && topicMemoryText === "") {
           const { data: thread, error: threadError } = await supabase
             .from("agent_threads")
             .select("id, participant_ids, topic_memory")
@@ -1333,7 +1381,7 @@ async function handlePost(req: Request) {
       if (geminiServiceContext.includes("Vercel deployments ")) geminiWorkspaceActivity.push({ source: "Vercel · read-only", summary: "Vercel deployment information was retrieved server-side and attached to Gemini's context." })
       if (geminiServiceContext.includes("Supabase tables ")) geminiWorkspaceActivity.push({ source: "Supabase · read-only", summary: "Supabase schema information was retrieved server-side and attached to Gemini's context." })
       const geminiResponse = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:" + (streamEmit() ? "streamGenerateContent?alt=sse" : "generateContent"),
         {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
@@ -1352,8 +1400,10 @@ async function handlePost(req: Request) {
         console.error("[ai-chat] Gemini agent API error:", geminiResponse.status, errText)
         return NextResponse.json({ error: `Error en servicio Gemini AI (${geminiResponse.status})` }, { status: 502 })
       }
-      const geminiData = await geminiResponse.json()
-      const reply = geminiData?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("") || "Could not generate a response."
+      const emitGemini = streamEmit()
+      const streamedGemini = emitGemini ? await readProviderStream(geminiResponse, geminiDeltaFromChunk, emitGemini).catch(() => null) : null
+      const geminiData = streamedGemini ? null : await geminiResponse.json()
+      const reply = streamedGemini?.text || geminiData?.candidates?.[0]?.content?.parts?.map((part: any) => part.text || "").join("") || "Could not generate a response."
       return NextResponse.json({ success: true, provider: "gemini", reply, activity: geminiWorkspaceActivity })
     }
 
@@ -1852,7 +1902,7 @@ async function authorizeOwnerActionTurn(
  *  switch de escritura de ESE agente está encendido, el cambio se
  *  sube y la línea de resultado se añade a su mensaje; si no, la
  *  respuesta dice claro que no se subió. */
-export async function POST(req: Request) {
+async function postJson(req: Request) {
   const raw = await req.text()
   let provider = ""
   let threadId = ""
@@ -1862,15 +1912,139 @@ export async function POST(req: Request) {
     provider = typeof requestBody.provider === "string" ? requestBody.provider : ""
     threadId = typeof requestBody.threadId === "string" ? requestBody.threadId : ""
   } catch {}
-  const res = await handlePost(new Request(req.url, { method: "POST", headers: req.headers, body: raw }))
+  let res = await handlePost(new Request(req.url, { method: "POST", headers: req.headers, body: raw }))
   if (!provider || !threadId || res.status !== 200) return res
   try {
-    const data = (await res.clone().json()) as Record<string, unknown>
+    let data = (await res.clone().json()) as Record<string, unknown>
     if (data.success !== true || typeof data.reply !== "string") return res
     let finalReply = data.reply
+    // §245 FULL REAL loop: el agente pide herramientas, el servidor
+    // las ejecuta verificando FULL/master/ACTIVATE en cada una, los
+    // resultados verificados vuelven al mismo agente en esta misma
+    // petición y sigue hasta responder con evidencia (máx 5 rondas).
+    // Amani (muse) va por Gateway: su FULL se ejecuta en su casa y el
+    // puente lo firma; aquí no se finge su respuesta.
+    const lastUserText = (() => {
+      const msgs = Array.isArray(requestBody?.messages) ? (requestBody.messages as Array<Record<string, unknown>>) : []
+      const last = [...msgs].reverse().find((m) => m.role === "user")
+      return typeof last?.content === "string" ? last.content : ""
+    })()
+    const toolEvidence: string[] = []
+    // §245 analítico: el loop FULL corre también si el cliente marcó
+    // localOnly (cáscara en nube lenta). La seguridad no depende de
+    // esa marca: executeFullTool/verifyFullGate reverifican sesión,
+    // hilo, ACTIVATE, FULL y master en cada herramienta; si la
+    // puerta no pasa, sale la causa exacta DENIED, nunca la ruta.
+    if (provider !== "muse" && requestBody?.scopedThread === true) {
+      // §245 guard (Miguel 2026-12-13 18:02 EST): con FULL abierto
+      // una respuesta que pide ruta/archivo/consola o dice no tener
+      // lectura del repo NUNCA sale como final. El servidor fuerza
+      // repo_search/repo_tree en esta misma petición; si la puerta
+      // FULL no pasa, sale la causa exacta DENIED, nunca la ruta.
+      let forcedRounds = 0
+      const evidenceFallback = () =>
+        toolEvidence.length
+          ? `FULL ejecutado en servidor. Evidencia: ${toolEvidence.join(" · ")}. No se te pide ruta ni error de consola: el agente localiza y lee el repo con sus herramientas.`
+          : "FAILED FULL: el agente no entregó conclusión con evidencia. No se te pide ruta ni error de consola."
+      for (let round = 0; round < 5; round++) {
+        const { text: cleanText, calls, rejectedReasons } = extractFullToolCalls(finalReply)
+        const refusal =
+          !calls.length &&
+          isFullAccessRefusal(cleanText) &&
+          (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(cleanText))
+        if (!calls.length && !rejectedReasons.length && !refusal) break
+        const results: string[] = []
+        let serverOrder = ""
+        if (refusal) {
+          const gate = await verifyFullGate(provider, threadId)
+          if (!gate.ok) {
+            finalReply = `DENIED FULL: ${gate.reason}`
+            toolEvidence.push(finalReply.slice(0, 300))
+            break
+          }
+          if (forcedRounds >= 2) { finalReply = evidenceFallback(); break }
+          forcedRounds++
+          const query = forcedRepoSearchQuery(lastUserText, cleanText)
+          for (const call of [
+            { tool: "repo_search" as const, args: { query } },
+            { tool: "repo_tree" as const, args: { path: "app" } },
+          ]) {
+            const result = await executeFullTool(call, provider, threadId, {
+              workAuthorized: isWorkInstruction(lastUserText),
+              publishAuthorized: isPublishInstruction(lastUserText),
+            })
+            results.push(result)
+            toolEvidence.push(result.split("\n")[0].slice(0, 300))
+          }
+          serverOrder =
+            "SERVER ORDER (§245 FULL, verified ON for you in this topic): your previous reply asked Miguel for a file path or console error, or claimed no repo access. That reply was NOT delivered to Miguel and never will be. " +
+            "The server already ran repo_search/repo_tree for you; results below. Continue Miguel's instruction NOW: emit copiloto-tool repo_read for the files you need, then repo_write/ci_status as the instruction requires, or finish with findings and proof. " +
+            "Never ask Miguel for a path, file or console error. If a tool result says DENIED/FAILED, report that exact cause.\n"
+        }
+        for (const call of calls) {
+          const result = await executeFullTool(call, provider, threadId, {
+            workAuthorized: isWorkInstruction(lastUserText),
+            publishAuthorized: isPublishInstruction(lastUserText),
+          })
+          results.push(result)
+          toolEvidence.push(result.split("\n")[0].slice(0, 300))
+        }
+        for (const reason of rejectedReasons) results.push(`REJECTED tool block: ${reason}`)
+        const nextBody = {
+          ...(requestBody || {}),
+          // La ronda de herramientas ya verificó hilo/FULL en
+          // servidor: la continuación lee el hilo en nube (contexto
+          // FULL incluido), no queda atrapada en modo local.
+          localOnly: false,
+          messages: [
+            ...((requestBody?.messages as unknown[]) || []),
+            { role: "assistant", content: refusal ? "(server withheld a reply that asked Miguel for a path)" : cleanText || "(tool request)" },
+            { role: "user", content: serverOrder + "TOOL RESULTS (server-executed, verified — continue Miguel's instruction with this evidence; use more copiloto-tool blocks if needed, or finish with the result and proof):\n" + results.join("\n\n").slice(0, 11000) },
+          ],
+        }
+        const nextRes = await handlePost(new Request(req.url, { method: "POST", headers: req.headers, body: JSON.stringify(nextBody) }))
+        if (nextRes.status !== 200) { finalReply = isFullAccessRefusal(cleanText) ? evidenceFallback() : cleanText; break }
+        const nextData = (await nextRes.clone().json()) as Record<string, unknown>
+        if (nextData.success !== true || typeof nextData.reply !== "string") { finalReply = isFullAccessRefusal(cleanText) ? evidenceFallback() : cleanText; break }
+        data = nextData
+        finalReply = nextData.reply
+        requestBody = nextBody as Record<string, unknown>
+      }
+      const stripped = extractFullToolCalls(finalReply)
+      if (stripped.calls.length || stripped.rejectedReasons.length) finalReply = stripped.text
+      // Última puerta: ni tras las rondas forzadas sale pedir ruta.
+      if (
+        isFullAccessRefusal(finalReply) &&
+        (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(finalReply))
+      ) {
+        finalReply = evidenceFallback()
+      }
+    }
     if (finalReply.includes("copiloto-action")) {
+      // §245: instrucción normal de trabajo + FULL abierto autoriza
+      // los archivos necesarios; la línea técnica exacta §233 queda
+      // como vía alterna, ya no como requisito.
       const ownerApproval = await authorizeOwnerActionTurn(requestBody, provider, threadId)
-      finalReply = await executeAgentActions(finalReply, provider, threadId, ownerApproval)
+      if (ownerApproval) {
+        finalReply = await executeAgentActions(finalReply, provider, threadId, ownerApproval)
+      } else if (isWorkInstruction(lastUserText)) {
+        const { extractAgentActions } = await import("@/lib/crm/agent-actions")
+        const { text: cleanText, actions } = extractAgentActions(finalReply)
+        if (actions.length) {
+          const result = await executeFullTool(
+            { tool: "repo_write", args: { files: actions.map((a) => ({ path: a.path, content: a.content })), message: actions[0].message } },
+            provider, threadId,
+            { workAuthorized: true, publishAuthorized: isPublishInstruction(lastUserText) },
+          )
+          toolEvidence.push(result.split("\n")[0].slice(0, 300))
+          finalReply = [cleanText, result].filter(Boolean).join("\n\n")
+        }
+      } else {
+        finalReply = await executeAgentActions(finalReply, provider, threadId, null)
+      }
+    }
+    if (toolEvidence.length && !finalReply.includes(toolEvidence[toolEvidence.length - 1].slice(0, 60))) {
+      finalReply = [finalReply, "— FULL evidence: " + toolEvidence.join(" · ")].filter(Boolean).join("\n\n")
     }
     data.reply = finalReply
     const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
@@ -1888,4 +2062,91 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "agent_provenance_signing_failed" }, { status: 502 })
   }
+}
+
+
+// §248: POST público. Con stream:true responde SSE (working al
+// instante, tokens reales del proveedor, final firmado igual que
+// JSON); sin stream, JSON de siempre. Cada turno de Sala queda en
+// el canal Gateway: instrucción al buzón del agente, acuse suyo y
+// respuesta firmada a Amani (after(), sin retrasar la pintura).
+export async function POST(req: Request) {
+  const raw = await req.text()
+  let body: Record<string, unknown> | null = null
+  try { body = JSON.parse(raw) as Record<string, unknown> } catch {}
+  const provider = typeof body?.provider === "string" ? body.provider : ""
+  const threadId = typeof body?.threadId === "string" ? body.threadId : ""
+  const startedAt = new Date()
+  const run = () => postJson(new Request(req.url, { method: "POST", headers: req.headers, body: raw }))
+  const recordTurn = (data: Record<string, unknown>) => {
+    if (!provider || provider === "muse" || !threadId || body?.scopedThread !== true) return
+    if (data.success !== true || typeof data.reply !== "string" || data.bridgeNotice === true) return
+    if (!gatewayIdentityFor(provider)) return
+    const msgs = Array.isArray(body?.messages) ? (body.messages as Array<Record<string, unknown>>) : []
+    const lastUser = [...msgs].reverse().find((m) => m.role === "user")
+    const ownerText = typeof lastUser?.content === "string" ? lastUser.content : ""
+    const turnKey = createHash("sha256").update(threadId + "|" + provider + "|" + msgs.length + "|" + ownerText).digest("hex").slice(0, 40)
+    after(async () => {
+      const admin = await crmSupabaseAdminReady()
+      if (!admin) { console.error("[gateway-channel] admin unavailable; turn not recorded for", provider); return }
+      await recordGatewayTurn(admin, {
+        threadId,
+        salaAgentId: provider,
+        ownerText,
+        replyText: String(data.reply),
+        turnKey,
+        requestedAt: startedAt.toISOString(),
+        acknowledgedAt: startedAt.toISOString(),
+        repliedAt: new Date().toISOString(),
+      })
+    })
+  }
+  if (body?.stream !== true || !provider) {
+    const res = await run()
+    if (res.status === 200) {
+      try { recordTurn((await res.clone().json()) as Record<string, unknown>) } catch {}
+    }
+    return res
+  }
+  const encoder = new TextEncoder()
+  const controllerHolder: { current: ReadableStreamDefaultController<Uint8Array> | null } = { current: null }
+  let emitted = ""
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controllerHolder.current = controller
+      controller.enqueue(encoder.encode(encodeSalaStreamEvent({ type: "working", provider, at: Date.now() })))
+      const noStream = NO_STREAM_PROVIDERS[provider]
+      if (noStream) controller.enqueue(encoder.encode(encodeSalaStreamEvent({ type: "status", provider, text: noStream, at: Date.now() })))
+    },
+  })
+  const emit = (text: string) => {
+    if (!controllerHolder.current || !text) return
+    emitted += text
+    // Bloques de herramientas FULL nunca se pintan como texto vivo.
+    if (emitted.includes("copiloto-tool")) return
+    try { controllerHolder.current.enqueue(encoder.encode(encodeSalaStreamEvent({ type: "token", provider, text, at: Date.now() }))) } catch {}
+  }
+  void (async () => {
+    try {
+      const res = await salaStreamContext.run({ provider, emit }, run)
+      let data: unknown = null
+      try { data = await res.clone().json() } catch { data = { error: "invalid_json" } }
+      if (res.status === 200 && data && typeof data === "object") recordTurn(data as Record<string, unknown>)
+      controllerHolder.current?.enqueue(encoder.encode(encodeSalaStreamEvent(
+        res.status === 200 ? { type: "final", status: res.status, data } : { type: "error", status: res.status, data },
+      )))
+    } catch (err) {
+      try {
+        controllerHolder.current?.enqueue(encoder.encode(encodeSalaStreamEvent({
+          type: "error", status: 502,
+          data: { error: err instanceof Error ? err.message : "stream_failed" },
+        })))
+      } catch {}
+    } finally {
+      try { controllerHolder.current?.close() } catch {}
+    }
+  })()
+  return new Response(stream, {
+    headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" },
+  })
 }

@@ -27,7 +27,9 @@ test("§242 Meta un solo agente, ambas rutas declaradas", () => {
 test("§242 despacho sin sustitución, firma ruta/modelo/ms", () => {
   assert.match(chat, /provider === "meta"/)
   assert.match(chat, /Meta via OpenRouter/)
-  assert.match(chat, /returnedModel !== resolved\.model/)
+  // §245 analítico: misma base declarada (variante :free) firma;
+  // base distinta se rechaza sin sustitución silenciosa.
+  assert.match(chat, /baseModel\(returnedModel\) !== baseModel\(resolved\.model\)/)
   assert.match(chat, /elapsedMs: Date\.now\(\) - opts\.start/)
   assert.match(chat, /max_tokens: 400/)
   assert.doesNotMatch(chat, /answerWithMeta[\s\S]{0,3000}Could not generate/)

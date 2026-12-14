@@ -1,6 +1,7 @@
 import "server-only"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { allowedToolsFor, grantAllowsWrite } from "@/lib/crm/agent-grants"
+import { allowedToolsFor, fullAccessOn, grantAllowsWrite } from "@/lib/crm/agent-grants"
+import { FULL_TOOLS_PROMPT, isWorkInstruction } from "@/lib/crm/agent-full-tools"
 import { extractAgentActions } from "@/lib/crm/agent-actions"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { appendAgentAudit, type AgentAuditEntry } from "@/lib/crm/agent-audit"
@@ -20,9 +21,10 @@ import { AGENT_REGISTRY_PATHS, agentInventoryContext, extractAgentInventory, ext
  * apagado) y se verifica en el servidor en CADA consulta: apagado =
  * ninguna consulta usa las claves, existan o no.
  *
- * Alcance: lectura de GitHub/Vercel/Supabase y cambios de código en
- * ramas de revisión con Pull Request. Nunca escribe en main, nunca
- * fusiona y nunca despliega desde el chat.
+ * Alcance §245: con FULL abierto + instrucción de Miguel, el agente
+ * usa herramientas reales server-side (full-tool-executor): registry,
+ * buscar/leer repo, escribir rama+PR, CI, merge/deploy solo con
+ * autorización de publicar, Vercel/Supabase operativos.
  */
 
 export type ServiceKeys = {
@@ -268,11 +270,13 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
     // agent-grants — sin fila habilitada para ESTE agente y ESA
     // herramienta no hay contexto de servicio; el grant de otro
     // agente nunca presta acceso.
+    // §245: FULL por agente — decisión más reciente entre hilos.
     const { data: grants } = await supabase.from("agent_tool_permissions")
-      .select("agent_id,tool_key,access_level,enabled,approval_required")
-      .eq("thread_id", grantThreadId)
+      .select("agent_id,tool_key,access_level,enabled,approval_required,updated_at")
       .eq("user_id", userId)
       .eq("agent_id", agentId)
+      .order("updated_at", { ascending: false })
+      .limit(200)
     const allowed = allowedToolsFor(grants || [], agentId)
     const canWrite = grantAllowsWrite(grants || [], agentId, "github.write")
     // §162: el switch FULL es acceso completo — quien puede
@@ -318,15 +322,15 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
       const r = await consultGithub(cfg.keys, "read_file", pathMatch[1])
       if (r.ok) blocks.push(`GitHub file ${pathMatch[1]} (live read): ${JSON.stringify(r.data)}`)
     }
-    if (canWrite) {
+    // §245 FULL REAL: switch abierto = herramientas reales del
+    // servidor en este mismo turno. Sin FULL y con instrucción de
+    // trabajo, la causa exacta entra al hilo (nunca dummy mudo).
+    if (fullAccessOn(grants || [], agentId)) {
+      blocks.push(FULL_TOOLS_PROMPT)
+    } else if (isWorkInstruction(text)) {
       blocks.push(
-        "FULL CODE ACCESS IS ON for you (Miguel turned your write switch ON in this room). " +
-        "You CAN add, modify and fix Copiloto code yourself and upload the change: end your reply with one fenced block per file, exactly like this:\n" +
-        "```copiloto-action\n{\"action\":\"github_write_file\",\"path\":\"lib/example.ts\",\"content\":\"<the COMPLETE new file content>\",\"message\":\"short commit message\"}\n```\n" +
-        "Rules: content is the complete file, never a diff or a fragment; one block per file, max 3 files per reply; paths only under app/, components/, lib/, docs/, tests/, public/; " +
-        "read the current file first so you never overwrite blind; " +
-        "the server creates an isolated review branch and Pull Request to main. It NEVER commits to main, merges, or deploys. Miguel must review and approve the PR separately. " +
-        "Only change what Miguel asked for in this room. If Miguel did not ask for a code change, do not emit an action block.",
+        "FULL ACCESS IS OFF for you in this topic: you may opine (ACTIVATE) but the server will deny every repo/service tool. " +
+        "Tell Miguel exactly that — PERMISSIONS FULL must be opened for you in this topic — and do not pretend you read code you did not read.",
       )
     }
     if (!blocks.length) return ""

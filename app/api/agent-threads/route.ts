@@ -1,6 +1,8 @@
-import { NextResponse } from "next/server"
+import { NextResponse, after } from "next/server"
 import { verifyAgentProvenance } from "@/lib/crm/agent-provenance"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
+import { mirrorSalaEntries, planSalaMirror, type SalaMirrorMessage } from "@/lib/crm/sala-mirror"
 
 export const runtime = "nodejs"
 
@@ -55,14 +57,18 @@ export async function POST(req: Request) {
   const id = typeof body.id === "string" ? body.id : ""
   if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
   if (typeof body.title !== "string" || (body.topicKey !== undefined && (typeof body.topicKey !== "string" || !body.topicKey.trim() || body.topicKey.length > 80)) || !Array.isArray(body.participantIds) || body.participantIds.length > 21) return NextResponse.json({ error: "invalid_thread_metadata" }, { status: 400 })
-  const participants = [...new Set(body.participantIds)]
+  const participants = [...new Set(body.participantIds)] as string[]
   if (participants.some((x) => typeof x !== "string" || !ALLOWED.has(x))) return NextResponse.json({ error: "invalid_participant" }, { status: 400 })
   if (!Array.isArray(body.messages) || body.messages.length > MAX_MESSAGES) return NextResponse.json({ error: "invalid_messages" }, { status: 400 })
   const existingById = new Map<string, Record<string, unknown>>()
+  let prevMessages: SalaMirrorMessage[] = []
+  let prevParticipants: string[] = []
   if (id) {
-    const previous = await auth.supabase.from("agent_threads").select("messages").eq("id", id).eq("user_id", auth.userId).maybeSingle()
+    const previous = await auth.supabase.from("agent_threads").select("messages, participant_ids").eq("id", id).eq("user_id", auth.userId).maybeSingle()
     if (previous.error) return NextResponse.json({ error: "thread_history_unavailable" }, { status: 503 })
+    if (Array.isArray(previous.data?.participant_ids)) prevParticipants = previous.data.participant_ids.filter((x): x is string => typeof x === "string")
     if (Array.isArray(previous.data?.messages)) {
+      prevMessages = previous.data.messages.filter((x): x is SalaMirrorMessage => Boolean(x && typeof x === "object"))
       for (const item of previous.data.messages) {
         if (item && typeof item === "object" && typeof (item as Record<string, unknown>).id === "string") {
           existingById.set((item as Record<string, unknown>).id as string, item as Record<string, unknown>)
@@ -72,7 +78,7 @@ export async function POST(req: Request) {
   }
   const signingSecret = process.env.CRM_THREAD_SIGNING_SECRET
   let total = 0
-  const messages = []
+  const messages: Array<SalaMirrorMessage & Record<string, unknown>> = []
   for (const entry of body.messages) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) return NextResponse.json({ error: "invalid_message" }, { status: 400 })
     const m = entry as Record<string, unknown>
@@ -116,7 +122,7 @@ export async function POST(req: Request) {
     messages.push({
       ...(attachment ? { attachment } : {}),
       id: messageId,
-      role: m.role, content: m.content,
+      role: String(m.role), content: m.content,
       ...(agentId ? { agentId } : {}),
       ...(channelAgentId ? { channelAgentId } : {}),
       ...(m.role === "assistant" ? { agentName: trustedAgentName, provenanceVerified } : {}),
@@ -144,6 +150,18 @@ export async function POST(req: Request) {
   if (result.error || !result.data) {
     console.error("[agent-threads] save failed:", result.error?.code || result.error?.message)
     return NextResponse.json({ error: "thread_memory_save_failed" }, { status: 503 })
+  }
+  // §123 espejo Sala→Gateway: turnos nuevos del carril Amani se
+  // espejan a la identidad «muse» tras responder; nunca bloquea ni
+  // tumba el guardado del hilo.
+  const mirrorEntries = planSalaMirror(prevMessages, messages, prevParticipants, participants)
+  if (mirrorEntries.length && result.data.id) {
+    const threadId = result.data.id as string
+    const threadTitle = (result.data.title as string) || ""
+    after(async () => {
+      const admin = await crmSupabaseAdminReady()
+      if (admin) await mirrorSalaEntries(admin as never, threadId, threadTitle, mirrorEntries, new Date().toISOString())
+    })
   }
   return NextResponse.json({ thread: result.data })
 }

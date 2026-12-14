@@ -1,0 +1,134 @@
+/**
+ * §245 FULL REAL (Miguel 2026-12-13 15:14 EST: «Quiero full permiso
+ * cuando tengo el switch abierto» + agentes no dummy).
+ *
+ * Lógica pura: intención de trabajo/publicación en la instrucción
+ * normal de Miguel y parseo/validación de bloques copiloto-tool.
+ * La ejecución vive en el servidor (full-tool-executor): verifica
+ * master + FULL + ACTIVATE en CADA herramienta, las llaves maestras
+ * nunca llegan al modelo ni al navegador.
+ */
+
+export const FULL_TOOL_NAMES = [
+  "registry",
+  "repo_search",
+  "repo_tree",
+  "repo_read",
+  "repo_write",
+  "repo_write_main",
+  "ci_status",
+  "compile_status",
+  "pr_merge",
+  "vercel_deployments",
+  "vercel_logs",
+  "vercel_deploy",
+  "supabase_tables",
+  "supabase_query",
+  "supabase_write",
+] as const
+export type FullToolName = (typeof FULL_TOOL_NAMES)[number]
+
+export type FullToolCall = { tool: FullToolName; args: Record<string, unknown> }
+
+const WORK_RE =
+  /\b(arregla|arr[eé]glalo|corrige|corregir|fix|implementa|implementar|construye|construir|modifica|modificar|cambia|cambiar|a[ñn]ade|agrega|crea|crear|audita|auditar|revisa|revisar|investiga|busca|buscar|lee|leer|prueba|probar|compila|compilar|sube|subir|publica|publicar|despliega|desplegar|deploy|merge|fusiona|hazlo|hacerlo|resuelve|resolver|termina|terminar|completa|completar|actualiza|actualizar|conecta|conectar|instala|configura)\b/i
+const PUBLISH_RE =
+  /\b(publica|publicar|publ[ií]calo|despliega|desplegar|despli[eé]galo|deploy|merge|mergea|fusiona|fusionar|a producci[oó]n|a main|aprueba y publica|aprobado.*publica|publica.*aprobado|haz deploy)\b|\b(sube|s[uú]belo|subirlo|subir)\b[^.\n]{0,40}\b(main|producci[oó]n)\b/i
+const NEGATED_PUBLISH_RE =
+  /\b(no publiques|no publicar|sin publicar|no despliegues|no desplegar|no merge|preview primero|solo preview|draft)\b/i
+
+/** Instrucción normal de trabajo de Miguel en este turno. */
+export function isWorkInstruction(text: string): boolean {
+  return WORK_RE.test(String(text || ""))
+}
+
+/** Autorización de publicar ESE trabajo en la instrucción normal. */
+export function isPublishInstruction(text: string): boolean {
+  const t = String(text || "")
+  if (NEGATED_PUBLISH_RE.test(t)) return false
+  return PUBLISH_RE.test(t)
+}
+
+const MAX_TOOL_BLOCKS = 4
+
+export function extractFullToolCalls(reply: string): {
+  text: string
+  calls: FullToolCall[]
+  rejectedReasons: string[]
+} {
+  const calls: FullToolCall[] = []
+  const rejectedReasons: string[] = []
+  const text = String(reply || "").replace(/```copiloto-tool\s*\n([\s\S]*?)```/g, (_m, body: string) => {
+    try {
+      const parsed = JSON.parse(body) as Record<string, unknown>
+      const tool = typeof parsed.tool === "string" ? parsed.tool : ""
+      if (!(FULL_TOOL_NAMES as readonly string[]).includes(tool)) {
+        rejectedReasons.push(`herramienta desconocida: ${tool || "(sin tool)"}`)
+      } else if (calls.length >= MAX_TOOL_BLOCKS) {
+        rejectedReasons.push(`máximo ${MAX_TOOL_BLOCKS} herramientas por respuesta (${tool} quedó fuera)`)
+      } else {
+        const args =
+          parsed.args && typeof parsed.args === "object" && !Array.isArray(parsed.args)
+            ? (parsed.args as Record<string, unknown>)
+            : {}
+        calls.push({ tool: tool as FullToolName, args })
+      }
+    } catch (e) {
+      rejectedReasons.push(`JSON inválido en copiloto-tool: ${e instanceof Error ? e.message : "no parsea"}`)
+    }
+    return ""
+  })
+  return { text: text.replace(/\n{3,}/g, "\n\n").trim(), calls, rejectedReasons }
+}
+
+/**
+ * §245 guard server-side (Miguel 2026-12-13 18:02 EST): un agente
+ * con «FULL CODE ACCESS ON» respondió que no tenía lectura
+ * automática del repo y pidió a Miguel la ruta del Chat de CRM o
+ * el error de consola. Eso NO sale como respuesta final: el
+ * servidor lo detecta, fuerza herramientas en la misma petición y
+ * solo entrega evidencia o la causa exacta DENIED/FAILED.
+ */
+const ASK_PATH_RE =
+  /(dime|p[áa]same|ind[íi]came|dame|necesito|cu[áa]l es|tell me|give me|what is|what's|which)\b[^.\n]{0,90}\b(ruta|path|archivo|file|componente|component)\b/i
+const ASK_CONSOLE_RE =
+  /(p[ée]game|p[áa]same|dime|manda|env[íi]ame|paste|send me|give me)\b[^.\n]{0,90}\b(consola|console)\b/i
+const NO_REPO_ACCESS_RE =
+  /(no tengo|no cuento con|sin|i (don'?t|do not) have|no)\b[^.\n]{0,60}\b(lectura autom[áa]tica|acceso|lectura|automatic (repo )?read|access)\b[^.\n]{0,60}\b(repo|repositorio|c[óo]digo|archivos|code|files)\b/i
+const NO_FILE_ARRIVED_RE =
+  /(no me lleg[óo] ning[úu]n archivo|ning[úu]n archivo en el contexto|no file(s)? (was|were) (provided|included|in (the )?context)|no automatic repo read)/i
+
+/** Respuesta final prohibida con FULL: pide ruta/archivo/consola o
+ *  dice no tener acceso/lectura del repo. La causa exacta DENIED/
+ *  FAILED de una herramienta NO es esta respuesta: esa sí se entrega. */
+export function isFullAccessRefusal(reply: string): boolean {
+  const t = String(reply || "")
+  if (!t.trim()) return false
+  return ASK_PATH_RE.test(t) || ASK_CONSOLE_RE.test(t) || NO_REPO_ACCESS_RE.test(t) || NO_FILE_ARRIVED_RE.test(t)
+}
+
+const SEARCH_STOPWORDS = new Set([
+  "arregla", "arréglalo", "arreglalo", "corrige", "revisa", "revisar", "audita", "auditar",
+  "investiga", "busca", "buscar", "lee", "leer", "hazlo", "por", "favor", "para", "con",
+  "los", "las", "una", "uno", "del", "que", "esto", "eso", "the", "and", "fix", "please",
+  "miguel", "agente", "sala", "copiloto", "error", "errores",
+])
+
+/** Consulta repo_search derivada de la instrucción de Miguel, para
+ *  la ronda forzada: el servidor localiza, Miguel nunca da la ruta. */
+export function forcedRepoSearchQuery(instruction: string, refusal = ""): string {
+  const src = `${instruction || ""} ${refusal || ""}`
+  if (/\bcrm\b/i.test(src) && /\bchat\b/i.test(src)) return "crm chat"
+  const words = (String(instruction || "").toLowerCase().match(/[a-záéíóúñ][a-záéíóúñ0-9_-]{2,}/gi) || [])
+    .filter((w) => !SEARCH_STOPWORDS.has(w))
+  const unique = [...new Set(words)].slice(0, 4)
+  return unique.length ? unique.join(" ") : "agent_threads"
+}
+
+export const FULL_TOOLS_PROMPT = [
+  "FULL REAL ACCESS IS ON for you (Miguel opened your FULL switch). You are NOT a dummy chat: the server gives you real tools and executes them with master keys that never reach you.",
+  "To use a tool, end your reply with fenced blocks, one per call, max 4:",
+  "```copiloto-tool\n{\"tool\":\"repo_search\",\"args\":{\"query\":\"FULL_ACCESS_TOOLS\"}}\n```",
+  "Tools: registry {} (agent inventory with IDs/grants) · repo_search {query} · repo_tree {path?} · repo_read {paths:[...]} (real file contents, never ask Miguel for a path — search first) · repo_write {files:[{path,content}],message,branch?} (complete files, one commit to a review branch + PR; requires Miguel's work instruction this turn) · repo_write_main {files:[{path,content}],message} (commit DIRECTLY to main; ONLY if Miguel authorized publishing/subir a main this turn — Vercel production deploy then triggers from main) · ci_status {pr} · compile_status {pr} (CI checks/jobs = compile+tests evidence; Vercel build logs via vercel_logs) · pr_merge {pr} (ONLY if Miguel authorized publishing this work) · vercel_deployments {} · vercel_logs {deploymentId} · vercel_deploy {ref} (publish authorization required) · supabase_tables {} · supabase_query {table,limit} · supabase_write {table,op:insert|update|delete,row?,match?} (work instruction required).",
+  "The server runs your tools and returns verified TOOL RESULTS in the next turn of this same request; then you continue: read evidence, fix errors in a loop (write → compile_status/ci_status → correct → repo_write_main/pr_merge + vercel_deploy only with Miguel's publish word), and only claim done with commit/PR/check/deployment evidence. Never say you have no code access while FULL is on — use the tools. If a tool result says DENIED with a cause, report that exact cause; never invent access or results.",
+].join("\n")

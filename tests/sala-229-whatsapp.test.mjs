@@ -11,8 +11,8 @@ test("two switches per agent in person dropdown", () => {
 })
 test("live cuadrito per working agent, honest", () => {
   assert.match(w, /lastMovement/)
-  assert.match(w, /waiting for its first real step/)
-  assert.match(w, /NADIE TRABAJANDO/)
+  assert.match(w, /esperando su primer paso real/)
+  assert.match(w, /Esperando tu mensaje/)
 })
 test("whatsapp chat takes the screen", () => {
   assert.match(w, /#D9FDD3/); assert.match(w, /#EFEAE2/)

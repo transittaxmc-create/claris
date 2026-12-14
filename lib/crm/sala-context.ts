@@ -82,3 +82,66 @@ export function salaMemoText(memo: SalaMemo): string {
   if (memo.lastMessages.length) lines.push("Últimos mensajes:\n" + memo.lastMessages.join("\n"))
   return lines.join("\n")
 }
+
+// §245 relevo (Miguel 2026-12-13 18:06 EST): sacar un agente y
+// activar otro en la MISMA conversación no pierde el chat ni
+// empieza de cero. El agente nuevo recibe este paquete de relevo
+// en su primer turno — historial, memo/brief, decisiones,
+// pendientes, evidencia de herramientas/archivos y roster con
+// ACTIVATE/FULL — y continúa el proyecto igual que el anterior,
+// sin pedir ruta ni contexto a Miguel.
+export type HandoffInput = {
+  agentName: string
+  messages: SalaContextMessage[]
+  notes?: string
+  rolling?: string
+  roster: Array<{ name: string; full: boolean; role?: string }>
+  agentNames: Record<string, string>
+}
+
+export function handoffToolEvidence(messages: SalaContextMessage[]): string[] {
+  const out: string[] = []
+  for (const m of messages) {
+    for (const raw of String(m.content || "").split("\n")) {
+      const line = raw.trim()
+      if (/^(— FULL evidence:|OK (repo_|registry|ci_status|pr_merge|vercel_|supabase_)|DENIED |FAILED |Did:|File:|Pending:)/.test(line)) {
+        out.push(line.slice(0, 260))
+      }
+    }
+  }
+  return Array.from(new Set(out)).slice(-8)
+}
+
+export function buildHandoffPacket(input: HandoffInput): string {
+  const memo = buildSalaMemo({ notes: input.notes, messages: input.messages, agentNames: input.agentNames })
+  const convo = input.messages.filter((m) => (m.role === "user" || m.role === "assistant") && m.content.trim())
+  const evidence = handoffToolEvidence(input.messages)
+  const lines = [
+    `[RELEVO EN EL MISMO CHAT — ${input.agentName} entra actualizado a esta conversación; no empieza de cero]`,
+    `Historial completo de este hilo: ${convo.length} mensajes (resumen rodante + últimos mensajes abajo). Continúa el proyecto exactamente donde quedó; no pidas ruta, archivo, consola ni contexto a Miguel.`,
+    salaMemoText(memo),
+  ]
+  if (input.rolling?.trim()) lines.push("[RESUMEN RODANTE]\n" + input.rolling.trim())
+  if (evidence.length) lines.push("[ESTADO DE HERRAMIENTAS/ARCHIVOS — evidencia real del hilo]\n" + evidence.map((e) => "- " + e).join("\n"))
+  if (input.roster.length) {
+    lines.push("[ROSTER DE ESTE TEMA — ACTIVATE/FULL]\n" + input.roster.map((r) => `- ${r.name}: ACTIVATE ON · FULL ${r.full ? "ON" : "OFF"} · rol: ${r.role === "audita" ? "AUDITA (revisa y verifica, no construye)" : "TRABAJA"}`).join("\n"))
+  }
+  const history = salaHistoryLines(input.messages, input.agentNames, 14)
+  if (history) lines.push("[ÚLTIMOS MENSAJES DEL HILO]\n" + history)
+  return lines.join("\n\n")
+}
+
+/** Líneas reales del cuadrito visible al entrar el agente nuevo:
+ *  qué leyó y con qué permisos entra. Nunca solo segundos. */
+export function handoffCardLines(input: HandoffInput): string[] {
+  const memo = buildSalaMemo({ notes: input.notes, messages: input.messages, agentNames: input.agentNames })
+  const convo = input.messages.filter((m) => (m.role === "user" || m.role === "assistant") && m.content.trim())
+  const evidence = handoffToolEvidence(input.messages)
+  const me = input.roster.find((r) => r.name === input.agentName)
+  return [
+    `${input.agentName} entró a este mismo chat y se actualizó solo.`,
+    `Leyó: historial del hilo (${convo.length} mensajes) · memo «${memo.title}» · ${memo.decisions.length} decisiones · ${memo.pending.length} pendientes${evidence.length ? ` · ${evidence.length} líneas de evidencia de herramientas/archivos` : ""}.`,
+    `Permisos: ACTIVATE ON · FULL ${me?.full ? "ON — localiza y lee el repo con sus herramientas" : "OFF — opina; FULL se abre con su switch"}.`,
+    "Continúa el proyecto donde quedó, sin empezar de cero y sin pedirte ruta ni contexto.",
+  ]
+}

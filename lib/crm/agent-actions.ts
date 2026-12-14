@@ -24,8 +24,8 @@ export type AgentWriteAction = {
 }
 
 const MAX_CONTENT = 200_000
-const MAX_ACTIONS = 3
-const ALLOWED_PATH = /^(app|components|lib|docs|tests|public)\/[\w./-]+\.(ts|tsx|js|jsx|mjs|md|json|css|svg|txt)$/
+const MAX_ACTIONS = 12
+const ALLOWED_PATH = /^(app|components|lib|docs|tests|public|supabase)\/[\w./-]+\.(ts|tsx|js|jsx|mjs|md|json|css|svg|txt|sql)$/
 
 export function validWritePath(path: string): boolean {
   if (!path || path.includes("..") || path.startsWith("/") || path.includes("\\")) return false

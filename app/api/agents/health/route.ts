@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { resolveMetaRoutes } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, type BuiltInAgentId } from "@/lib/crm/agent-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const runtime = "nodejs"
@@ -21,7 +21,46 @@ export async function POST(req: Request) {
 
   let body: Record<string, unknown> = {}
   try { body = (await req.json()) as Record<string, unknown> } catch {}
-  if (body.provider !== "meta") return NextResponse.json({ error: "unsupported_provider" }, { status: 400 })
+  // §246 punto 47: health generalizado — todo agente configurado
+  // Y activo, petición corta, ms reales, modelo que contestó.
+  // Sin llave o no activo: «No disponible — no probado», no se llama.
+  if (body.provider !== "meta") {
+    const provider = typeof body.provider === "string" ? body.provider : ""
+    if (body.active !== true) return NextResponse.json({ provider, tested: false, state: "No disponible — no probado", reason: "not_active", elapsedMs: 0 })
+    if (provider === "muse") return NextResponse.json({ provider, tested: false, state: "Gateway — se prueba por acuse firmado en el hilo", elapsedMs: 0 })
+    const ROUTES: Record<string, { keyId: BuiltInAgentId; endpoint: string; model: string }> = {
+      deepseek: { keyId: "deepseek", endpoint: "https://api.deepseek.com", model: "deepseek-chat" },
+      openai: { keyId: "openai", endpoint: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+      xai: { keyId: "xai", endpoint: "https://api.x.ai/v1", model: "grok-4" },
+      openrouter: { keyId: "openrouter", endpoint: "https://openrouter.ai/api/v1", model: OPENROUTER_FREE_PACKAGE[0]?.id || "" },
+      zai: { keyId: "zai", endpoint: "https://api.z.ai/api/paas/v4", model: ZAI_FREE_PACKAGE[0]?.id || "" },
+      groq: { keyId: "groq", endpoint: "https://api.groq.com/openai/v1", model: GROQ_FREE_PACKAGE[0]?.id || "" },
+      siliconflow: { keyId: "siliconflow", endpoint: "https://api.siliconflow.com/v1", model: SILICONFLOW_FREE_PACKAGE[0]?.id || "" },
+      mistral: { keyId: "mistral", endpoint: "https://api.mistral.ai/v1", model: MISTRAL_FREE_PACKAGE[0]?.id || "" },
+      pollinations: { keyId: "pollinations", endpoint: "https://gen.pollinations.ai/v1", model: POLLINATIONS_FREE_PACKAGE[0]?.id || "" },
+      scaleway: { keyId: "scaleway", endpoint: "https://api.scaleway.ai/v1", model: SCALEWAY_FREE_PACKAGE[0]?.id || "" },
+      alibaba: { keyId: "alibaba", endpoint: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", model: ALIBABA_FREE_PACKAGE[0]?.id || "" },
+      requesty: { keyId: "requesty", endpoint: "https://router.requesty.ai/v1", model: REQUESTY_FREE_PACKAGE[0]?.id || "" },
+      "vercel-gateway": { keyId: "vercelGateway", endpoint: "https://ai-gateway.vercel.sh/v1", model: VERCEL_GATEWAY_FREE_PACKAGE[0]?.id || "" },
+      netmind: { keyId: "netmind", endpoint: "https://api.netmind.ai/inference-api/openai/v1", model: NETMIND_PACKAGE[0]?.id || "" },
+    }
+    const route = ROUTES[provider]
+    if (!route || !route.model) return NextResponse.json({ provider, tested: false, state: "No disponible — no probado", reason: "unsupported_provider", elapsedMs: 0 })
+    const apiKey = await getBuiltInAgentKey(route.keyId)
+    if (!apiKey) return NextResponse.json({ provider, tested: false, state: "No disponible — no probado", reason: "not_configured", elapsedMs: 0 })
+    try {
+      const r = await fetch(route.endpoint + "/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+        signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({ model: route.model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
+      })
+      const d: any = await r.json().catch(() => null)
+      return NextResponse.json({ provider, tested: true, ok: r.ok, route: provider, requestedModel: route.model, responseModel: typeof d?.model === "string" ? d.model : null, elapsedMs: Date.now() - started, ...(r.ok ? {} : { error: "HTTP " + r.status }) }, { status: r.ok ? 200 : 502 })
+    } catch {
+      return NextResponse.json({ provider, tested: true, ok: false, route: provider, requestedModel: route.model, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
+    }
+  }
   if (body.active !== true) {
     return NextResponse.json({ provider: "meta", tested: false, state: "No disponible — no probado", reason: "not_active", elapsedMs: 0 })
   }

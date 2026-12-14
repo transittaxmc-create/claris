@@ -16,14 +16,14 @@ const ok = (cond: boolean, label: string) => {
 // Registro real del repo: inventario con IDs reales y evidencia.
 const registry = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
 const rows = extractAgentInventory(registry, "components/copiloto/agent-workspace.tsx")
-ok(rows.length === 20, "20 agentes en el registro real")
+ok(rows.length === 21 && rows.some((r) => r.id === "meta"), "21 agentes en el registro real, Meta incluido (§242)")
 ok(rows.some((r) => r.id === "deepseek" && r.name === "DeepSeek"), "deepseek se llama DeepSeek, no Dixie")
 ok(!rows.some((r) => r.name === "Dixie"), "ningún agente se llama Dixie en la Sala")
 ok(rows.every((r) => /^components\/copiloto\/agent-workspace\.tsx:\d+$/.test(r.evidence)), "evidencia archivo:línea en cada fila")
 
 const grants = readFileSync("lib/crm/agent-grants.ts", "utf8")
 const grantIds = extractGrantAgentIds(grants)
-ok(grantIds.length === 20 && grantIds.includes("deepseek") && grantIds.includes("antigravity"), "GRANT_AGENTS reales")
+ok(grantIds.length === 21 && grantIds.includes("deepseek") && grantIds.includes("antigravity") && grantIds.includes("meta"), "GRANT_AGENTS reales")
 
 const ctx = agentInventoryContext(rows, grantIds)
 ok(ctx.includes("| deepseek | DeepSeek |"), "inventario puebla la tabla con ID real")

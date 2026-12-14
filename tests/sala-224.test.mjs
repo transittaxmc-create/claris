@@ -8,8 +8,9 @@ test("§224 enviar no vacía el hilo en la nube", () => {
 })
 test("§224 hilo nuevo avisa y nadie encendido se ve", () => {
   assert.ok(ws.includes("Hay actividad nueva en la sala"))
-  assert.ok(ws.includes("Ningún agente está encendido — toca Gemini o Dixie arriba"))
+  assert.ok(ws.includes("Ningún agente está encendido en esta sala — enciende uno con su switch"))
 })
 test("§224 al abrir, hilo local vacío no tapa el hilo con mensajes", () => {
-  assert.ok(ws.includes("localActive.messages.length ? localActive"))
+  assert.ok(ws.includes("chooseInitialSalaThread(list, localId)"))
+  assert.ok(ws.includes("mergeThreadMessages(readLocal(active.id), active.messages)"))
 })

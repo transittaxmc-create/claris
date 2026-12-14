@@ -9,7 +9,7 @@ const src = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", i
 
 test("hora exacta con segundos en cada paso", () => {
   assert.match(src, /second: "2-digit"/)
-  assert.match(src, /MOVIMIENTO EN VIVO — SEGUNDO A SEGUNDO/)
+  assert.match(src, /MOVIMIENTO EN VIVO/)
   assert.match(src, /exactTime\(message\.at\)/)
 })
 
@@ -18,7 +18,7 @@ test("estado honesto: llave guardada no es trabajo", () => {
   assert.match(src, /Esperando — no está trabajando/)
   assert.match(src, /Llave guardada.*no está trabajando/)
   assert.match(src, /Error \/ colgado/)
-  assert.match(src, /NADIE TRABAJANDO/)
+  assert.match(src, /Esperando tu mensaje/)
 })
 
 test("sin latido pasa a colgado: timeout y pausa cortan la llamada", () => {
@@ -32,8 +32,8 @@ test("intervención en el camino con acuse honesto", () => {
   assert.match(src, /Intervención registrada/)
   assert.match(src, /Escribe mientras trabajan/)
   assert.match(src, /Pausar/)
-  assert.match(src, /Seguir \/ Reintentar/)
-  assert.match(src, /Reasignar parte de/)
+  assert.doesNotMatch(src, />Reintentar<\/button>/)
+  assert.doesNotMatch(src, /Reasignar su parte/)
 })
 
 test("resultado y aprobación de publicación sin sí no sale nada", () => {

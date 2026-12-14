@@ -18,8 +18,8 @@ test("el movimiento en vivo se ve dentro del hilo, no solo en el panel", () => {
 
 test("estado en vivo visible en el teléfono: header y barra fija", () => {
   assert.doesNotMatch(workspace, /hidden items-center gap-1\.5 text-\[10px\]/)
-  assert.match(workspace, /sticky top-0 z-20/)
-  assert.match(workspace, /NADIE TRABAJANDO/)
+  assert.match(workspace, /fixed inset-0 flex h-\[100dvh\]/)
+  assert.match(workspace, /Esperando tu mensaje/)
 })
 
 test("toda respuesta de agente se firma en el servidor antes de guardar", () => {

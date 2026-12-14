@@ -49,13 +49,13 @@ const { roundActiveIds } = fnModule.exports
 assert.equal(typeof roundActiveIds, "function", "roundActiveIds extracted")
 
 test("§118 Amani está en el roster con su identidad, nombre y color", () => {
-  assert.match(workspace, /type ProviderId = "muse" \|/)
-  assert.match(workspace, /\{ id: "muse", name: "Amani", description: "Miguel's own assistant \(Muse\)/)
+  assert.match(workspace, /type ProviderId = "meta" \| "muse" \|/)
+  assert.match(workspace, /\{ id: "muse", name: "Amani", description: "Miguel's own assistant \(Muse\) — coordination/)
   assert.match(workspace, /muse: "Amani",/)
   assert.match(workspace, /muse: "#14B8A6",/)
   // Y en las dos listas internas de ids válidos del workspace.
   assert.match(workspace, /value === "muse" \|\|/)
-  assert.match(workspace, /const PROVIDER_IDS: ProviderId\[\] = \["muse",/)
+  assert.match(workspace, /const PROVIDER_IDS: ProviderId\[\] = \["meta", "muse",/)
 })
 
 test("§118 los participantes nacen vacíos: Amani nace apagada", () => {
@@ -78,11 +78,10 @@ test("§118 coordinadora designada pero apagada, Amani NO entra a la ronda", () 
 test("§118 ai-chat acepta «muse» y su rama responde como Amani en el hilo", () => {
   assert.match(aiChat, /allowedProviders = \[[^\]]*"muse"[^\]]*\]/)
   assert.match(aiChat, /if \(provider === "muse"\)/)
-  assert.match(aiChat, /You are Amani — Miguel Cabrera's own assistant \(Muse, Gateway identity “muse”\)/)
-  // Su motor es el de su vía del panel: la llave de Gemini.
-  assert.match(aiChat, /provider === "muse"[\s\S]{0,400}getBuiltInAgentKey\("gemini"\)/)
-  // Y su contexto de servicio §115 se pide bajo su propio id.
-  assert.match(aiChat, /buildServiceContext\(String\(amaniLastUser\?\.content \|\| ""\), "muse", threadId\)/)
+  // Orden vigente: Amani real por Gateway, ningún motor responde en su lugar.
+  assert.match(aiChat, /deposits the request in her Gateway inbox|deposit.*Gateway inbox/)
+  assert.match(aiChat, /no other engine answers in her place/)
+  assert.doesNotMatch(aiChat, /provider === "muse"[\s\S]{0,400}getBuiltInAgentKey\("gemini"\)/)
 })
 
 test("§118 el estado público reporta a Amani (espejo de su motor, sin fingir llave)", () => {
@@ -90,11 +89,13 @@ test("§118 el estado público reporta a Amani (espejo de su motor, sin fingir l
   // opcional warning («no_credits») — la aserción sigue fijando que
   // Amani se reporta como entrada espejo, sin llave fingida.
   assert.match(agentKeys, /muse: \{ configured: boolean; source: "settings" \| "env" \| null; warning\?: "no_credits" \}/)
-  assert.match(agentKeys, /muse: geminiStatus,/)
+  assert.match(agentKeys, /muse: \{ configured: true, source: "env" as const \}/)
 })
 
-test("§118 permisos e hilos incluyen a «muse» (20 agentes)", () => {
-  assert.match(permissionsRoute, /const AGENTS = new Set\(\[[^\]]*"muse"[^\]]*\]\)/)
+test("§118 permisos e hilos incluyen a «muse» (21 agentes con Meta)", () => {
+  assert.match(permissionsRoute, /const AGENTS = GRANT_AGENTS/)
+  const grants = readFileSync(new URL("../lib/crm/agent-grants.ts", import.meta.url), "utf8")
+  assert.match(grants, /GRANT_AGENTS = new Set\(\[[^\]]*"muse"[^\]]*"meta"/)
   assert.match(threadsRoute, /const ALLOWED = new Set\(\[[^\]]*"muse"[^\]]*\]\)/)
 })
 
@@ -108,5 +109,5 @@ test("§118 en Settings, Amani se indica como conexión Gateway — sin campo de
 test("§118 los textos que excluían a Amani de la Sala ya no están", () => {
   assert.ok(!workspace.includes("Amani remains a separate Gateway relay"), "old exclusion text 1 gone")
   assert.ok(!workspace.includes("Amani is a separate Gateway bridge"), "old exclusion text 2 gone")
-  assert.match(workspace, /Amani is a participant in this room like every agent \(§118\)/)
+  assert.match(workspace, /Amani is a participant in this room like every agent \(§146\)/)
 })
