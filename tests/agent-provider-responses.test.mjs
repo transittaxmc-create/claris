@@ -126,3 +126,28 @@ test("Sala speed budgets are bounded below one minute", () => {
   assert.match(route, /const ANTIGRAVITY_BUDGET_MS = 35000/)
   assert.match(route, /opts\.start \+ 25000/)
 })
+
+
+test("WhatsApp reply references persist and are visible in the originating thread", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  const route = readFileSync("app/api/agent-threads/route.ts", "utf8")
+  assert.match(workspace, /replyTo\?: \{ id: string; author: string; preview: string; agentId\?: ProviderId \}/)
+  assert.match(workspace, /onClick=\{\(\) => quoteMessage\(message\)\}/)
+  assert.match(workspace, /WHATSAPP REPLY — respond to this exact message/)
+  assert.match(workspace, /message\.replyTo\.preview/)
+  assert.match(route, /invalid_reply_reference/)
+  assert.match(route, /\.\.\.\(replyTo \? \{ replyTo \} : \{\}\)/)
+})
+
+test("replying to an agent message targets that agent only, without sending the continuation to the group", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /reply\.agentId \? \{ forceIds: \[reply\.agentId\] \} : \{\}/)
+})
+
+test("live activity line is tied to a pending provider request and shows elapsed time", () => {
+  const workspace = readFileSync("components/copiloto/agent-workspace.tsx", "utf8")
+  assert.match(workspace, /const requestPending = workingIds\.includes\(id\)/)
+  assert.match(workspace, /nowTick - \(workingSince\[id\] as number\)/)
+  assert.match(workspace, /Solicitud activa · esperando respuesta del proveedor/)
+  assert.match(workspace, /Se detiene al recibir respuesta, error o cancelación/)
+})
