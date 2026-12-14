@@ -2474,7 +2474,8 @@ export function AgentWorkspace() {
   // agents to reference earlier points by name the same way.
   const quoteMessage = (message: ChatMessage) => {
     const author = message.role === "user" ? (salaUserMessageOrigin(message.content) === "amani" ? "Amani · Gateway" : salaUserMessageOrigin(message.content) === "system" ? "Sala automation" : "Miguel") : (message.agentName || AGENT_NAMES[message.agentId || "openai"])
-    setReplyTarget({ id: message.id, author, content: message.content, ...(message.role === "assistant" && message.agentId ? { agentId: message.agentId } : {}) })
+    const targetAgentId = message.role === "assistant" ? message.agentId : message.role === "event" ? message.eventAgentId : undefined
+    setReplyTarget({ id: message.id, author, content: message.content, ...(targetAgentId ? { agentId: targetAgentId } : {}) })
     setNotice(message.role === "assistant" && message.agentId ? "Reply directed only to " + author + ". Other agents will not receive this continuation." : "Reply linked to the selected message.")
   }
 
@@ -2547,10 +2548,11 @@ export function AgentWorkspace() {
     const eligibleIds = participants.filter((id) => (id === "muse" || statuses[id]?.configured) && !pausedNow.includes(id)) // §246 ningún modo activa agentes que Miguel no encendió
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
     const targetedReplyAgent = opts?.replyTo?.agentId
-    const specialistIds = targetedReplyAgent
+    const targetedReplyPaused = Boolean(targetedReplyAgent && pausedNow.includes(targetedReplyAgent))
+    const specialistIds = targetedReplyPaused ? [] : targetedReplyAgent
       ? [targetedReplyAgent]
       : routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
-    const activeIds = targetedReplyAgent
+    const activeIds = targetedReplyPaused ? [] : targetedReplyAgent
       ? [targetedReplyAgent]
       : routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds]))
     const coordinator: ProviderId | "none" = targetedReplyAgent ? "none" : rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
@@ -2574,6 +2576,7 @@ export function AgentWorkspace() {
       void saveCloud(threadId, participants, nextMessages, topicNotes, mode, coordinatorId)
       setNotice(why)
     }
+    if (targetedReplyPaused && opts?.replyTo?.agentId) { blockedRound(AGENT_NAMES[opts.replyTo.agentId] + " está en pausa. Reanúdalo para continuar esa conversación; la respuesta no se enviará a otros agentes."); return }
     if (!activeIds.length) { blockedRound(routingMode !== "manual" ? "No connected agent is available for automatic routing. Connect a provider key or choose Manual mode and switch on an agent." : pausedNow.length && participants.length ? "Todos los agentes encendidos están en pausa. Reanuda al menos uno para hablar con el equipo." : "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda."); return }
     // §246 punto 46 (Miguel): un agente sin llave NO bloquea la
     // ronda — se salta solo con aviso visible y los demás responden.
@@ -2584,7 +2587,7 @@ export function AgentWorkspace() {
     // activado no es el especialista de esto, la Sala lo dice
     // claro y ofrece activar al especialista y pasarle el trabajo
     // con FULL porque Miguel lo decide. Nada se activa solo.
-    if (routingMode === "manual" && !opts?.skipOffer && activeIds.length) {
+    if (routingMode === "manual" && !opts?.skipOffer && !targetedReplyAgent && activeIds.length) {
       const scored = scoreSpecialists(content, expertise, eligibleIds)
       const activeBest = Math.max(0, ...scored.filter((s) => activeIds.includes(s.id)).map((s) => s.score))
       const outside = scored.find((s) => !activeIds.includes(s.id) && s.score >= 4)
