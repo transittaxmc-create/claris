@@ -2308,9 +2308,14 @@ export function AgentWorkspace() {
     const manualIds = opts?.forceIds ? opts.forceIds.filter((id) => !pausedNow.includes(id)) : roundActiveIds(participants, coordinatorId, mode, pausedNow)
     const eligibleIds = PROVIDER_IDS.filter((id) => (id === "muse" || statuses[id]?.configured) && !pausedNow.includes(id))
     const rawCoordinator: ProviderId | "none" = mode === "coordinated" ? (coordinatorId === "none" ? "openai" : coordinatorId) : coordinatorId
-    const specialistIds = routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
-    const activeIds = routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds]))
-    const coordinator: ProviderId | "none" = rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
+    const targetedReplyAgent = opts?.replyTo?.agentId
+    const specialistIds = targetedReplyAgent
+      ? [targetedReplyAgent]
+      : routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId)
+    const activeIds = targetedReplyAgent
+      ? [targetedReplyAgent]
+      : routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds]))
+    const coordinator: ProviderId | "none" = targetedReplyAgent ? "none" : rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}), ...(opts?.replyTo ? { replyTo: { id: opts.replyTo.id, author: opts.replyTo.author, preview: clipDigest(opts.replyTo.content, 220), ...(opts.replyTo.agentId ? { agentId: opts.replyTo.agentId } : {}) } } : {}) }
     // §121 (2026-12-06, reporte de Miguel ~00:37 EST: «el chat no
     // funciona — estoy haciendo preguntas pero no funciona»): con la
@@ -2623,7 +2628,7 @@ export function AgentWorkspace() {
     const reply = replyTarget
     setReplyTarget(null)
     setAttachment(null)
-    if (sending) { setInput(""); await intervene(content); return }
+    if (sending) { if (reply) setReplyTarget(reply); setInput(""); await intervene(content); return }
     // §113 (Parte 1.3): the slash commands are the room's own quick
     // shortcuts — they never go out as a message to the team.
     if (content.startsWith("/") && threadFilter === "all") {
