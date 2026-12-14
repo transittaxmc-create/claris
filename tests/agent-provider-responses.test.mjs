@@ -92,7 +92,7 @@ test("group conversations can be displayed as independent side-by-side agent col
   assert.match(workspace, /participants\.map\(\(id\) => \{/)
   assert.match(workspace, /h-\[min\(68vh,760px\)\].*overflow-hidden/)
   assert.match(workspace, /columnMessages = messages\.filter/)
-  assert.match(workspace, /Enviar solo a /)
+  assert.match(workspace, /Send only to /)
 })
 
 test("messages sent from an agent column are persisted as addressed only to that agent", () => {
