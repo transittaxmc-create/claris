@@ -7,7 +7,7 @@ import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
-import { extractFullToolCalls, forcedRepoSearchQuery, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath } from "@/lib/crm/agent-full-tools"
+import { AUDIT_REPORT_ORDER, auditReportMissing, extractFullToolCalls, forcedRepoSearchQuery, isAuditInstruction, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath } from "@/lib/crm/agent-full-tools"
 import { executeFullTool, verifyFullGate } from "@/lib/crm/full-tool-executor"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
@@ -1950,6 +1950,11 @@ async function postJson(req: Request) {
       // SERVIDOR determinísticamente; el modelo no puede salir con
       // «dime qué necesitas» como resultado firmado.
       const explicitFull = isExplicitFullToolInstruction(lastUserText)
+      // §256: orden de auditoría/inventario — el turno no cierra
+      // con hallazgos repetidos ni «let me search»: reporte
+      // estructurado completo o declaración exacta de lo que falta.
+      const auditOrder = isAuditInstruction(lastUserText)
+      let auditRounds = 0
       let forcedEvidenceText = ""
       const evidenceFallback = () =>
         // §251: llave faltante = mensaje determinista del servidor
@@ -1961,7 +1966,7 @@ async function postJson(req: Request) {
           : toolEvidence.length
             ? `FULL ejecutado en servidor. Evidencia: ${toolEvidence.join(" · ")}. No se te pide ruta ni error de consola: el agente localiza y lee el repo con sus herramientas.`
             : "FAILED FULL: el agente no entregó conclusión con evidencia. No se te pide ruta ni error de consola.")
-      for (let round = 0; round < 5; round++) {
+      for (let round = 0; round < (auditOrder ? 10 : 5); round++) {
         const { text: cleanText, calls, rejectedReasons } = extractFullToolCalls(finalReply)
         const refusal =
           !calls.length &&
@@ -1972,14 +1977,21 @@ async function postJson(req: Request) {
         // forzar el modelo sigue genérico/negativa, sale la
         // evidencia determinista, nunca el saludo.
         const explicitForced = explicitFull && !calls.length && forcedRounds === 0
-        if (!calls.length && !rejectedReasons.length && !refusal && !explicitForced) {
+        // §256: auditoría incompleta sin llamadas = seguir en el
+        // mismo turno con la orden de reporte + lectura por rangos.
+        const auditMissing = auditOrder ? auditReportMissing(cleanText) : []
+        const auditForced = auditOrder && !calls.length && auditMissing.length > 0 && auditRounds < 3
+        if (!calls.length && !rejectedReasons.length && !refusal && !explicitForced && !auditForced) {
           if (explicitFull && forcedEvidenceText && (isGenericNoResultReply(cleanText) || isFullAccessRefusal(cleanText))) {
             finalReply = evidenceFallback()
           }
           break
         }
         const results: string[] = []
-        let serverOrder = ""
+        let serverOrder = auditForced
+          ? `${AUDIT_REPORT_ORDER}\nYour previous reply was NOT delivered as the audit: missing ${auditMissing.join(", ")}. Continue now with repo_read ranges and the complete structured report.\n`
+          : ""
+        if (auditForced) auditRounds++
         if (refusal || explicitForced) {
           const gate = await verifyFullGate(provider, threadId)
           if (!gate.ok) {
@@ -2067,6 +2079,15 @@ async function postJson(req: Request) {
       // servidor (ruta real + líneas), nunca «dime qué necesitas».
       if (explicitFull && forcedEvidenceText && isGenericNoResultReply(finalReply)) {
         finalReply = evidenceFallback()
+      }
+      // §256 última puerta: si tras las rondas la auditoría sigue
+      // incompleta, se declara exactamente qué falta — nunca se
+      // entrega como inventario completo lo que no lo es.
+      if (auditOrder) {
+        const missing = auditReportMissing(extractFullToolCalls(finalReply).text)
+        if (missing.length) {
+          finalReply = `${finalReply}\n\nAUDITORÍA INCOMPLETA (§256): falta ${missing.join(", ")}. Esto NO es el inventario completo; el agente debe seguir leyendo por rangos (repo_read startLine/endLine) hasta completar.`
+        }
       }
     }
     if (finalReply.includes("copiloto-action")) {

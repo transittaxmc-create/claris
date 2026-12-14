@@ -2,7 +2,7 @@ import "server-only"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { fullAccessOn, type GrantRow } from "@/lib/crm/agent-grants"
 import { validWritePath } from "@/lib/crm/agent-actions"
-import type { FullToolCall } from "@/lib/crm/agent-full-tools"
+import { sliceRepoReadRange, type FullToolCall } from "@/lib/crm/agent-full-tools"
 import { consultGithub, consultSupabase, consultVercel, readServiceConfig, recordAgentAudit, type ServiceKeys } from "@/lib/crm/service-keys"
 import { AGENT_REGISTRY_PATHS, agentInventoryContext, extractAgentInventory, extractGrantAgentIds } from "@/lib/crm/agent-registry-inventory"
 
@@ -138,10 +138,18 @@ export async function executeFullTool(
         const out: string[] = []
         for (const p of paths) {
           const r = await consultGithub(keys, "read_file", p)
-          out.push(r.ok ? `--- ${p} ---\n${String((r.data as { content?: string }).content || "").slice(0, 9000)}` : `--- ${p}: FAILED ${r.error} ---`)
+          if (!r.ok) { out.push(`--- ${p}: FAILED ${r.error} ---`); continue }
+          // §256: lectura por rangos con evidencia de tramo. Un
+          // archivo grande ya no llega «truncado» en silencio: cada
+          // lectura dice líneas X–Y de Z y el siguiente tramo exacto.
+          const range = sliceRepoReadRange(String((r.data as { content?: string }).content || ""), args)
+          const next = range.nextStartLine
+            ? `nextStartLine=${range.nextStartLine} (sigue leyendo repo_read {paths:["${p}"], startLine:${range.nextStartLine}} hasta completar)`
+            : "COMPLETO (nextStartLine=null)"
+          out.push(`--- ${p} · líneas ${range.startLine}–${range.endLine} de ${range.totalLines} · ${next} ---\n${range.text}`)
         }
         audit("read", `FULL repo_read: ${paths.join(", ")}`)
-        return `OK repo_read (live):\n${out.join("\n")}`.slice(0, 24000)
+        return `OK repo_read (live):\n${out.join("\n")}`
       }
       case "repo_write":
       case "repo_write_main": {

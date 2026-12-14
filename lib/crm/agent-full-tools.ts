@@ -226,10 +226,87 @@ export function forcedRepoSearchQuery(instruction: string, refusal = ""): string
   return unique.length ? unique.join(" ") : "agent_threads"
 }
 
+/**
+ * §256 (Miguel 2026-12-13 22:27 EST: «no están respondiendo como
+ * deben»): repo_read cortaba a 9.000 caracteres sin decir el tramo
+ * — mensajes.tsx (120.839 bytes) llegaba truncado y la auditoría
+ * salía parcial, repetida o «let me search» sin reporte. Ahora:
+ * lectura por rangos de líneas con evidencia de tramo y siguiente
+ * tramo exacto, y una orden de auditoría/inventario solo cierra
+ * con el reporte estructurado completo o declarando qué falta.
+ */
+export type RepoReadRange = { startLine: number; endLine: number; totalLines: number; nextStartLine: number | null; text: string }
+
+export function sliceRepoReadRange(
+  content: string,
+  opts: { startLine?: unknown; endLine?: unknown; offset?: unknown; limit?: unknown } = {},
+  maxChars = 9000,
+): RepoReadRange {
+  const lines = String(content || "").split("\n")
+  const totalLines = lines.length
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : null)
+  let start = num(opts.startLine) ?? (num(opts.offset) !== null ? (num(opts.offset) as number) + 1 : 1)
+  start = Math.min(Math.max(1, start), Math.max(1, totalLines))
+  let end = num(opts.endLine) ?? (num(opts.limit) !== null ? start + Math.max(1, num(opts.limit) as number) - 1 : start + 399)
+  end = Math.min(Math.max(start, end), totalLines)
+  // Corte alineado a líneas: nunca media línea, nunca perder ni
+  // duplicar — nextStartLine es exactamente la línea siguiente.
+  let chars = 0
+  let actualEnd = start - 1
+  for (let i = start; i <= end; i++) {
+    const len = lines[i - 1].length + 1
+    if (actualEnd >= start && chars + len > maxChars) break
+    chars += len
+    actualEnd = i
+  }
+  if (actualEnd < start) actualEnd = start
+  const text = lines.slice(start - 1, actualEnd).join("\n")
+  return {
+    startLine: start,
+    endLine: actualEnd,
+    totalLines,
+    nextStartLine: actualEnd < totalLines ? actualEnd + 1 : null,
+    text,
+  }
+}
+
+const AUDIT_RE = /\b(auditor[ií]a|audita|auditar|inventario|reacer|rehacer|re-?hacer|pixel (by|por) pixel|p[ií]xel)\b/i
+
+/** Orden de auditoría/inventario de Miguel este turno. */
+export function isAuditInstruction(text: string): boolean {
+  return AUDIT_RE.test(String(text || ""))
+}
+
+const AUDIT_SECTIONS: Array<{ name: string; re: RegExp }> = [
+  { name: "Hecho (con evidencia)", re: /\bhecho\b/i },
+  { name: "No hecho", re: /\bno hecho\b/i },
+  { name: "Defectos con causa", re: /\bdefecto/i },
+  { name: "Corrección", re: /\bcorrecci[oó]n\b/i },
+  { name: "Verificación", re: /\bverificaci[oó]n\b/i },
+  { name: "Sugerencias", re: /\bsugerencia/i },
+]
+const SEARCH_ONLY_RE = /\b(let me search|voy a buscar|d[eé]jame buscar|let me (check|look|read)|voy a (revisar|leer|verificar))\b/i
+
+/** Qué le falta a una respuesta para ser el inventario completo
+ *  que Miguel ordenó. [] = reporte estructurado completo. */
+export function auditReportMissing(reply: string): string[] {
+  const t = String(reply || "")
+  const missing = AUDIT_SECTIONS.filter((s) => !s.re.test(t)).map((s) => s.name)
+  if (SEARCH_ONLY_RE.test(t) && missing.length) missing.unshift("resultado (cerró buscando, sin reporte)")
+  if (t.trim().length < 400 && missing.length) missing.unshift("reporte amplio (respuesta demasiado corta para un inventario)")
+  return missing
+}
+
+export const AUDIT_REPORT_ORDER =
+  "SERVER ORDER (§256 auditoría/inventario): Miguel ordenó el inventario amplio pixel por pixel. " +
+  "Read the COMPLETE file by ranges with repo_read {paths:[...], startLine, endLine} — every result names its range (lines X–Y of Z) and nextStartLine; keep reading ranges in this same turn until nextStartLine is null. " +
+  "Deliver the structured report in THIS reply: Pantalla/funciones/botones/lógica · Hecho (con evidencia de tramo leído este turno) · No hecho · Defectos (cada uno: causa / corrección / verificación) · Sugerencias propias. " +
+  "Never repeat findings from earlier turns as a new audit, never close with 'let me search' and no report. If a range still cannot be read, declare exactly which lines are missing and why."
+
 export const FULL_TOOLS_PROMPT = [
   "FULL REAL ACCESS IS ON for you (Miguel opened your FULL switch). You are NOT a dummy chat: the server gives you real tools and executes them with master keys that never reach you.",
   "To use a tool, end your reply with fenced blocks, one per call, max 4:",
   "```copiloto-tool\n{\"tool\":\"repo_search\",\"args\":{\"query\":\"FULL_ACCESS_TOOLS\"}}\n```",
-  "Tools: registry {} (agent inventory with IDs/grants) · repo_search {query} · repo_tree {path?} · repo_read {paths:[...]} (real file contents, never ask Miguel for a path — search first) · repo_write {files:[{path,content}],message,branch?} (complete files, one commit to a review branch + PR; requires Miguel's work instruction this turn) · repo_write_main {files:[{path,content}],message} (commit DIRECTLY to main; ONLY if Miguel authorized publishing/subir a main this turn — Vercel production deploy then triggers from main) · ci_status {pr} · compile_status {pr} (CI checks/jobs = compile+tests evidence; Vercel build logs via vercel_logs) · pr_merge {pr} (ONLY if Miguel authorized publishing this work) · vercel_deployments {} · vercel_logs {deploymentId} · vercel_deploy {ref} (publish authorization required) · supabase_tables {} · supabase_query {table,limit} · supabase_write {table,op:insert|update|delete,row?,match?} (work instruction required).",
+  "Tools: registry {} (agent inventory with IDs/grants) · repo_search {query} · repo_tree {path?} · repo_read {paths:[...], startLine?, endLine?} (real file contents BY LINE RANGE: result names lines X–Y of Z and nextStartLine — for large files keep reading ranges until nextStartLine is null; never ask Miguel for a path — search first) · repo_write {files:[{path,content}],message,branch?} (complete files, one commit to a review branch + PR; requires Miguel's work instruction this turn) · repo_write_main {files:[{path,content}],message} (commit DIRECTLY to main; ONLY if Miguel authorized publishing/subir a main this turn — Vercel production deploy then triggers from main) · ci_status {pr} · compile_status {pr} (CI checks/jobs = compile+tests evidence; Vercel build logs via vercel_logs) · pr_merge {pr} (ONLY if Miguel authorized publishing this work) · vercel_deployments {} · vercel_logs {deploymentId} · vercel_deploy {ref} (publish authorization required) · supabase_tables {} · supabase_query {table,limit} · supabase_write {table,op:insert|update|delete,row?,match?} (work instruction required).",
   "The server runs your tools and returns verified TOOL RESULTS in the next turn of this same request; then you continue: read evidence, fix errors in a loop (write → compile_status/ci_status → correct → repo_write_main/pr_merge + vercel_deploy only with Miguel's publish word), and only claim done with commit/PR/check/deployment evidence. Never say you have no code access while FULL is on — use the tools. If a tool result says DENIED with a cause, report that exact cause; never invent access or results.",
 ].join("\n")
