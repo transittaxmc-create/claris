@@ -309,3 +309,16 @@ test("§111 cableado: cada vista con su salida y avatar → actividad de ese age
   // La franja vieja de actividad sin salida propia ya no existe.
   assert.ok(!workspace.includes("max-h-[45vh]"), "the old exit-less activity strip is gone")
 })
+
+test("§253 nada se sobrepone a la conversación (foto Miguel 22:01)", () => {
+  // Relevo/notice ≤15dvh encogible con scroll propio; brief ≤18dvh;
+  // fijados ≤12dvh. Ninguna franja tapa ni aplasta la conversación.
+  for (const needle of [
+    "max-h-[15dvh] min-h-0 shrink",
+    "max-h-[18dvh] min-h-0 shrink",
+    "max-h-[12dvh] shrink-0 overflow-y-auto",
+  ]) {
+    assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§253): " + needle)
+  }
+  assert.ok(!workspace.includes("max-h-[30dvh]"), "la franja de relevo de 30dvh que tapaba la conversación ya no existe")
+})

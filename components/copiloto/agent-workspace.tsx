@@ -3172,8 +3172,8 @@ export function AgentWorkspace() {
             <div className="shrink-0 px-3 pt-2 sm:px-6">
               <div className="mx-auto w-full max-w-[1400px]">
                 <div className="mb-1 flex items-center gap-2 px-1">
-                  <input value={topicSearch} onChange={(event) => setTopicSearch(event.target.value)} placeholder="Search topics" aria-label="Search topics" className="min-h-11 min-w-0 flex-1 rounded-2xl border-2 border-slate-300 bg-white px-4 text-[18px] font-semibold text-slate-900 outline-none placeholder:font-medium placeholder:text-slate-500 focus:border-[#F5C518]" />
-                  <button type="button" onClick={newConversation} disabled={sending} className="min-h-11 shrink-0 rounded-full bg-[#F5C518] px-3 text-[15px] font-extrabold text-[#0B2A4A] disabled:opacity-50">＋ New topic</button>
+                  <input value={topicSearch} onChange={(event) => setTopicSearch(event.target.value)} placeholder="Search topics" aria-label="Search topics" className="min-h-9 min-w-0 flex-1 rounded-2xl border-2 border-slate-300 bg-white px-4 text-[16px] font-semibold text-slate-900 outline-none placeholder:font-medium placeholder:text-slate-500 focus:border-[#F5C518]" />
+                  <button type="button" onClick={newConversation} disabled={sending} className="min-h-9 shrink-0 rounded-full bg-[#F5C518] px-3 text-[15px] font-extrabold text-[#0B2A4A] disabled:opacity-50">＋ New topic</button>
                 </div>
                 {(topicSearch.trim() || messages.length === 0) && historyTopics.length > 1 && <div className="flex max-h-[76px] flex-wrap gap-2 overflow-y-auto pb-1">
                   {historyTopics.filter((topic) => !topicSearch.trim() || topic.title.toLowerCase().includes(topicSearch.trim().toLowerCase())).map((topic) => (
@@ -3190,7 +3190,7 @@ export function AgentWorkspace() {
               </div>
             </div>
           )}
-          <div className={"max-h-[25dvh] shrink-0 overflow-y-auto px-3 pt-2 sm:px-6" + (panelsOpen ? "" : " hidden")}>
+          <div className={"max-h-[18dvh] min-h-0 shrink overflow-y-auto px-3 pt-2 sm:px-6" + (panelsOpen ? "" : " hidden")}>
             <div className="mx-auto w-full max-w-[1400px] rounded-2xl p-4" style={{ background: "linear-gradient(135deg, #10355F, #0C2748)", borderLeft: "6px solid #F5C518", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.07)" }}>
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
                 <Pin size={15} className="text-[#F5C518]" />
@@ -3220,7 +3220,7 @@ export function AgentWorkspace() {
               one takes the thread to that message; the × takes the
               pin off. */}
           {pinnedMessages.length > 0 && threadFilter === "all" && (
-            <div className="shrink-0 px-3 pt-3 sm:px-6">
+            <div className="max-h-[12dvh] shrink-0 overflow-y-auto px-3 pt-3 sm:px-6">
               <div className="mx-auto w-full max-w-[1400px] rounded-2xl border border-[#F5C518]/35 bg-[#F5C518]/[0.06] p-3">
                 <div className="mb-2 flex items-center gap-2">
                   <Pin size={13} className="text-[#F5C518]" />
@@ -3275,8 +3275,9 @@ export function AgentWorkspace() {
                   inside the Live Activity full screen instead. */}
               {openDoc && <div className="hidden min-h-0 flex-1 flex-col p-3 sm:p-4 xl:flex">{renderDocEditor()}</div>}
               {/* Claude UX 2026-12-13: relevo + aviso FUERA del scroll, franja fija visible sobre la conversación; dentro del scroll quedaban arriba y Miguel abajo no los veía. */}
+              {/* §253 (foto Miguel 22:01 «la pantalla se sobrepone una a otra»): relevo/notice en franja ≤15dvh con scroll propio y encogible; nunca tapa ni aplasta la conversación. */}
               {(handoffCard || notice) && (
-                <div className="max-h-[30dvh] shrink-0 space-y-1.5 overflow-y-auto px-3 pt-2 sm:px-6">
+                <div className="max-h-[15dvh] min-h-0 shrink space-y-1.5 overflow-y-auto px-3 pt-2 sm:px-6">
                   {notice && <div className="mx-auto max-w-[1240px] 2xl:max-w-[1680px] rounded-xl border border-amber-300 bg-amber-50 p-3 text-[15px] leading-6 text-amber-900">{notice}</div>}
                   {handoffCard && (
                     <div className="mb-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 shadow-sm" aria-label={"Relevo de " + AGENT_NAMES[handoffCard.agentId]}>
@@ -3285,7 +3286,7 @@ export function AgentWorkspace() {
                         <button type="button" onClick={() => setHandoffCard(null)} aria-label="Cerrar cuadrito de relevo" className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[14px] font-bold text-slate-600 ring-1 ring-slate-200">Cerrar</button>
                       </div>
                       {handoffCard.lines.map((line, i) => (
-                        <div key={i} className="text-[15px] font-semibold leading-6 text-sky-900">{line}</div>
+                        <div key={i} className="text-[14px] font-semibold leading-5 text-sky-900">{line}</div>
                       ))}
                     </div>
                   )}
