@@ -2554,6 +2554,8 @@ export function AgentWorkspace() {
     const specialistIds = replyOnlyIds || (routingMode === "manual" ? manualIds : routeSpecialists(content, expertise, eligibleIds, routingMode, coordinatorId))
     const activeIds = replyOnlyIds || (routingMode === "manual" ? specialistIds : Array.from(new Set([...(rawCoordinator !== "none" && eligibleIds.includes(rawCoordinator) ? [rawCoordinator] : []), ...specialistIds])))
     const coordinator: ProviderId | "none" = rawCoordinator !== "none" && activeIds.includes(rawCoordinator as ProviderId) ? rawCoordinator : "none"
+    // A targeted reply narrows delivery, not the saved room roster.
+    const persistedParticipants = opts?.replyTo?.agentId ? Array.from(new Set([...participants, ...activeIds])) : activeIds
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, time: timeLabel(), ...(opts?.attachment ? { attachment: opts.attachment } : {}), ...(opts?.replyTo ? { replyTo: opts.replyTo } : {}) }
     // §121 (2026-12-06, reporte de Miguel ~00:37 EST: «el chat no
     // funciona — estoy haciendo preguntas pero no funciona»): con la
