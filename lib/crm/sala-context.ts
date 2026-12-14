@@ -145,3 +145,56 @@ export function handoffCardLines(input: HandoffInput): string[] {
     "Continúa el proyecto donde quedó, sin empezar de cero y sin pedirte ruta ni contexto.",
   ]
 }
+
+// §250 (Miguel 2026-12-13 20:46 EST): escribió «Hi» en un hilo con
+// historial/memo grande y DeepSeek murió en 2s con «Invalid or
+// oversized conversation» — el bloque de contexto (brief + memo +
+// notas + resumen + historial + relevo) pasaba de 12.000 caracteres
+// y el servidor rechazaba ANTES del proveedor. Regla: un mensaje
+// corto nunca se rechaza por historial largo. El contexto rápido se
+// recorta solo a ≤6.000 caracteres: se conserva el mensaje actual,
+// la cabeza del contexto (brief, decisiones, pendientes) y la cola
+// reciente; cae el medio viejo. El historial completo sigue en el
+// hilo guardado, no se pierde nada del registro.
+export const SALA_FAST_CONTEXT_BUDGET = 6000
+const SALA_TRIM_MARKER = "\n…[contexto recortado por tamaño — el historial completo queda en el hilo]…\n"
+
+export function trimSalaText(text: string, budget: number): string {
+  if (text.length <= budget) return text
+  if (budget <= SALA_TRIM_MARKER.length + 20) return text.slice(0, Math.max(0, budget))
+  const room = budget - SALA_TRIM_MARKER.length
+  const head = Math.ceil(room * 0.55)
+  return text.slice(0, head) + SALA_TRIM_MARKER + text.slice(text.length - (room - head))
+}
+
+export function trimSalaConversation<T extends { role: string; content: string }>(messages: T[], budget = SALA_FAST_CONTEXT_BUDGET): T[] {
+  const valid = messages.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+  if (!valid.length) return []
+  const total = valid.reduce((t, m) => t + m.content.length, 0)
+  if (total <= budget) return valid.map((m) => ({ ...m }))
+  const last = valid[valid.length - 1]
+  const prior = valid.slice(0, -1)
+  // El mensaje actual manda: se conserva entero salvo que él solo
+  // pase casi todo el presupuesto (ahí se recorta su medio).
+  const lastBudget = prior.length ? Math.min(last.content.length, Math.max(500, Math.floor(budget * 0.6))) : budget
+  const keptLast = { ...last, content: trimSalaText(last.content, lastBudget) }
+  let remaining = budget - keptLast.content.length
+  if (!prior.length || remaining <= 0) return [keptLast]
+  if (prior.length === 1) {
+    return [{ ...prior[0], content: trimSalaText(prior[0].content, remaining) }, keptLast]
+  }
+  // Muchos mensajes: cabeza del primero (notas/brief) + los más
+  // recientes hacia atrás; los viejos del medio caen.
+  const firstBudget = Math.min(prior[0].content.length, Math.floor(remaining * 0.3))
+  const head = { ...prior[0], content: trimSalaText(prior[0].content, firstBudget) }
+  remaining -= head.content.length
+  const tail: T[] = []
+  for (let i = prior.length - 1; i >= 1 && remaining > 0; i--) {
+    const cap = Math.min(prior[i].content.length, 900, remaining)
+    if (cap < 40) break
+    const kept = { ...prior[i], content: trimSalaText(prior[i].content, cap) }
+    tail.unshift(kept)
+    remaining -= kept.content.length
+  }
+  return [head, ...tail, keptLast]
+}

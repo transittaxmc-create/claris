@@ -13,6 +13,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { buildSalaBridgeRequestRow } from "@/lib/crm/sala-bridge"
 import { buildCrmPanelContextText, isPanelReservationIntent, PANEL_RESERVATION_MODE_INSTRUCTION, type PanelReservationDraft } from "@/lib/crm/panel-reservation"
+import { trimSalaConversation, trimSalaText } from "@/lib/crm/sala-context"
 
 export const runtime = "nodejs"
 // 300 (no 30): el adaptador de Antigravity (§84) arranca la tarea en
@@ -805,12 +806,13 @@ async function answerWithAntigravity(opts: {
 async function handlePost(req: Request) {
   const start = Date.now()
   try {
-    const { messages, context, image, provider, agentId, research, scopedThread, threadId, agentMode, isCoordinator, localOnly: localOnlyRaw, topicMemory, metaModel } = await req.json()
+    const { messages: rawMessages, context, image, provider, agentId, research, scopedThread, threadId, agentMode, isCoordinator, localOnly: localOnlyRaw, topicMemory, metaModel } = await req.json()
     let localOnly = localOnlyRaw // §246 proveedor primero: si el hilo ya existe en nube, el turno entra con contexto FULL aunque el cliente no esperó la cáscara
 
     // Agent-workspace requests must be authenticated. Keep the legacy
     // accounting assistant (which sends no provider field) unchanged.
     let topicMemoryText = ""
+    let messages: Array<{ role: string; content: string }> = Array.isArray(rawMessages) ? rawMessages : []
     if (provider !== undefined && provider !== null) {
       const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "muse", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind", "meta"]
       if (typeof provider !== "string" || !allowedProviders.includes(provider)) {
@@ -825,19 +827,20 @@ async function handlePost(req: Request) {
       if (authError || !userId) {
         return NextResponse.json({ error: "Sign in to use the AI Team workspace" }, { status: 401 })
       }
-      if (
-        !Array.isArray(messages) ||
-        messages.length === 0 ||
-        messages.length > 80 ||
-        messages.some((m: any) =>
-          !m ||
-          (m.role !== "user" && m.role !== "assistant") ||
-          typeof m.content !== "string" ||
-          m.content.length > 12000
-        ) ||
-        messages.reduce((total: number, m: any) => total + (typeof m?.content === "string" ? m.content.length : 0), 0) > 120000
-      ) {
-        return NextResponse.json({ error: "Invalid or oversized conversation" }, { status: 400 })
+      // §250 (Miguel 2026-12-13 20:46 EST): «Hi» en hilo largo moría
+      // aquí con «Invalid or oversized conversation» porque el
+      // bloque de contexto pasaba de 12.000. Nunca rechazar por
+      // tamaño: el servidor recorta el contexto rápido a ≤6.000
+      // (mensaje actual + brief/decisiones/pendientes + cola
+      // reciente) y sigue al proveedor, para TODOS los agentes.
+      // Solo estructura inválida (sin mensajes utilizables) es 400.
+      if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+        return NextResponse.json({ error: "Invalid conversation" }, { status: 400 })
+      }
+      const isClosingSummary = rawMessages.some((m: any) => typeof m?.content === "string" && m.content.includes("[CLOSING SUMMARY"))
+      messages = trimSalaConversation(rawMessages, isClosingSummary ? 30000 : undefined)
+      if (!messages.length) {
+        return NextResponse.json({ error: "Invalid conversation" }, { status: 400 })
       }
 
       if (scopedThread === true) {
@@ -851,8 +854,8 @@ async function handlePost(req: Request) {
           if (eincluded) {
             localOnly = false
             const enotes = etm.notes
-            if (typeof enotes === "string") topicMemoryText = enotes.slice(0, 8000)
-          } else if (typeof topicMemory === "string") topicMemoryText = topicMemory.slice(0, 8000)
+            if (typeof enotes === "string") topicMemoryText = trimSalaText(enotes, 2000)
+          } else if (typeof topicMemory === "string") topicMemoryText = trimSalaText(topicMemory, 2000)
         }
         if (localOnly !== true && topicMemoryText === "") {
           const { data: thread, error: threadError } = await supabase
@@ -870,7 +873,7 @@ async function handlePost(req: Request) {
             return NextResponse.json({ error: "This agent is not included in the topic" }, { status: 403 })
           }
           const notes = thread.topic_memory && typeof thread.topic_memory === "object" ? (thread.topic_memory as Record<string, unknown>).notes : null
-          if (typeof notes === "string") topicMemoryText = notes.slice(0, 8000)
+          if (typeof notes === "string") topicMemoryText = trimSalaText(notes, 2000)
         }
       }
     }

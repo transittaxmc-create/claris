@@ -11,7 +11,7 @@ import { compareVersion } from "@/lib/version-check"
 import { mergeThreadMessages } from "@/lib/crm/sala-message-merge"
 import { chooseInitialSalaThread, isSalaConversationMessage, salaUserMessageOrigin } from "@/lib/crm/sala-message-visibility"
 import { DEFAULT_SPECIALTIES, routeSpecialists, scoreSpecialists, type ExpertiseMap, type RoutingMode } from "@/lib/crm/sala-expertise-routing"
-import { buildHandoffPacket, buildSalaContextBlock, buildSalaMemo, handoffCardLines, salaHistoryLines, salaMemoText } from "@/lib/crm/sala-context"
+import { buildHandoffPacket, buildSalaContextBlock, buildSalaMemo, handoffCardLines, salaHistoryLines, salaMemoText, trimSalaConversation } from "@/lib/crm/sala-context"
 import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } from "@/lib/crm/sala-switches"
 
 type ProviderId = "meta" | "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
@@ -2146,10 +2146,11 @@ export function AgentWorkspace() {
       roster: participants.map((pid) => ({ name: AGENT_NAMES[pid], full: fullOn(pid), role: agentRoles[pid] || "trabaja" })),
       agentNames: AGENT_NAMES,
     })
-    return [
+    // §250: contexto rápido ≤6.000 — un «Hi» nunca muere por historial largo
+    return trimSalaConversation([
       { role: "user", content: context },
       { role: "user", content: userText },
-    ]
+    ])
   }
 
   // §90: the designated agent for the closing summary — Miguel's pick
@@ -2638,10 +2639,10 @@ export function AgentWorkspace() {
       roster: [{ name: AGENT_NAMES[agent], full: fullOn(agent) }],
       agentNames: AGENT_NAMES,
     })
-    const payload: Array<{ role: string; content: string }> = [
+    const payload: Array<{ role: string; content: string }> = trimSalaConversation([
       { role: "user", content: context },
       { role: "user", content },
-    ]
+    ])
     let nextMessages = [...messages, userMessage]
     setMessages(nextMessages)
     saveLocal(threadId, nextMessages)
