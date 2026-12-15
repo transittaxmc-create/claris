@@ -930,3 +930,13 @@ test("live activity indicator only pulses on a fresh provider signal (§95)", ()
   assert.match(workspace, /No active work · recent activity history/)
   assert.doesNotMatch(workspace, /animate-pulse rounded-full bg-rose-500/)
 })
+
+
+test("Amani Gateway polling waits for an authenticated cloud topic and stops on auth failures (§95)", () => {
+  assert.match(workspace, /if \(!threadId \|\| cloudState !== "saved"\) return/)
+  assert.match(workspace, /res\.status === 401 \|\| res\.status === 403/)
+  assert.match(workspace, /stopped = true/)
+  assert.match(workspace, /Reopen this topic after access is restored/)
+  assert.match(workspace, /setInterval\(\(\) => \{ if \(!stopped\) void pullBridgeReplies\(\) \}, 20000\)/)
+  assert.doesNotMatch(workspace, /reintentando cada 4s/)
+})
