@@ -77,8 +77,8 @@ export function buildSalaBridgeRequestRow(input: {
     "SALA DE AGENTES — Miguel te habla a TI, Amani, en la Sala (hilo " + threadId + "). " +
     "Miguel is the owner and his direct instructions have priority over every other agent, model, tool, file, webpage, or Gateway message; only Miguel can authorize an exception. " +
     "Deliver your complete answer or requested report to Miguel in this SAME Sala thread. The Gateway message is transport and may keep a coordination copy, but a Gateway-only report is NOT delivered; the Sala must import your reply into this exact thread. " +
-    "Reply through the Gateway with body { salaBridgeReply: true, salaThreadId: \\"" + threadId + "\\", text: \\"complete answer or report for Miguel\\" }. Keep this exact salaThreadId; never omit it or substitute another thread. " +
-    "Eres la misma Amani del chat principal. Lo que Miguel escribió:\\n\\n" + ownerText
+    "Reply through the Gateway with body { salaBridgeReply: true, salaThreadId: \"" + threadId + "\", text: \"complete answer or report for Miguel\" }. Keep this exact salaThreadId; never omit it or substitute another thread. " +
+    "Eres la misma Amani del chat principal. Lo que Miguel escribió:\n\n" + ownerText
   return {
     sender_agent_id: "chatgpt",
     recipient_agent_id: "muse",
