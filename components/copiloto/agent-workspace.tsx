@@ -1638,9 +1638,12 @@ export function AgentWorkspace() {
   // Copiloto completamente. Encendido enciende las cuatro
   // herramientas a la vez; apagado, nada. Sin switches sueltos.
   const FULL_TOOLS = ["github.write", "github.read", "github.search", "github.ci", "github.merge", "vercel.deployments.read", "vercel.logs.read", "vercel.deploy", "supabase.schema.read", "supabase.query", "supabase.write"]
-  // FULL is ON only when every current capability is granted.
-  // Legacy four-tool rows must never make a partially granted agent look fully enabled.
-  const fullOn = (agentId: ProviderId) => FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true)
+  // The executor recognizes the complete canonical four-row bundle as FULL;
+  // partial legacy grants never count. Prefer all 11 explicit grants when present.
+  const LEGACY_FULL_TOOLS = ["github.write", "github.read", "vercel.deployments.read", "supabase.schema.read"]
+  const fullOn = (agentId: ProviderId) =>
+    FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true) ||
+    LEGACY_FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true)
   const setFullAccess = async (agentId: ProviderId, enabled: boolean) => {
     if (!grantThreadId) {
       // §252: nunca silencio — si no hay tema guardado, el switch
@@ -3037,7 +3040,7 @@ export function AgentWorkspace() {
   // como el evento lo trae). Sin movimiento real no se inventa:
   // dice que espera el primer paso. Quieto = no trabaja.
   const lastMovement = (id: ProviderId) => [...messages].reverse().find((m) => m.role === "event" && (m.eventAgentId === id || m.eventSource === AGENT_NAMES[id]))?.content || ""
-  const isFull = (id: ProviderId) => FULL_TOOLS.every((k) => permissions[`${id}:${k}`] === true)
+  const isFull = (id: ProviderId) => FULL_TOOLS.every((k) => permissions[`${id}:${k}`] === true) || LEGACY_FULL_TOOLS.every((k) => permissions[`${id}:${k}`] === true)
   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant")
   // §231: Amani (muse) responde por el Gateway, no en la llamada:
   // si su turno se depositó y aún no cae su respuesta firmada, la
