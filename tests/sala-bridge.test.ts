@@ -73,6 +73,7 @@ test("wiring: muse turn deposits to Gateway (no Gemini), workspace imports repli
   const aiChat = readFileSync(new URL("../app/api/ai-chat/route.ts", import.meta.url), "utf8")
   assert.match(aiChat, /OWNER AUTHORITY IS ABSOLUTE/)
   assert.match(aiChat, /REPORT DELIVERY IS TO MIGUEL/)
+  assert.match(aiChat, /geminiServiceContext \+ FAST_RESPONSE_FORM/)
   assert.match(aiChat, /complete result as an assistant reply in this exact same thread/)
   assert.match(aiChat, /Gateway delivery is never completion/)
   const museBlock = aiChat.slice(aiChat.indexOf('if (provider === "muse")'), aiChat.indexOf('const apiKey = await getBuiltInAgentKey("gemini")'))
