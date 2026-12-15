@@ -940,3 +940,11 @@ test("Amani Gateway polling waits for an authenticated cloud topic and stops on 
   assert.match(workspace, /setInterval\(\(\) => \{ if \(!stopped\) void pullBridgeReplies\(\) \}, 20000\)/)
   assert.doesNotMatch(workspace, /reintentando cada 4s/)
 })
+
+
+test("live activity summary counts response generation and waiting separately from agent-reported work (§95)", () => {
+  assert.match(workspace, /"Generando respuesta": 0, "Esperando respuesta": 0/)
+  assert.match(workspace, /generating responses · .*waiting for provider/)
+  assert.match(workspace, /reported edits · .*reported reads · .*reported tests/)
+  assert.match(workspace, /replies posted/)
+})
