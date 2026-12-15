@@ -45,7 +45,7 @@ export async function POST(req: Request) {
         const d: any = await r.json().catch(() => null)
         const reply = d?.candidates?.[0]?.content?.parts?.map((p: any) => typeof p?.text === "string" ? p.text : "").join("") || ""
         const ok = r.ok && !!reply.trim()
-        return NextResponse.json({ provider, tested: true, ok, route: "gemini-direct", requestedModel: model, responseModel: model, elapsedMs: Date.now() - started, ...(ok ? {} : { error: "HTTP " + r.status || "empty_response" }) }, { status: ok ? 200 : 502 })
+        return NextResponse.json({ provider, tested: true, ok, route: "gemini-direct", requestedModel: model, responseModel: model, elapsedMs: Date.now() - started, ...(ok ? {} : { error: r.ok ? "empty_response" : "HTTP " + r.status }) }, { status: ok ? 200 : 502 })
       } catch {
         return NextResponse.json({ provider, tested: true, ok: false, route: "gemini-direct", requestedModel: "gemini-3.5-flash-lite", responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
       }
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
         const d: any = await r.json().catch(() => null)
         const reply = Array.isArray(d?.content) ? d.content.filter((b: any) => b?.type === "text").map((b: any) => b.text || "").join("") : ""
         const ok = r.ok && !!reply.trim()
-        return NextResponse.json({ provider, tested: true, ok, route: "anthropic-direct", requestedModel: model, responseModel: d?.model || null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: "HTTP " + r.status || "empty_response" }) }, { status: ok ? 200 : 502 })
+        return NextResponse.json({ provider, tested: true, ok, route: "anthropic-direct", requestedModel: model, responseModel: d?.model || null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: r.ok ? "empty_response" : "HTTP " + r.status }) }, { status: ok ? 200 : 502 })
       } catch {
         return NextResponse.json({ provider, tested: true, ok: false, route: "anthropic-direct", requestedModel: "claude-sonnet-5-5", responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
       }
@@ -81,7 +81,7 @@ export async function POST(req: Request) {
         const d: any = await r.json().catch(() => null)
         const reply = Array.isArray(d?.message?.content) ? d.message.content.filter((b: any) => b?.type === "text").map((b: any) => b.text || "").join("") : ""
         const ok = r.ok && !!reply.trim()
-        return NextResponse.json({ provider, tested: true, ok, route: "cohere-v2", requestedModel: model, responseModel: d?.model || null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: "HTTP " + r.status || "empty_response" }) }, { status: ok ? 200 : 502 })
+        return NextResponse.json({ provider, tested: true, ok, route: "cohere-v2", requestedModel: model, responseModel: d?.model || null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: r.ok ? "empty_response" : "HTTP " + r.status }) }, { status: ok ? 200 : 502 })
       } catch {
         return NextResponse.json({ provider, tested: true, ok: false, route: "cohere-v2", requestedModel: COHERE_PACKAGE[0]?.id || null, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
       }
@@ -99,7 +99,7 @@ export async function POST(req: Request) {
         const d: any = await r.json().catch(() => null)
         const reply = d?.choices?.[0]?.message?.content
         const ok = r.ok && typeof reply === "string" && !!reply.trim()
-        return NextResponse.json({ provider, tested: true, ok, route: "cloudflare-workers-ai", requestedModel: model, responseModel: d?.model || null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: "HTTP " + r.status || "empty_response" }) }, { status: ok ? 200 : 502 })
+        return NextResponse.json({ provider, tested: true, ok, route: "cloudflare-workers-ai", requestedModel: model, responseModel: d?.model || null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: r.ok ? "empty_response" : "HTTP " + r.status }) }, { status: ok ? 200 : 502 })
       } catch {
         return NextResponse.json({ provider, tested: true, ok: false, route: "cloudflare-workers-ai", requestedModel: CLOUDFLARE_FREE_PACKAGE[0]?.id || null, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
       }
