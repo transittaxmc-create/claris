@@ -11,7 +11,7 @@
  * is generous on purpose: a missed toll is a lost deduction, while a false
  * positive is visible in the notes and can be deleted (everything editable).
  */
-import { TOLL_PLAZAS_2026, type TollPlaza } from "./toll-plazas-2026"
+import { TOLL_PLAZAS_2026, type TollPlaza } from "./toll-plazas-2026.ts"
 
 export function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000
@@ -201,4 +201,79 @@ export function suggestRouteToll(pickup: string | undefined, dropoff: string | u
   const amount = rateFor(plaza, when ?? new Date())
   if (amount == null) return null
   return { plazaName, amount }
+}
+
+// §272 (Miguel, 2026-12-15 11:46 EST): «si no lo puse y lo detectó, que
+// lo ponga». El toll detectado por la ruta YA NO se pregunta (§138
+// preguntaba sí/no): se COLOCA como su línea Toll, marcado visiblemente
+// «Detected from route» con plaza, monto y fuente declarada, contado en
+// la suma, y Miguel lo corrige o lo borra antes de guardar. El toll del
+// documento o el manual de Miguel manda: si ya hay un toll > 0, no se
+// coloca nada y no se duplica. Sin detección confiable no se pone nada.
+export interface DetectedRouteToll extends RouteTollSuggestion {
+  /** Fuente declarada: ruta TomTom o zonas de la ruta + tabla E-ZPass. */
+  source: string
+}
+
+function headingDeg(from: { lat: number; lng: number }, to: { lat: number; lng: number }): number {
+  const y = Math.sin(((to.lng - from.lng) * Math.PI) / 180) * Math.cos((to.lat * Math.PI) / 180)
+  const x =
+    Math.cos((from.lat * Math.PI) / 180) * Math.sin((to.lat * Math.PI) / 180) -
+    Math.sin((from.lat * Math.PI) / 180) * Math.cos((to.lat * Math.PI) / 180) * Math.cos(((to.lng - from.lng) * Math.PI) / 180)
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
+}
+
+/** Tolls que la geometría de la ruta (TomTom, ya conectado) cruza de
+ *  verdad: cada punto se chequea contra las plazas conocidas con su
+ *  radio y dirección; el monto es la tarifa E-ZPass 2026 declarada de
+ *  la plaza para la fecha/hora del viaje. Plaza sin tarifa conocida
+ *  (ticket system) NO se coloca: nunca monto inventado. */
+export function detectRouteTollsFromGeometry(
+  points: Array<{ lat: number; lng: number }>,
+  when: Date = new Date(),
+): DetectedRouteToll[] {
+  const out: DetectedRouteToll[] = []
+  const seen = new Set<string>()
+  const pts = (points || []).filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lng))
+  for (let i = 0; i < pts.length; i++) {
+    const heading = i + 1 < pts.length ? headingDeg(pts[i], pts[i + 1]) : i > 0 ? headingDeg(pts[i - 1], pts[i]) : null
+    for (const plaza of detectNewTolls(pts[i].lat, pts[i].lng, heading, seen, when)) {
+      seen.add(plaza.name)
+      const amount = rateFor(plaza, when)
+      if (amount == null || !(amount > 0)) continue
+      out.push({
+        plazaName: plaza.name,
+        amount: Math.round(amount * 100) / 100,
+        source: "TomTom route pickup→drop-off + 2026 E-ZPass rate table (estimate)",
+      })
+    }
+  }
+  return out
+}
+
+export interface PlacedRouteTolls<L> {
+  lineItems: L[]
+  added: Array<L & { note?: string }>
+}
+
+/** Coloca las líneas Toll detectadas si el documento/Miguel no traen ya
+ *  un toll > 0 (ese manda, sin duplicar). Un toll incompleto en $0 se
+ *  completa con el detectado en vez de duplicarse. */
+export function placeDetectedRouteTolls<L extends { id: string; label: string; kind: string; amount: number; note?: string }>(
+  lineItems: L[],
+  detected: DetectedRouteToll[],
+): PlacedRouteTolls<L> {
+  const lines = Array.isArray(lineItems) ? lineItems : []
+  const valid = (detected || []).filter((t) => t && t.plazaName && Number(t.amount) > 0)
+  if (!valid.length) return { lineItems: lines, added: [] }
+  if (lines.some((l) => l.kind === "toll" && Number(l.amount) > 0)) return { lineItems: lines, added: [] }
+  const base = lines.filter((l) => !(l.kind === "toll" && !(Number(l.amount) > 0)))
+  const added = valid.map((t, i) => ({
+    id: `route-detected-toll-${Date.now().toString(36)}-${i + 1}`,
+    label: t.plazaName,
+    kind: "toll",
+    amount: Math.round(Number(t.amount) * 100) / 100,
+    note: `Detected from route — ${t.source}. Not printed on the document; correct or remove before saving (§272).`,
+  })) as Array<L & { note?: string }>
+  return { lineItems: [...base, ...added], added }
 }

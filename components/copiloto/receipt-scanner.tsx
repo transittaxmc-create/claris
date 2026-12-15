@@ -13,7 +13,7 @@ import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
 import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, mergeTollNote, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
-import { suggestRouteToll, type RouteTollSuggestion } from "./toll-detect"
+import { detectRouteTollsFromGeometry, placeDetectedRouteTolls, suggestRouteToll, type DetectedRouteToll } from "./toll-detect"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
 import { scanFailureMessage } from "./scan-retry"
@@ -190,11 +190,13 @@ export function ReceiptScanner({
   const [incomeLineTexts, setIncomeLineTexts] = useState<Record<string, string>>({})
   const syncIncomeLineTexts = (lines: PlatformIncomeDraft["lineItems"]) =>
     setIncomeLineTexts(Object.fromEntries(lines.map((line) => [line.id, moneyTextFromAmount(line.amount)])))
-  // §138 (Miguel, 2026-12-09): la ruta del scan sugiere un toll que el
-  // documento NO imprime → se le pregunta en la revisión («Add the
-  // toll?»). `routeTollDone` apaga la pregunta en cuanto responde.
-  const [routeToll, setRouteToll] = useState<RouteTollSuggestion | null>(null)
-  const [routeTollDone, setRouteTollDone] = useState(false)
+  // §272 (Miguel, 2026-12-15): el toll que el documento no trae pero la
+  // ruta cruza se COLOCA solo, marcado detectado; ya no se pregunta.
+  // §272: tolls detectados por la ruta, ya COLOCADOS como línea Toll y
+  // marcados; Miguel corrige o borra antes de guardar. `routeTollCheck`
+  // declara el resultado cuando no hubo detección confiable.
+  const [routeTollDetected, setRouteTollDetected] = useState<DetectedRouteToll[]>([])
+  const [routeTollCheck, setRouteTollCheck] = useState("")
   // §131: las filas de una lista de jobs («Ready to Pay») — cada fila es
   // un viaje propio que se guarda por separado, con su job # y su neto.
   const [incomeListTrips, setIncomeListTrips] = useState<IncomeListTripRow[]>([])
@@ -323,24 +325,16 @@ export function ReceiptScanner({
   // DOCUMENTO (platformIncome, fijo al escanear), no contra los campos
   // Gross/Net/Displayed que siguen a las líneas — eso daba verde siempre,
   // hasta con un toll falso de $746 en un viaje de $50.
-  const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines }) : null
+  const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines.filter((line) => !String(line.note || "").startsWith("Detected from route")) }) : null
   const incomeSuspicious = suspiciousMoneyLines(incomeLines)
-  // §138: «SÍ» a la pregunta del toll de ruta — el toll entra como su
-  // línea TOLL y (fuera de Uber/Lyft) los totales suben por su monto.
-  const acceptRouteToll = () => {
-    if (!routeToll) return
-    const next = applyRouteTollAddition(
-      { platform: incomePlatform, lineItems: incomeLines, grossAmount: incomeGross ? parseMoneyText(incomeGross) : undefined, netAmount: incomeNet ? parseMoneyText(incomeNet) : undefined, displayedTotal: incomeDisplayed ? parseMoneyText(incomeDisplayed) : undefined },
-      routeToll,
-    )
-    setIncomeLines(next.lineItems)
-    syncIncomeLineTexts(next.lineItems)
-    setNotas((prev) => mergeTollNote(prev, next.lineItems, platformIncome?.sourceText))
-    if (next.grossAmount != null) setIncomeGross(next.grossAmount.toFixed(2))
-    if (next.netAmount != null) setIncomeNet(next.netAmount.toFixed(2))
-    if (next.displayedTotal != null) setIncomeDisplayed(next.displayedTotal.toFixed(2))
-    if (next.amountDelta > 0 && importe !== "") setImporte((Math.round((Number(importe) + next.amountDelta) * 100) / 100).toFixed(2))
-    setRouteTollDone(true)
+  // §272: borrar el toll detectado antes de guardar — la línea sale y
+  // los totales siguen a las líneas que quedan.
+  const removeDetectedToll = (lineId: string) => {
+    const next = incomeLines.filter((line) => line.id !== lineId)
+    applyIncomeLines(next)
+    syncIncomeLineTexts(next)
+    setRouteTollDetected((prev) => prev.filter((t) => !lineId.includes(t.plazaName)))
+    setRouteTollCheck("Detected toll removed by you — nothing added for the route.")
   }
   // §261 (Miguel, 2026-12-14 09:45 EST): cada línea de dinero detectada
   // tiene SU casilla editable en la revisión — Fare, Tip, Tolls,
@@ -362,7 +356,9 @@ export function ReceiptScanner({
     setNotas((prev) => mergeTollNote(prev, nextLines, platformIncome?.sourceText))
   }
   const updateIncomeLine = (id: string, patch: Partial<PlatformIncomeDraft["lineItems"][number]>) => {
-    applyIncomeLines(incomeLines.map((line) => (line.id === id ? { ...line, ...patch } : line)))
+    // §272: corregir la línea detectada la vuelve de Miguel — la marca
+    // «Detected from route» sale y su monto manda.
+    applyIncomeLines(incomeLines.map((line) => (line.id === id ? { ...line, ...patch, note: String(line.note || "").startsWith("Detected from route") ? "Corrected by Miguel at review (§272)." : line.note } : line)))
   }
   // §129 (Miguel, 2026-12-08, en vivo): GUARDAR NO SE CAZA. Tras el mejor
   // esfuerzo del escáner, ningún campo vacío o imperfecto bloquea el
@@ -675,13 +671,21 @@ export function ReceiptScanner({
         setIncomeEndTime(draft.endTime || "")
         setIncomePickup(draft.pickup || "")
         setIncomeDropoff(draft.dropoff || "")
-        // §138 (Miguel, 2026-12-09): si el documento NO imprime ningún
-        // toll pero la ruta pickup→drop-off cruza un peaje conocido, la
-        // pregunta «Add the toll?» sale en esta revisión. El toll
-        // impreso entra solo, sin preguntar; el inferido, jamás en
-        // silencio: preguntar es la forma de asegurarse.
+        // §272 (Miguel, 2026-12-15 11:46 EST): «si no lo puse y lo
+        // detectó, que lo ponga». Si el documento NO trae toll (o lo
+        // trae en $0 incompleto), la ruta pickup→drop-off se chequea:
+        // primero la ruta TomTom ya conectada (geometría contra plazas
+        // conocidas); si TomTom no responde, las zonas de la ruta con
+        // un cruce dominante conocido. El toll detectado se COLOCA como
+        // su línea Toll, marcado «Detected from route» con plaza,
+        // monto E-ZPass estimado y fuente, contado en la suma; Miguel
+        // lo corrige o lo borra antes de guardar. Toll del documento o
+        // manual manda, sin duplicar. Sin detección confiable no se
+        // pone nada y se declara en pantalla.
+        setRouteTollDetected([])
+        setRouteTollCheck("")
         const printedToll = draft.lineItems.some((line) => line.kind === "toll" && Number(line.amount) > 0)
-        if (!printedToll && draft.documentType !== "trip_list" && (draft.pickup || draft.dropoff)) {
+        if (!printedToll && draft.documentType !== "trip_list" && draft.pickup && draft.dropoff) {
           const timeText = draft.pickupTime || draft.time || ""
           const m = timeText.match(/(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/)
           const when = draft.date ? new Date(`${String(draft.date).slice(0, 10)}T12:00:00`) : new Date()
@@ -690,11 +694,54 @@ export function ReceiptScanner({
             if (m[3] && m[3].toLowerCase().startsWith("p")) hh += 12
             when.setHours(hh, Number(m[2]), 0, 0)
           }
-          setRouteToll(suggestRouteToll(draft.pickup, draft.dropoff, when))
-        } else {
-          setRouteToll(null)
+          const scanIdAtCheck = incomeScanIdRef.current
+          void (async () => {
+            let detected: DetectedRouteToll[] = []
+            try {
+              const res = await fetch("/api/crm/tomtom/route", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ waypoints: [{ address: draft.pickup }, { address: draft.dropoff }] }),
+              })
+              const data = res.ok ? await res.json().catch(() => null) : null
+              if (data && Array.isArray(data.geometry) && data.geometry.length > 1) {
+                detected = detectRouteTollsFromGeometry(data.geometry, when)
+              }
+            } catch { /* TomTom no respondió: cae a zonas de la ruta */ }
+            if (!detected.length) {
+              const zoneToll = suggestRouteToll(draft.pickup, draft.dropoff, when)
+              if (zoneToll) detected = [{ ...zoneToll, source: "route zones pickup→drop-off + 2026 E-ZPass rate table (estimate)" }]
+            }
+            if (incomeScanIdRef.current !== scanIdAtCheck || !reviewPendingRef.current) return
+            if (!detected.length) {
+              setRouteTollCheck("Route toll check: no reliable toll found for this route — nothing added.")
+              return
+            }
+            const placed = placeDetectedRouteTolls(scannedLines, detected)
+            if (!placed.added.length) return
+            let gross = draft.grossAmount
+            let net = draft.netAmount
+            let displayed = draft.displayedTotal
+            let delta = 0
+            for (const toll of detected) {
+              const next = applyRouteTollAddition(
+                { platform: draft.platform, lineItems: placed.lineItems, grossAmount: gross, netAmount: net, displayedTotal: displayed },
+                toll,
+              )
+              gross = next.grossAmount; net = next.netAmount; displayed = next.displayedTotal; delta += next.amountDelta
+            }
+            setIncomeLines(placed.lineItems)
+            syncIncomeLineTexts(placed.lineItems)
+            setRouteTollDetected(detected)
+            setNotas((prev) => mergeTollNote(prev, placed.lineItems, draft.sourceText))
+            if (gross != null) setIncomeGross(gross.toFixed(2))
+            if (net != null) setIncomeNet(net.toFixed(2))
+            if (displayed != null) setIncomeDisplayed(displayed.toFixed(2))
+            if (delta > 0) setImporte((prev) => (prev === "" ? prev : (Math.round((Number(prev) + delta) * 100) / 100).toFixed(2)))
+          })()
+        } else if (printedToll) {
+          setRouteTollCheck("Toll from the document — route detection did not add another.")
         }
-        setRouteTollDone(false)
         setIncomeDuration(draft.durationMinutes == null ? "" : String(draft.durationMinutes))
         setIncomeDistance(draft.distance == null ? "" : String(draft.distance))
         setIncomeDistanceUnit(draft.distanceUnit || "unknown")
@@ -1234,7 +1281,7 @@ export function ReceiptScanner({
                 <button
                   key={d}
                   type="button"
-                  onClick={() => { setDireccion(d); scanQueueRef.current = []; scanBatchRef.current = null; setScanBatch(null); reviewPendingRef.current = false; setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeListTrips([]); setIncomeCollapsedGroups([]); setRouteToll(null); setRouteTollDone(false); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); incomeCaptureRef.current = null; incomeScanIdRef.current = ""; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
+                  onClick={() => { setDireccion(d); scanQueueRef.current = []; scanBatchRef.current = null; setScanBatch(null); reviewPendingRef.current = false; setCategoria(d === "ingreso" ? "Other Income" : EXPENSE_CATEGORIES[0]); setNewCategory(""); setModeConfirmed(true); setPlatformIncome(null); setIncomePlatform("unknown"); setIncomeDocType("unknown"); setIncomeListTrips([]); setIncomeCollapsedGroups([]); setRouteTollDetected([]); setRouteTollCheck(""); setIncomeEvidenceRequired(false); setIncomeEvidenceReady(false); incomeCaptureRef.current = null; incomeScanIdRef.current = ""; rawFileRef.current = null; fotoHashRef.current = ""; setFoto(null); setImporte(""); setFecha(localDateKey(new Date())); setIncomeRequestTime(""); setIncomeTimeToPickup(""); setIncomePickupTime(""); setIncomeDropoffTime(""); setIncomeVoucherNo(""); setIncomeConfirmationNo(""); setIncomeReferenceId(""); setIncomeAmountDerived(false) }}
                   className="min-h-[48px] py-2.5 text-[13px] font-bold uppercase tracking-wide"
                   style={{
                     background: activo ? SURFACE : "transparent",
@@ -1399,18 +1446,21 @@ export function ReceiptScanner({
                   </label>
                 </div>
               )}
-              {/* §138 (Miguel, 2026-12-09): el documento no imprime toll
-                  pero la ruta cruza un peaje conocido → UNA pregunta
-                  sí/no en esta misma revisión corta. Con su SÍ el toll
-                  entra en la línea TOLL del viaje; con su NO, no. */}
-              {incomeListTrips.length === 0 && routeToll && !routeTollDone && (
+              {/* §272: el toll detectado por la ruta ya está COLOCADO en
+                  el desglose, marcado; Miguel lo corrige en su casilla o
+                  lo borra aquí antes de guardar. */}
+              {incomeListTrips.length === 0 && routeTollDetected.length > 0 && incomeLines.some((line) => String(line.note || "").startsWith("Detected from route")) && (
                 <div className="mt-2 rounded-xl border p-3" style={{ borderColor: "#f59e0b", background: SURFACE }}>
-                  <p className="text-[12px] font-bold leading-snug" style={{ color: INK }}>This route usually crosses a toll — {routeToll.plazaName} (${routeToll.amount.toFixed(2)} E-ZPass). It is not printed on the document. Add the toll?</p>
-                  <div className="mt-2 flex gap-2">
-                    <button type="button" onClick={acceptRouteToll} className="flex-1 rounded-lg bg-yellow-400 px-3 py-2 text-[12px] font-extrabold text-black active:scale-[0.98]">Yes — add the toll</button>
-                    <button type="button" onClick={() => setRouteTollDone(true)} className="flex-1 rounded-lg px-3 py-2 text-[12px] font-bold active:scale-[0.98]" style={{ background: CARD, color: SUB, border: `1px solid ${LINE}` }}>No</button>
-                  </div>
+                  {incomeLines.filter((line) => String(line.note || "").startsWith("Detected from route")).map((line) => (
+                    <div key={line.id} className="flex items-start gap-2">
+                      <p className="flex-1 text-[12px] font-bold leading-snug" style={{ color: INK }}>Detected from route — {line.label} (${Number(line.amount).toFixed(2)} E-ZPass estimate) was added to the breakdown below and counted in the total. It is not printed on the document. Correct it in its box, or remove it before saving.</p>
+                      <button type="button" onClick={() => removeDetectedToll(line.id)} className="shrink-0 rounded-lg px-3 py-2 text-[12px] font-extrabold active:scale-[0.98]" style={{ background: CARD, color: ERR, border: `1px solid ${LINE}` }}>Remove detected toll</button>
+                    </div>
+                  ))}
                 </div>
+              )}
+              {incomeListTrips.length === 0 && routeTollCheck && (
+                <p className="mt-2 text-[11px] font-bold" style={{ color: SUB }}>{routeTollCheck}</p>
               )}
               {incomeListTrips.length === 0 && (
                 <div className="mt-3">

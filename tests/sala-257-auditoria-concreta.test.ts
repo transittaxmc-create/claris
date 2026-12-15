@@ -80,7 +80,7 @@ test("§257 canal manda: aviso línea colapsable y Meta con deadline/causa", () 
 
 test("§257 cuadrito fijo de quién trabaja: altura constante, sin rejuego", () => {
   const ws = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
-  assert.match(ws, /h-\[54px\] overflow-hidden rounded-xl/)
+  assert.match(ws, /min-h-\[54px\] max-h-\[110px\] overflow-y-auto rounded-xl/) // §274: cada agente trabajando por nombre, scroll dentro de la cajita
   assert.match(ws, /Nobody working — waiting for your message/)
   assert.doesNotMatch(ws, /Cuadritos en vivo por agente/)
   assert.doesNotMatch(ws, /MOVIMIENTO EN VIVO/)
@@ -90,7 +90,7 @@ test("§257 cuadrito fijo de quién trabaja: altura constante, sin rejuego", () 
   // final quedaba fuera de pantalla y en reposo no se veía. Va
   // fijo tras el cierre del scroll (bottomRef) y antes del
   // composer (Write a message), siempre visible.
-  const boxAt = ws.indexOf('h-[54px] overflow-hidden')
+  const boxAt = ws.indexOf('min-h-[54px] max-h-[110px] overflow-y-auto')
   assert.ok(boxAt > ws.indexOf('ref={bottomRef}'), "cuadrito fuera del scroll")
   assert.ok(boxAt < ws.indexOf('aria-label="Write a message"'), "cuadrito sobre el composer")
   assert.match(ws, /§259 cuadrito FIJO de quién trabaja/)

@@ -111,11 +111,12 @@ test("Sala transcript hides operational clutter but preserves real conversation 
   assert.equal(isSalaConversationMessage({ role: "user" }), true)
   assert.equal(isSalaConversationMessage({ role: "assistant" }), true)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "workspace" }), false)
-  // §227: live started/failed/completed agent movement is visible in the transcript.
-  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani", eventStatus: "started" }), true)
+  // §275: chat limpio como la foto — started/completed fuera del hilo
+  // (cajita de quién trabaja + Live Activity); el error exacto se queda.
+  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani", eventStatus: "started" }), false)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani", eventStatus: "info" }), false)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "workspace", eventStatus: "failed" }), true)
-  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani", eventStatus: "completed" }), true)
+  assert.equal(isSalaConversationMessage({ role: "event", eventSource: "Amani", eventStatus: "completed" }), false)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "closing summary" }), true)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "finalizar proyecto" }), true)
   assert.equal(isSalaConversationMessage({ role: "event", eventSource: "resumen automático" }), true)

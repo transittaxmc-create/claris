@@ -13,6 +13,7 @@ import { chooseInitialSalaThread, isSalaConversationMessage, salaUserMessageOrig
 import { DEFAULT_SPECIALTIES, routeSpecialists, scoreSpecialists, type ExpertiseMap, type RoutingMode } from "@/lib/crm/sala-expertise-routing"
 import { buildHandoffPacket, buildSalaContextBlock, buildSalaMemo, handoffCardLines, salaHistoryLines, salaMemoText, trimSalaConversation } from "@/lib/crm/sala-context"
 import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } from "@/lib/crm/sala-switches"
+import { filterHistorical, historicalRow, shouldBlankMain } from "@/lib/crm/sala-historical"
 
 type ProviderId = "meta" | "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
 type SpecialistId = ProviderId
@@ -352,7 +353,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
 // silently dropped the oldest turns (one agent's words vanished
 // while another spoke). The cap is now a safety ceiling only; it
 // must stay equal to MAX_MESSAGES in app/api/agent-threads/route.ts.
-const LOCAL_MESSAGE_CAP = 600
+const LOCAL_MESSAGE_CAP = 5000 // §274: safety ceiling only — Miguel's chat is kept until he deletes it
 const RESEARCH_WINDOW_MS = 2 * 60 * 60 * 1000
 function readLocal(id: string): ChatMessage[] {
   try {
@@ -648,9 +649,9 @@ export function AgentWorkspace() {
       await Promise.all(targets.map(async (id) => {
         if (id !== "muse" && !statuses[id]?.configured) { out[id] = "Not available — not tested"; return }
         try {
-          const r = await fetch("/api/agents/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: id, active: true }), signal: AbortSignal.timeout(20000) })
+          const r = await fetch("/api/agents/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: id, active: true, fullProof: isFull(id), threadId }), signal: AbortSignal.timeout(20000) })
           const d = await r.json().catch(() => ({}))
-          out[id] = d.tested ? ((d.ok ? "✓ " : "✗ ") + (d.responseModel || d.requestedModel || id) + " · " + d.elapsedMs + "ms" + (d.error ? " · " + d.error : "")) : "Not available — not tested"
+          out[id] = d.tested ? ((d.ok ? "✓ " : "✗ ") + AGENT_NAMES[id] + " · " + (d.responseModel || d.requestedModel || id) + " · " + d.elapsedMs + "ms" + (d.error ? " · " + d.error : "") + (d.fullProof ? " · FULL proof: " + String(d.fullProof).split("\n")[0] : isFull(id) ? " · FULL proof did not run" : "")) : "Not available — not tested"
         } catch { out[id] = "✗ no response when tested" }
       }))
       setHealth((h) => ({ ...h, ...out }))
@@ -1014,7 +1015,11 @@ export function AgentWorkspace() {
         const list = Array.isArray(items) ? items : []
         setHistory(list)
         const active = chooseInitialSalaThread(list, localId)
-        if (active && Array.isArray(active.messages)) {
+        // §274: 24 hours without touching the topic blanks the main
+        // chat for a clean start — the conversation is NOT deleted,
+        // it stays in Historical and tapping it reopens the topic.
+        const staleMain = Boolean(active && Array.isArray(active.messages) && active.messages.length && shouldBlankMain(active.messages, active.updated_at, Date.now()))
+        if (active && !staleMain && Array.isArray(active.messages)) {
           const activeChannel = typeof active.topic_memory?.channelAgentId === "string" && AGENTS.some((agent) => agent.id === active.topic_memory?.channelAgentId) ? active.topic_memory.channelAgentId as ProviderId : null
           if (activeChannel) {
             const parent = typeof active.topic_memory?.parentThreadId === "string" ? active.topic_memory.parentThreadId : null
@@ -1065,6 +1070,7 @@ export function AgentWorkspace() {
           applySala(freshId, {})
           setRoomOpen(false)
           setCloudState("local")
+          if (staleMain) setNotice("Main chat cleared after 24 hours without touching that topic. Nothing was deleted — find it in Historical below and tap it to keep talking about that topic.")
         }
       })
       .catch(() => {
@@ -1349,12 +1355,15 @@ export function AgentWorkspace() {
   // phone's local record, so a closed sala reopens with its
   // messages either way. Cloud wins when a topic lives in both.
   const historyTopics = useMemo(() => {
-    const items: Array<{ id: string; title: string; localOnly: boolean }> = []
+    // §274 Historical, como la foto: tema, agentes, fecha y último
+    // mensaje, sin corte de cantidad que haga desaparecer chats.
+    const nowMs = Date.now()
+    const rows = []
     const seen = new Set<string>()
     for (const item of history) {
       if (seen.has(item.id)) continue
       seen.add(item.id)
-      items.push({ id: item.id, title: item.title || "Conversation", localOnly: false })
+      rows.push(historicalRow({ id: item.id, title: item.title || "Conversation", messages: item.messages || [], updatedAt: item.updated_at, participantNames: (item.participant_ids || []).map((id) => AGENT_NAMES[id]).filter(Boolean) }, nowMs))
     }
     try {
       if (typeof localStorage !== "undefined") {
@@ -1367,13 +1376,11 @@ export function AgentWorkspace() {
           if (!saved.length) continue
           seen.add(id)
           const firstUser = saved.find((message) => message.role === "user")
-          items.push({ id, title: (firstUser?.content || "Room saved on this phone").slice(0, 60), localOnly: true })
+          rows.push(historicalRow({ id, title: (firstUser?.content || "Room saved on this phone").slice(0, 60), messages: saved, localOnly: true }, nowMs))
         }
       }
     } catch {}
-    return items.slice(0, 14)
-    // messages.length is a dependency so a room saved this session
-    // joins the strip without reopening the page.
+    return rows.sort((a, b) => b.dateMs - a.dateMs)
   }, [history, threadId, messages.length])
 
   // §113 (Parte 2.2): the pinned messages of this room, in pin
@@ -1815,8 +1822,8 @@ export function AgentWorkspace() {
         <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#0C2748] px-3 py-2">
           <span className="text-[15px] font-bold text-white">Live Share</span>
           <span className="rounded-full bg-[#F55036] px-2 py-0.5 text-[11px] font-bold text-white">LIVE ACTIVITY</span>
-          <span className="ml-auto flex items-center gap-1 text-[14px] text-slate-400"><Users size={12} /> {connectedCount} configurado{connectedCount === 1 ? "" : "s"}</span>
-          <button type="button" onClick={() => setOpenDoc(null)} className="flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-[14px] font-semibold text-slate-100 hover:bg-white/10" aria-label="Close the file and go back"><ArrowLeft size={13} /> Volver</button>
+          <span className="ml-auto flex items-center gap-1 text-[14px] text-slate-400"><Users size={12} /> {connectedCount} configured</span>
+          <button type="button" onClick={() => setOpenDoc(null)} className="flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-[14px] font-semibold text-slate-100 hover:bg-white/10" aria-label="Close the file and go back"><ArrowLeft size={13} /> Back</button>
         </div>
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] bg-[#0A2038] px-2 pt-1.5">
           {tabs.map((touch) => (
@@ -1845,7 +1852,7 @@ export function AgentWorkspace() {
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-white/[0.08] bg-[#0C2748] px-3 py-1.5 text-[14px] text-slate-400">
           <span className="rounded px-1.5 py-0.5 font-semibold text-[#0B2A4A]" style={{ background: color }}>Line {cursorIdx + 1}, Col {colNo}</span>
           <span style={{ color }}>{AGENT_NAMES[docAgent]}</span>
-          <span>Live Share · {connectedCount} configurado{connectedCount === 1 ? "" : "s"} · Estado de llaves</span>
+          <span>Live Share · {connectedCount} configured · Key status</span>
         </div>
       </div>
     )
@@ -1870,7 +1877,7 @@ export function AgentWorkspace() {
       {renderProgress()}
       <div>
         <div className="text-[19px] font-bold tracking-tight text-white">Live Activity</div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> En tiempo real · refreshes every 10 seconds · {connectedCount} configurado{connectedCount === 1 ? "" : "s"}</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> Live · refreshes every 10 seconds · {connectedCount} configured</div>
       </div>
       {/* §112: the short timeline at the top of the panel (Mera's
           point 6): the latest real action as the banner, then the
@@ -2902,6 +2909,18 @@ export function AgentWorkspace() {
     void saveCloud(nextId, [], [], "", mode, coordinatorId)
   }
 
+  // §274: a conversation is deleted only when Miguel deletes it.
+  const deleteConversation = async (id: string, title: string) => {
+    if (!window.confirm("Delete this conversation?\n\n" + title + "\n\nThis is the only way it leaves Historical.")) return
+    try { await fetch("/api/agent-threads?id=" + encodeURIComponent(id), { method: "DELETE", signal: AbortSignal.timeout(10000) }) } catch {}
+    try {
+      for (const key of [localKey(id), localParticipantsKey(id), localTopicNotesKey(id), localRollingSummaryKey(id), localSalaKey(id)]) localStorage.removeItem(key)
+    } catch {}
+    setHistory((prev) => prev.filter((item) => item.id !== id))
+    if (threadId === id) newConversation()
+    setNotice("Conversation deleted by you. Nothing else was touched.")
+  }
+
   const openConversation = (item: Conversation) => {
     const channelAgent = typeof item.topic_memory?.channelAgentId === "string" && AGENTS.some((agent) => agent.id === item.topic_memory?.channelAgentId) ? item.topic_memory.channelAgentId as ProviderId : null
     if (channelAgent) {
@@ -3070,13 +3089,13 @@ export function AgentWorkspace() {
                         <AgentAvatar id={agent.id} size={28} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[15px] font-semibold leading-5" style={{ color: AGENT_COLORS[agent.id] }}>{agent.name} <span className="font-semibold text-slate-500">· {working ? "● working now" : !selected ? "off" : full ? "can modify (FULL)" : "opinion only"}</span></span>
-                          <span className="block truncate text-[14px] leading-4 text-slate-500">{agent.id} · {statuses[agent.id]?.configured ? "configurado" : "Not available — not tested"}{health[agent.id] ? " · " + health[agent.id] : ""} · {full ? "FULL ON" : "FULL OFF"}</span>
+                          <span className="block truncate text-[14px] leading-4 text-slate-500">{agent.id} · {statuses[agent.id]?.configured ? "configured" : "Not available — not tested"}{health[agent.id] ? " · " + health[agent.id] : ""} · {full ? "FULL ON" : "FULL OFF"}</span>
                         </span>
                         {agent.id === "muse" ? <span className="shrink-0 text-[14px] font-semibold text-slate-500">Gateway</span> : <a href={AGENT_KEY_LINKS[agent.id]} target="_blank" rel="noreferrer" className="shrink-0 text-[14px] font-semibold text-sky-700 underline decoration-dotted underline-offset-2">{agent.id === "antigravity" ? "Gemini key ↗" : "Get key ↗"}</a>}
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                         <span className="flex items-center gap-1.5">
-                          {selected && <button type="button" onClick={() => setAgentRoles((r) => ({ ...r, [agent.id]: r[agent.id] === "audita" ? "trabaja" : "audita" }))} className="min-h-8 shrink-0 rounded-full bg-sky-100 px-2.5 text-[14px] font-bold text-sky-900" aria-label={"Rol de " + agent.name}>{agentRoles[agent.id] === "audita" ? "Audita" : "Trabaja"}</button>}
+                          {selected && <button type="button" onClick={() => setAgentRoles((r) => ({ ...r, [agent.id]: r[agent.id] === "audita" ? "trabaja" : "audita" }))} className="min-h-8 shrink-0 rounded-full bg-sky-100 px-2.5 text-[14px] font-bold text-sky-900" aria-label={"Role of " + agent.name}>{agentRoles[agent.id] === "audita" ? "Audits" : "Works"}</button>}
                           <button type="button" onClick={() => { if (ready && !sending) { openDirectChat(agent.id); setTeamMenuOpen(false); setNotice("") } }} disabled={!ready || sending} className="min-h-8 shrink-0 rounded-full border border-slate-300 px-3 text-[14px] font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">Chat</button>
                         </span>
                         <span className="ml-auto flex shrink-0 items-center gap-3">
@@ -3240,20 +3259,25 @@ export function AgentWorkspace() {
             <div className="shrink-0 px-3 pt-2 sm:px-6">
               <div className="mx-auto w-full max-w-[1400px]">
                 <div className="mb-1 flex items-center gap-2 px-1">
-                  <input value={topicSearch} onChange={(event) => setTopicSearch(event.target.value)} placeholder="Search topics" aria-label="Search topics" className="min-h-9 min-w-0 flex-1 rounded-2xl border-2 border-slate-300 bg-white px-4 text-[16px] font-semibold text-slate-900 outline-none placeholder:font-medium placeholder:text-slate-500 focus:border-[#F5C518]" />
+                  <span className="shrink-0 text-[16px] font-extrabold text-slate-800">Historical</span>
+                  <input value={topicSearch} onChange={(event) => setTopicSearch(event.target.value)} placeholder="Search Historical" aria-label="Search Historical" className="min-h-9 min-w-0 flex-1 rounded-2xl border-2 border-slate-300 bg-white px-4 text-[16px] font-semibold text-slate-900 outline-none placeholder:font-medium placeholder:text-slate-500 focus:border-[#F5C518]" />
                   <button type="button" onClick={newConversation} disabled={sending} className="min-h-9 shrink-0 rounded-full bg-[#F5C518] px-3 text-[15px] font-extrabold text-[#0B2A4A] disabled:opacity-50">＋ New topic</button>
                 </div>
-                {(topicSearch.trim() || messages.length === 0) && historyTopics.length > 1 && <div className="flex max-h-[76px] flex-wrap gap-2 overflow-y-auto pb-1">
-                  {historyTopics.filter((topic) => !topicSearch.trim() || topic.title.toLowerCase().includes(topicSearch.trim().toLowerCase())).map((topic) => (
-                    <button key={topic.id} type="button" disabled={sending || topic.id === threadId}
-                      onClick={() => { const cloud = history.find((item) => item.id === topic.id); if (cloud) openConversation(cloud); else openLocalTopic(topic.id) }}
-                      className={"flex max-w-full items-center gap-2 rounded-full border px-3 py-2 text-left text-[15px] font-semibold " + (topic.id === threadId ? "border-[#D9A800] bg-[#FFF3C4] text-[#7A5C00]" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100") + " disabled:opacity-60"}
-                      aria-label={"Reopen the room: " + topic.title}>
-                      <span className="min-w-0 break-words">{topic.title}</span>
-                      {topic.localOnly && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200">this phone</span>}
-                      {topic.id === threadId && <span className="shrink-0 text-[11px] font-bold">OPEN</span>}
-                    </button>
+                {(topicSearch.trim() || messages.length === 0) && historyTopics.length > 0 && <div className="max-h-[38dvh] space-y-1.5 overflow-y-auto pb-1" aria-label="Historical conversations">
+                  {filterHistorical(historyTopics, topicSearch).map((topic) => (
+                    <div key={topic.id} className={"flex w-full items-center gap-2 rounded-2xl border px-3 py-2 " + (topic.id === threadId ? "border-[#D9A800] bg-[#FFF3C4]" : "border-slate-300 bg-white")}>
+                      <button type="button" disabled={sending || topic.id === threadId}
+                        onClick={() => { const cloud = history.find((item) => item.id === topic.id); if (cloud) openConversation(cloud); else openLocalTopic(topic.id) }}
+                        className="min-w-0 flex-1 text-left disabled:opacity-70"
+                        aria-label={"Continue this conversation: " + topic.title}>
+                        <span className="block truncate text-[16px] font-bold text-slate-900">{topic.title}{topic.id === threadId ? " · OPEN" : ""}</span>
+                        <span className="block truncate text-[14px] text-slate-600">{[topic.agents.join(", "), topic.dateMs ? new Date(topic.dateMs).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "", topic.localOnly ? "this phone" : ""].filter(Boolean).join(" · ")}</span>
+                        {topic.lastMessage && <span className="block truncate text-[14px] text-slate-500">{topic.lastMessage}</span>}
+                      </button>
+                      <button type="button" disabled={sending} onClick={() => void deleteConversation(topic.id, topic.title)} aria-label={"Delete this conversation: " + topic.title} className="shrink-0 rounded-full border border-slate-300 px-2.5 py-1.5 text-[14px] font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Delete</button>
+                    </div>
                   ))}
+                  {filterHistorical(historyTopics, topicSearch).length === 0 && <div className="px-1 py-2 text-[15px] text-slate-600">Nothing in Historical matches that search.</div>}
                 </div>}
               </div>
             </div>
@@ -3268,8 +3292,8 @@ export function AgentWorkspace() {
               </div>
               <div className="mb-2 rounded-xl bg-white/10 p-2.5 text-[14px] leading-5 text-slate-100" aria-label="Topic memo">
                 <div className="font-bold text-[#F5C518]">📋 Memo — {topicMemo.title}</div>
-                {topicMemo.decisions.length > 0 && <div><b>Decisiones:</b> {topicMemo.decisions.join(" · ")}</div>}
-                {topicMemo.pending.length > 0 && <div><b>Pendientes:</b> {topicMemo.pending.join(" · ")}</div>}
+                {topicMemo.decisions.length > 0 && <div><b>Decisions:</b> {topicMemo.decisions.join(" · ")}</div>}
+                {topicMemo.pending.length > 0 && <div><b>Pending:</b> {topicMemo.pending.join(" · ")}</div>}
                 {topicMemo.lastMessages.length > 0 && <div className="text-slate-300"><b>Latest:</b> {topicMemo.lastMessages[topicMemo.lastMessages.length - 1]}</div>}
                 {!topicMemo.decisions.length && !topicMemo.pending.length && <div className="text-slate-300">New topic: the memo fills itself after each exchange.</div>}
                 <div className="mt-1 text-[14px] font-semibold text-slate-300">Updated by {topicMemo.updatedBy} after the last exchange — it regenerates itself from the real conversation.</div>
@@ -3320,7 +3344,7 @@ export function AgentWorkspace() {
             <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#071A30]" role="dialog" aria-modal="true" aria-label="Live activity">
               <div className="flex shrink-0 items-center gap-2 border-b border-white/10 bg-[#0C2748] px-3 pb-2" style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}>
                 <button type="button" onClick={() => setActivityOpen(false)} className="flex h-10 shrink-0 items-center gap-1 rounded-full px-2 text-white hover:bg-white/10" aria-label="Back to the Room">
-                  <ArrowLeft size={22} /> <span className="text-sm font-semibold">Volver</span>
+                  <ArrowLeft size={22} /> <span className="text-sm font-semibold">Back</span>
                 </button>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-base font-bold text-white">{liveFocus ? "Activity · " + AGENT_NAMES[liveFocus] : "Live Activity"}</div>
@@ -3425,18 +3449,18 @@ export function AgentWorkspace() {
                 <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-3 px-1 sm:px-3">
                 {visibleMessages.map((message) => {
                   if (message.role === "event" && message.id.startsWith("gateway-instr-")) return (
-                    <div key={message.id} id={"sala-msg-" + message.id} className="rounded-2xl border-2 border-[#F5C518] bg-[#FFF8DC] px-3.5 py-2.5 shadow-sm" aria-label="Miguel's instruction passed by Amani">
-                      <div className="text-[15px] font-extrabold uppercase tracking-wide text-[#7A5C00]">📨 Miguel's order, passed by Amani · {message.at ? exactTime(message.at) : message.time}</div>
-                      <div className="whitespace-pre-wrap break-words text-[17px] font-medium leading-7 text-[#172B45]">{message.content.replace(/ · ID [0-9a-f-]{36}/i, "")}</div>
-                      <div className="mt-0.5 text-[14px] font-semibold text-slate-600">It shows right here while the agent works; its signed reply lands in this thread.</div>
+                    <div key={message.id} id={"sala-msg-" + message.id} className="px-2 py-1.5" aria-label="Miguel's instruction passed by Amani">
+                      <div className="whitespace-pre-wrap break-words text-[18px] font-medium leading-7 text-[#172B45]">{message.content.replace(/ · ID [0-9a-f-]{36}/i, "")}</div>
+                      <div className="mt-0.5 text-[12px] leading-4 text-slate-400"><span className="font-semibold">Miguel · via Amani</span> · <span className="tabular-nums">{message.at ? exactTime(message.at) : message.time}</span></div>
                     </div>
                   )
                   if (message.role === "event") return (
-                    <div key={message.id} id={"sala-msg-" + message.id} className="w-full px-1">
-                      <div className="min-w-0 w-full">
-                        {message.eventSource && <span className="mr-1.5 text-[14px] font-bold text-slate-500">{message.eventSource}{message.eventAgentId === "muse" ? " · Agent Gateway" : ""}</span>}
-                        <span className={"whitespace-pre-wrap break-words text-[17px] leading-7 " + (message.eventStatus === "failed" ? "font-semibold text-rose-700" : "text-slate-700")}>{message.content}</span>
-                        <span className="ml-2 whitespace-nowrap text-[14px] font-semibold tabular-nums text-slate-400">{message.at ? exactTime(message.at) : message.time}</span>
+                    /* §275: solo llega aquí el error exacto o el resumen de
+                       cierre pedido — una línea pequeña, sin caja de estado. */
+                    <div key={message.id} id={"sala-msg-" + message.id} className="w-full px-2">
+                      <div className={"min-w-0 w-full whitespace-pre-wrap break-words text-[14px] leading-5 " + (message.eventStatus === "failed" ? "font-semibold text-rose-700" : "text-slate-700")}>
+                        {message.content}
+                        <span className="ml-1.5 whitespace-nowrap text-[12px] font-semibold tabular-nums text-slate-400">{message.eventSource ? message.eventSource + " · " : ""}{message.at ? exactTime(message.at) : message.time}</span>
                       </div>
                     </div>
                   )
@@ -3450,45 +3474,35 @@ export function AgentWorkspace() {
                       {/* §259 (Miguel 2026-12-14 07:13–07:14 EST): sin marco pesado ni caja encerrada — fondo transparente como este chat/WhatsApp, extremo a extremo, label pequeño arriba dentro; así se ahorra espacio para la conversación y para escribir. Quién habla se sabe por la etiqueta de color, no por la caja. */}
                       <div className={"min-w-0 w-full max-w-full px-2 py-1.5 " + (isOwnerMessage ? "rounded-2xl rounded-tr-md text-[#0B2A4A]" : "rounded-2xl rounded-tl-md text-[#172B45]")}
                         style={{ background: "transparent" }}>
-                        {/* §259 (Miguel 2026-12-14 07:12–07:13 EST): etiqueta pequeña arriba dentro de cada burbuja con el nombre de quién habla — Amani, DeepSeek, You — para seguir la conversación sin confundir agentes. */}
-                        {(
-                          <div className="mb-0.5 flex items-baseline gap-2">
-                            <span className="text-[14px] font-bold" style={{ color: isOwnerMessage ? "#3F7A34" : agentColor || (userOrigin === "amani" ? "#14B8A6" : "#94A3B8") }}>{label}</span>
-                            {message.provenanceVerified === false && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[14px] font-semibold text-amber-800">Legacy · unverified</span>}
-                            {(sala.pinned || []).includes(message.id) && <span className="shrink-0 rounded-full bg-[#F5C518] px-2 py-0.5 text-[11px] font-bold text-[#0B2A4A]">📌 Pinned</span>}
-                          </div>
-                        )}
+                        {/* §275 (Miguel 2026-12-15 12:02 EST): chat limpio como la foto — solo lo que cada uno dice. Sin etiqueta arriba ni badges: la firma va pequeñita debajo, una sola línea. */}
                         {message.attachment && (message.attachment.type.startsWith("image/")
                           ? <img src={message.attachment.dataUrl} alt={message.attachment.name} className="mb-1 max-h-64 w-auto max-w-full rounded-xl" />
                           : <a href={message.attachment.dataUrl} download={message.attachment.name} className="mb-1 block rounded-xl bg-white/70 px-3 py-2 text-[14px] font-bold text-[#173B63] underline">📎 {message.attachment.name}</a>)}
                         {/* §259 letra media (Miguel 2026-12-14 07:11 EST): base 18px legible, no tan grande como los 21px anteriores; A−/A+ sigue mandando (15–25px). */}
                         <div style={{ fontSize: Math.round(18 * fontScale) + "px", lineHeight: 1.5 }} className={"break-words text-[18px] leading-7 " + (isOwnerMessage ? "font-medium" : "")}>{renderFormatted(message.content)}</div>
-                        {/* §151: quiet WhatsApp foot — copy the answer to
-                            use it, pin it, and the time. No toolbar. */}
-                        <div className="mt-1 flex flex-wrap items-center justify-end gap-1">
-                          {REACTION_EMOJIS.map((emoji) => (
-                            <button key={emoji} type="button" onClick={() => void toggleReaction(message.id, emoji)} aria-label={"React " + emoji} aria-pressed={(sala.reactions?.[message.id] || []).includes(emoji)} className={"flex h-7 w-7 items-center justify-center rounded-full text-[15px] " + ((sala.reactions?.[message.id] || []).includes(emoji) ? "bg-[#F5C518]/70" : "opacity-60 hover:bg-slate-900/5 hover:opacity-100")}>{emoji}</button>
-                          ))}
-                          <button type="button" onClick={() => reapplyMessage(message)} aria-label="Re-apply this message as reply context" title="Re-apply" className={"flex h-7 items-center rounded-full px-1.5 text-[14px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>Re-apply</button>
-                          <button type="button" onClick={() => { void navigator.clipboard?.writeText(message.content).then(() => { setCopiedId(message.id); window.setTimeout(() => setCopiedId(""), 1600) }).catch(() => {}) }} aria-label="Copy this message" title="Copy" className={"flex h-7 items-center gap-1 rounded-full px-1.5 text-[14px] font-semibold " + (isOwnerMessage ? "text-[#0B2A4A]/70 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}>{copiedId === message.id ? <><Check size={13} /> Copied</> : <Copy size={13} />}</button>
-                          <button type="button" onClick={() => void togglePin(message.id)} aria-label={(sala.pinned || []).includes(message.id) ? "Unpin this message" : "Pin this message"} aria-pressed={(sala.pinned || []).includes(message.id)} title="Pin" className={"flex h-7 w-7 items-center justify-center rounded-full " + ((sala.pinned || []).includes(message.id) ? "bg-[#F5C518] text-[#0B2A4A]" : message.role === "user" ? "text-[#0B2A4A]/60 hover:bg-[#0B2A4A]/10" : "text-slate-500 hover:bg-slate-900/5 hover:text-slate-800")}><Pin size={13} /></button>
-                          <span className={"pl-1 text-[14px] " + (isOwnerMessage ? "text-[#0B2A4A]/60" : "text-slate-400")}>{message.time}</span>
+                        {/* §275: firma mínima pequeñita debajo de cada mensaje — nombre · hora, una sola línea. Sin fila de reacciones/botones ni dos páginas de firmas. */}
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[12px] leading-4" style={{ color: isOwnerMessage ? "#3F7A34" : agentColor || "#94A3B8" }}>
+                          <span className="font-semibold">{label}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{displayTime}</span>
+                          {(sala.pinned || []).includes(message.id) && <span aria-label="Pinned">📌</span>}
+                          <button type="button" onClick={() => { void navigator.clipboard?.writeText(message.content).then(() => { setCopiedId(message.id); window.setTimeout(() => setCopiedId(""), 1600) }).catch(() => {}) }} aria-label="Copy this message" title="Copy" className="ml-0.5 flex h-5 w-5 items-center justify-center rounded-full opacity-50 hover:opacity-100">{copiedId === message.id ? <Check size={11} /> : <Copy size={11} />}</button>
                         </div>
                       </div>
                     </div>
                   )
                 })}
-                {sending && <div className="flex items-center gap-2 text-[17px] text-slate-600"><Loader2 size={14} className="animate-spin" /> The team is answering — all at once, in one pass…</div>}
+                {/* §275: sin línea de estado dentro del hilo — quién trabaja se ve en la cajita fija. */}
                 </div>
                 <div ref={bottomRef} aria-hidden="true" className="h-px" />
               </div>
               {/* §259 cuadrito FIJO de quién trabaja: fuera del scroll, pegado sobre el composer. Reposo: «○ Nadie trabajando — esperando tu mensaje». Trabajando: ● nombre · FULL · segundos · línea real. Altura constante: parar uno o dos agentes no mueve nada. */}
               <div className="z-30 shrink-0 px-2.5 pb-1 pt-1 sm:px-5" style={{ background: "#EFEAE2" }} aria-label="Who is working">
                 <div className="mx-auto w-full max-w-[1400px]">
-                    <div className="h-[54px] overflow-hidden rounded-xl border border-slate-200 bg-white px-2.5 py-1 shadow-sm" aria-live="polite">
+                    <div className="min-h-[54px] max-h-[110px] overflow-y-auto rounded-xl border border-slate-200 bg-white px-2.5 py-1 shadow-sm" aria-live="polite" aria-label="Who is working, by name">
                       {workingIds.length || awaitingAmaniAt ? (
                         <div className="space-y-0.5">
-                          {[...workingIds, ...(awaitingAmaniAt && !workingIds.includes("muse") ? ["muse" as ProviderId] : [])].slice(0, 2).map((id) => {
+                          {[...workingIds, ...(awaitingAmaniAt && !workingIds.includes("muse") ? ["muse" as ProviderId] : [])].map((id) => {
                             const since = workingIds.includes(id) ? workingSince[id] : awaitingAmaniAt
                             const secs = since ? Math.max(0, Math.floor((nowTick - since) / 1000)) : 0
                             return (
@@ -3497,9 +3511,6 @@ export function AgentWorkspace() {
                               </div>
                             )
                           })}
-                          {(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) > 2 && (
-                            <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">+{(workingIds.length + (awaitingAmaniAt && !workingIds.includes("muse") ? 1 : 0)) - 2} more working</div>
-                          )}
                         </div>
                       ) : (
                         <div className="truncate text-[14px] font-semibold leading-5 text-slate-500">○ Nobody working — waiting for your message</div>

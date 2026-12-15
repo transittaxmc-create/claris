@@ -1837,13 +1837,14 @@ test("§138 the question's YES: the toll joins the trip's TOLL line — on top o
   assert.equal(round2(grossOf(uberTrip)), 50, "totals unchanged — no double count")
 })
 
-test("§138 wiring: the review asks the route-toll question only when NO toll is printed — and the descent never waits on the evidence upload", async () => {
+test("§272 wiring (supersedes §138 question): the detected route toll is placed marked only when NO toll is printed — and the descent never waits on the evidence upload", async () => {
   const fs = await import("node:fs/promises")
   const scanner = await fs.readFile(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
   assert.ok(scanner.includes("suggestRouteToll(draft.pickup, draft.dropoff, when)"), "the review computes the route-toll suggestion from the scanned route")
-  assert.ok(scanner.includes("printedToll"), "a printed toll suppresses the question — it is already added")
-  assert.ok(scanner.includes("Add the toll?"), "the question is asked in the short review")
-  assert.ok(scanner.includes("applyRouteTollAddition"), "YES adds the toll through the shared arithmetic")
+  assert.ok(scanner.includes("printedToll"), "a printed toll suppresses detection — the document toll wins, no duplicate")
+  assert.ok(scanner.includes("Detected from route"), "the placed toll is visibly marked in the short review")
+  assert.ok(!scanner.includes("Add the toll?"), "no yes/no question anymore — Miguel corrects or removes")
+  assert.ok(scanner.includes("applyRouteTollAddition"), "the placed toll counts through the shared arithmetic")
   const income = await fs.readFile(new URL("../components/copiloto/platform-income.ts", import.meta.url), "utf8")
   assert.ok(income.includes("lineMoney"), "the descent's money gate reads the line items too — no scan left uncounted")
 })

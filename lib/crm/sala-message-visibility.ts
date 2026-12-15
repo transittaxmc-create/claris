@@ -20,14 +20,12 @@ export function isSalaConversationMessage(message: SalaVisibilityMessage): boole
   if (message.role !== "event") return true
   const source = (message.eventSource || "").trim().toLowerCase()
   if (DURABLE_EVENT_SOURCES.has(source)) return true
-  // §227 (Miguel, 2026-12-13: «se ve igual como estaba antes»): el
-  // movimiento en vivo aprobado en §226 — empezó / terminó / error /
-  // RESULTADO / intervención — vive DENTRO del hilo, segundo a
-  // segundo. Este filtro lo escondía entero y solo quedaba en el
-  // panel de actividad: por eso la Sala se veía igual que antes.
-  if (source === "sala en vivo" || source === "live room") return true
-  if (message.eventStatus === "started" || message.eventStatus === "failed") return true
-  if (message.eventStatus === "completed" && source !== "workspace") return true
+  // §275 (Miguel, 2026-12-15 12:02 EST): chat limpio como la foto —
+  // solo lo que dice Miguel y lo que dice cada agente. Empezó /
+  // terminó / RESULTADO salen del hilo (viven en la cajita de quién
+  // trabaja y en Live Activity). El error exacto sí se queda, en
+  // una línea pequeña: nunca silencio ante un fallo.
+  if (message.eventStatus === "failed") return true
   return false
 }
 

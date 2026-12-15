@@ -9,7 +9,7 @@ export const runtime = "nodejs"
 const ALLOWED = new Set(["muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind", "meta"])
 // §115: ceiling raised from 80 messages / 120k chars so the thread is not
 // truncated; keep MAX_MESSAGES equal to LOCAL_MESSAGE_CAP in agent-workspace.tsx.
-const MAX_MESSAGES = 600
+const MAX_MESSAGES = 5000 // §274: safety ceiling only — kept until Miguel deletes it
 const MAX_CHARS = 400000
 const AGENT_LABELS: Record<string, string> = { muse: "Amani", deepseek: "DeepSeek", openai: "ChatGPT", anthropic: "Claude", gemini: "Gemini", xai: "Grok", openrouter: "OpenRouter", zai: "Z.AI", groq: "Groq", cloudflare: "Cloudflare", antigravity: "Antigravity", siliconflow: "SiliconFlow", mistral: "Mistral", cohere: "Cohere", pollinations: "Pollinations", scaleway: "Scaleway", alibaba: "Alibaba", requesty: "Requesty", "vercel-gateway": "Vercel AI Gateway", netmind: "NetMind", meta: "Meta" }
 
@@ -27,7 +27,7 @@ export async function GET() {
   if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "authentication_required" ? 401 : 503 })
   const { data, error } = await auth.supabase.from("agent_threads")
     .select("id, title, topic_key, participant_ids, topic_memory, messages, updated_at")
-    .order("updated_at", { ascending: false }).limit(30)
+    .order("updated_at", { ascending: false }).limit(200) // §274 Historical: no hidden cutoff
   if (error) {
     console.error("[agent-threads] read failed:", error.code || error.message)
     return NextResponse.json({ error: "thread_memory_unavailable" }, { status: 503 })
@@ -174,4 +174,16 @@ export async function POST(req: Request) {
     })
   }
   return NextResponse.json({ thread: result.data })
+}
+
+// §274: a conversation leaves Historical only when Miguel deletes it
+// himself — authenticated, his own thread only.
+export async function DELETE(req: Request) {
+  const auth = await authClient()
+  if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "authentication_required" ? 401 : 503 })
+  const id = new URL(req.url).searchParams.get("id") || ""
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
+  const { error } = await auth.supabase.from("agent_threads").delete().eq("id", id).eq("user_id", auth.userId)
+  if (error) return NextResponse.json({ error: "thread_delete_failed" }, { status: 503 })
+  return NextResponse.json({ deleted: id })
 }

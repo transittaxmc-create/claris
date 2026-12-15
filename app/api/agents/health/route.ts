@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
-import { getBuiltInAgentKey, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, type BuiltInAgentId } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCloudflareCredentials, resolveMetaRoutes, CLOUDFLARE_FREE_PACKAGE, COHERE_PACKAGE, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, type BuiltInAgentId } from "@/lib/crm/agent-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
+import { executeFullTool } from "@/lib/crm/full-tool-executor"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -11,6 +12,21 @@ export const dynamic = "force-dynamic"
  * sin contexto de cliente, llave solo servidor. Devuelve ruta,
  * modelo real y elapsedMs; no configurado/no activo no se llama.
  */
+
+// §274 FULL proof: with Miguel's session, the agent itself reads a
+// real repo file by name and lines through its own FULL gate — no
+// path asked of Miguel, no simulated success.
+async function fullProof(provider: string, body: Record<string, unknown>): Promise<string | null> {
+  if (body.fullProof !== true || typeof body.threadId !== "string" || !body.threadId) return null
+  try {
+    const out = await executeFullTool(
+      { tool: "repo_read", args: { paths: ["package.json"], startLine: 1, endLine: 5 } },
+      provider, body.threadId, { workAuthorized: false, publishAuthorized: false },
+    )
+    return String(out).slice(0, 400)
+  } catch { return "FAILED repo_read: proof could not run" }
+}
+
 export async function POST(req: Request) {
   const started = Date.now()
   const supabase = await crmSupabaseServer()
@@ -44,6 +60,44 @@ export async function POST(req: Request) {
       "vercel-gateway": { keyId: "vercelGateway", endpoint: "https://ai-gateway.vercel.sh/v1", model: VERCEL_GATEWAY_FREE_PACKAGE[0]?.id || "" },
       netmind: { keyId: "netmind", endpoint: "https://api.netmind.ai/inference-api/openai/v1", model: NETMIND_PACKAGE[0]?.id || "" },
     }
+    // §274: Claude, Gemini, Cohere, Cloudflare and Antigravity were
+    // missing from the test — configured and active, they now answer
+    // the real ping on their own API, signed by model + ms.
+    const special = async (): Promise<Response | null> => {
+      const done = (ok: boolean, model: string, error?: string) => NextResponse.json({ provider, tested: true, ok, route: provider, requestedModel: model, responseModel: ok ? model : null, elapsedMs: Date.now() - started, fullProof: undefined, ...(error ? { error } : {}) }, { status: ok ? 200 : 502 })
+      try {
+        if (provider === "anthropic") {
+          const key = await getBuiltInAgentKey("anthropic"); if (!key) return null
+          const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(12000), body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 1, messages: [{ role: "user", content: "ping" }] }) })
+          return done(r.ok, "claude-sonnet-5-5", r.ok ? undefined : "HTTP " + r.status)
+        }
+        if (provider === "gemini" || provider === "antigravity") {
+          const key = await getBuiltInAgentKey("gemini"); if (!key) return null
+          const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, signal: AbortSignal.timeout(12000), body: JSON.stringify({ contents: [{ parts: [{ text: "ping" }] }], generationConfig: { maxOutputTokens: 1 } }) })
+          return done(r.ok, "gemini-3.5-flash-lite", r.ok ? undefined : "HTTP " + r.status)
+        }
+        if (provider === "cohere") {
+          const key = await getBuiltInAgentKey("cohere"); if (!key) return null
+          const model = COHERE_PACKAGE[0]?.id || "command-a-03-2025"
+          const r = await fetch("https://api.cohere.com/v2/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, signal: AbortSignal.timeout(12000), body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }) })
+          return done(r.ok, model, r.ok ? undefined : "HTTP " + r.status)
+        }
+        if (provider === "cloudflare") {
+          const cf = await getCloudflareCredentials(); if (!cf.accountId || !cf.apiToken) return null
+          const model = CLOUDFLARE_FREE_PACKAGE[0]?.id || ""
+          const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${cf.accountId}/ai/v1/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cf.apiToken }, signal: AbortSignal.timeout(12000), body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }) })
+          return done(r.ok, model, r.ok ? undefined : "HTTP " + r.status)
+        }
+      } catch { return done(false, provider, "timeout_or_unreachable") }
+      return null
+    }
+    const specialResult = await special()
+    if (specialResult) {
+      const proof = await fullProof(provider, body)
+      if (!proof) return specialResult
+      const payload = await specialResult.clone().json().catch(() => ({}))
+      return NextResponse.json({ ...payload, fullProof: proof }, { status: specialResult.status })
+    }
     const route = ROUTES[provider]
     if (!route || !route.model) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "unsupported_provider", elapsedMs: 0 })
     const apiKey = await getBuiltInAgentKey(route.keyId)
@@ -56,7 +110,7 @@ export async function POST(req: Request) {
         body: JSON.stringify({ model: route.model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
       })
       const d: any = await r.json().catch(() => null)
-      return NextResponse.json({ provider, tested: true, ok: r.ok, route: provider, requestedModel: route.model, responseModel: typeof d?.model === "string" ? d.model : null, elapsedMs: Date.now() - started, ...(r.ok ? {} : { error: "HTTP " + r.status }) }, { status: r.ok ? 200 : 502 })
+      return NextResponse.json({ provider, tested: true, ok: r.ok, route: provider, requestedModel: route.model, responseModel: typeof d?.model === "string" ? d.model : null, elapsedMs: Date.now() - started, fullProof: await fullProof(provider, body), ...(r.ok ? {} : { error: "HTTP " + r.status }) }, { status: r.ok ? 200 : 502 })
     } catch {
       return NextResponse.json({ provider, tested: true, ok: false, route: provider, requestedModel: route.model, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
     }

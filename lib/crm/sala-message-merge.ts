@@ -11,5 +11,8 @@ export function mergeThreadMessages<T extends { id: string }>(current: T[], remo
     const existing = merged.get(message.id)
     merged.set(message.id, existing ? { ...existing, ...message } : message)
   }
-  return Array.from(merged.values()).slice(-600)
+  // §273 (Miguel, 2026-12-15): la conversación se guarda como WhatsApp
+  // mientras Miguel no borre el chat — ningún corte por cantidad hace
+  // desaparecer mensajes viejos al reabrir.
+  return Array.from(merged.values())
 }
