@@ -895,6 +895,24 @@ export function CopilotoApp() {
 
   function deleteTrip(id: string) {
     tombstonesRef.current = addTombstone(id)
+    // §277 (Miguel, 2026-12-15 12:56 EST): «cuando borras no borra».
+    // Un viaje nacido de un escaneo dejaba su ítem del inbox sin sello:
+    // al borrarlo, la bajada §132 lo recreaba con id nuevo y resucitaba.
+    // Al borrar se sella el ítem enlazado con el id enterrado — la
+    // bajada §133 nunca lo vuelve a crear. Totales recalculan solos
+    // porque leen la lista de viajes viva.
+    try {
+      const trip = tripsRef.current.find((t) => t.id === id)
+      const entryId = (trip?.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId
+      if (typeof entryId === "string" && entryId) {
+        const key = "claris_platform_income_inbox_v1"
+        const entries = JSON.parse(localStorage.getItem(key) || "[]")
+        if (Array.isArray(entries)) {
+          localStorage.setItem(key, JSON.stringify(entries.map((e: any) =>
+            e && e.id === entryId ? { ...e, tripBackfilledAt: new Date().toISOString(), tripBackfilledTripId: id } : e)))
+        }
+      }
+    } catch {}
     setTrips((prev) => prev.filter((p) => p.id !== id))
     setEditing(null)
   }

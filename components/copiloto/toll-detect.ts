@@ -28,7 +28,11 @@ export function haversineM(lat1: number, lon1: number, lat2: number, lon2: numbe
 
 /** Geofence radius: bridges/tunnels are long structures with approx midpoints. */
 export function radiusM(plaza: TollPlaza): number {
-  return plaza.operator === "MTA" || plaza.operator === "PANYNJ" ? 1000 : 500
+  // §277 (Miguel, 2026-12-15): el GPS detectaba la estación equivocada.
+  // Solo la estación que la ruta real cruza: 400 m del punto de cruce,
+  // igual que la geometría del scanner §276 — pasar cerca no cobra.
+  void plaza
+  return 400
 }
 
 /**

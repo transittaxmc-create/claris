@@ -37,6 +37,10 @@ export function TripEditSheet({
 }) {
   const [draft, setDraft] = useState<Trip | null>(trip)
   const [platformOpen, setPlatformOpen] = useState(false)
+  // §277: confirmación de borrado DENTRO de la hoja, dos toques.
+  // window.confirm no aparece en la PWA de Miguel y el borrado nunca
+  // se ejecutaba («cuando borras no borra»).
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => setDraft(trip), [trip])
 
@@ -409,12 +413,13 @@ export function TripEditSheet({
         >
           <button
             type="button"
-            onClick={() => {
-              if (window.confirm("Delete this trip? This can't be undone.")) onDelete(draft.id)
-            }}
-            className="flex items-center justify-center gap-1.5 rounded-xl border border-red-500/50 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-400"
+            onClick={() => (confirmDelete ? onDelete(draft.id) : setConfirmDelete(true))}
+            className={confirmDelete
+              ? "flex items-center justify-center gap-1.5 rounded-xl bg-red-600 px-4 py-3 text-sm font-extrabold text-white"
+              : "flex items-center justify-center gap-1.5 rounded-xl border border-red-500/50 bg-red-500/10 px-4 py-3 text-sm font-bold text-red-400"}
           >
             <Trash2 className="size-4" />
+            {confirmDelete ? "Delete — tap again" : "Delete"}
           </button>
           <button
             type="button"
