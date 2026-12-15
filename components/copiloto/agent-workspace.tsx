@@ -97,6 +97,7 @@ function AgentAvatar({ id, size = 40, radius }: { id: ProviderId; size?: number;
   )
 }
 
+// Sala switch final verification branch — behavior unchanged.
 // §90: every agent carries ONE color of its own, by specialty — the
 // same color on its name, its avatar, its message bubble frame and
 // its row in the team list, on phone and laptop alike.
