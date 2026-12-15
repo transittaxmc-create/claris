@@ -13,9 +13,11 @@ test("Sala MASTER refuses to report success until roster save and server readbac
   assert.match(workspace, /Master OFF verified:/)
 })
 
-test("FULL indicator requires every current tool grant, not the legacy four-tool subset", () => {
-  assert.match(workspace, /const fullOn = \(agentId: ProviderId\) => FULL_TOOLS\.every/)
-  assert.doesNotMatch(workspace, /LEGACY_FULL_TOOLS/)
+test("FULL indicator accepts only a complete current grant set or the complete canonical server bundle", () => {
+  assert.match(workspace, /FULL_TOOLS\.every/)
+  assert.match(workspace, /LEGACY_FULL_TOOLS\.every/)
+  assert.match(workspace, /const isFull = \(id: ProviderId\) => FULL_TOOLS\.every/)
+  assert.match(workspace, /canonicalFullTools = \["github\.write", "github\.read", "vercel\.deployments\.read", "supabase\.schema\.read"\]/)
 })
 
 test("agent probe reports the entire 21-agent roster and distinguishes inactive or unconfigured agents", () => {
