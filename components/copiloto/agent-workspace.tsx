@@ -1554,10 +1554,13 @@ export function AgentWorkspace() {
       ])
       const serviceMatches = serviceCheck.ok && verifiedServices?.accessEnabled === enabled
       const permissionRows = Array.isArray(verifiedPermissions?.permissions) ? verifiedPermissions.permissions : []
+      // The authoritative server-side FULL switch is the complete four-row
+      // bundle in salaFullSwitchRows; the executor maps that bundle to FULL.
+      const canonicalFullTools = ["github.write", "github.read", "vercel.deployments.read", "supabase.schema.read"]
       const fullMatches = permissionCheck.ok && PROVIDER_IDS.every((id) =>
-        FULL_TOOLS.every((toolKey) => permissionRows.some((row: { agent_id?: string; tool_key?: string; enabled?: boolean; approval_required?: boolean; access_level?: string }) =>
+        canonicalFullTools.every((toolKey) => permissionRows.some((row: { agent_id?: string; tool_key?: string; enabled?: boolean; approval_required?: boolean; access_level?: string }) =>
           row.agent_id === id && row.tool_key === toolKey && row.enabled === enabled &&
-          (enabled ? (row.access_level === "read" || row.access_level === "write") && row.approval_required === false : true)
+          (enabled ? (toolKey === "github.write" ? row.access_level === "write" : row.access_level === "read") && row.approval_required === false : true)
         ))
       )
       if (!serviceMatches || !fullMatches || !rosterSaved) throw new Error("readback_mismatch")
