@@ -2096,7 +2096,23 @@ export function AgentWorkspace() {
         ? await saveCloud(threadId, next, nextMessages)
         : teamContextRef.current ? await saveCloud(teamContextRef.current.id, next, nextMessages, teamContextRef.current.topicNotes, teamContextRef.current.mode, teamContextRef.current.coordinatorId) : false
     } finally { setParticipantSaving(false) }
-    if (!saved || needsKey) setNotice("ACTIVATE " + (next.includes(id) ? "ON" : "OFF") + " for " + AGENT_NAMES[id] + (saved ? "." : " on this device. The cloud did not confirm yet; it will save with the next message.") + (needsKey ? " Its key is missing: Settings → AGENTS — API KEYS; without a key it cannot reply yet." : ""))
+    if (!saved) {
+      // A failed cloud save must not leave a switch looking active only on this device.
+      if (threadFilter === "all") {
+        participantsRef.current = roster
+        setParticipants(roster)
+        setMessages(threadMessages)
+        saveLocal(threadId, threadMessages)
+        persistLocalThread(threadId, roster)
+      } else if (teamContextRef.current) {
+        teamContextRef.current = { ...teamContextRef.current, participants: roster, messages: threadMessages }
+        persistLocalThread(teamContextRef.current.id, roster)
+      }
+      if (handoffCard?.agentId === id) setHandoffCard(null)
+      setNotice("ACTIVATE " + AGENT_NAMES[id] + " was not saved to the CRM. The switch was reverted; check the connection and try again.")
+      return
+    }
+    if (needsKey) setNotice("ACTIVATE ON for " + AGENT_NAMES[id] + " was saved, but its provider key is missing: Settings → AGENTS — API KEYS; it cannot reply until configured.")
   }
 
   const stopVoice = () => { try { recognitionRef.current?.stop() } catch {}; try { recorderRef.current?.stop() } catch {} }
