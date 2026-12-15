@@ -24,3 +24,8 @@ test("agent probe reports the entire 21-agent roster and distinguishes inactive 
   assert.match(workspace, /provider key not configured/)
   assert.match(workspace, /Gateway — awaiting signed acknowledgement in this thread/)
 })
+
+test("ACTIVATE rolls back the visible roster when cloud persistence fails", () => {
+  assert.match(workspace, /if \(!saved\) \{[\s\S]*?participantsRef\.current = roster[\s\S]*?setParticipants\(roster\)[\s\S]*?switch was reverted/)
+  assert.doesNotMatch(workspace, /cloud did not confirm yet; it will save with the next message/)
+})
