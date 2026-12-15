@@ -33,13 +33,13 @@ type GatewayFeedItem = { id: string; fromId?: string; toId?: string; from: strin
 type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem[] }
 
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
-  { id: "meta", name: "Meta", description: "Muse Ember 1.1 fast — Meta direct if its key is saved; otherwise declared Meta via OpenRouter" },
-  { id: "muse", name: "Amani", description: "Miguel's own assistant (Muse) — coordination, synthesis and verification; connected through the Agent Gateway (identity “muse”), no pasted key" },
-  { id: "deepseek", name: "DeepSeek", description: "Engineering, debugging and tests" },
-  { id: "openai", name: "ChatGPT", description: "Coordination, synthesis and the shared record" },
-  { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
-  { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },
-  { id: "xai", name: "Grok", description: "Adversarial review, security and edge cases" },
+  { id: "meta", name: "Meta", description: "Rapid ideation, concise drafting and independent second opinions; multimodal only when the configured route supports it" },
+  { id: "muse", name: "Amani", description: "Team coordinator — continuity, task framing, handoffs, decisions and evidence checks; connected through the Agent Gateway" },
+  { id: "deepseek", name: "DeepSeek", description: "Software engineering, system architecture, debugging, implementation and automated tests" },
+  { id: "openai", name: "ChatGPT", description: "Project and product architecture, workflows, planning, writing, coordination and synthesis" },
+  { id: "anthropic", name: "Claude", description: "Product and visual design, UI/UX, interaction quality, accessibility and professional writing" },
+  { id: "gemini", name: "Gemini", description: "Research, accounting, tax and finance analysis, documents, data interpretation and reconciliation" },
+  { id: "xai", name: "Grok", description: "Independent second opinion, adversarial review, security, edge cases and regression risks" },
   { id: "openrouter", name: "OpenRouter", description: "Free package — Nemotron, ERNIE and Gemma models" },
   { id: "zai", name: "Z.AI", description: "Free GLM package — GLM-4.7-Flash, vision and GLM-4.5-Flash" },
   { id: "groq", name: "Groq", description: "Free tier — GPT-OSS 120B and Qwen3.8, very fast" },
