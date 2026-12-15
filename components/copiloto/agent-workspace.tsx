@@ -1522,27 +1522,51 @@ export function AgentWorkspace() {
       const fullData = await full.json().catch(() => ({}))
       if (!full.ok || !fullData.permission) throw new Error("full_bulk")
       const nextRoster = (enabled ? [...PROVIDER_IDS] : []) as SpecialistId[]
+      let rosterSaved = false
       if (threadFilter === "all") {
+        rosterSaved = await saveCloud(teamId, nextRoster, messages)
+        if (!rosterSaved) throw new Error("roster_save")
         participantsRef.current = nextRoster
         setParticipants(nextRoster)
         persistLocalThread(teamId, nextRoster)
-        await saveCloud(teamId, nextRoster, messages)
       } else if (teamContextRef.current) {
-        teamContextRef.current = { ...teamContextRef.current, participants: nextRoster }
+        const previousContext = teamContextRef.current
+        rosterSaved = await saveCloud(teamId, nextRoster, previousContext.messages, previousContext.topicNotes, previousContext.mode, previousContext.coordinatorId)
+        if (!rosterSaved) throw new Error("roster_save")
+        teamContextRef.current = { ...previousContext, participants: nextRoster }
         persistLocalThread(teamId, nextRoster)
-        await saveCloud(teamId, nextRoster, teamContextRef.current.messages, teamContextRef.current.topicNotes, teamContextRef.current.mode, teamContextRef.current.coordinatorId)
+      } else {
+        throw new Error("team_context_missing")
       }
+      // Read back both server-owned switches before reporting success.
+      const [serviceCheck, permissionCheck] = await Promise.all([
+        fetch("/api/crm/settings/service-keys", { cache: "no-store", signal: AbortSignal.timeout(15000) }),
+        fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(teamId)}`, { cache: "no-store", signal: AbortSignal.timeout(15000) }),
+      ])
+      const [verifiedServices, verifiedPermissions] = await Promise.all([
+        serviceCheck.json().catch(() => null),
+        permissionCheck.json().catch(() => null),
+      ])
+      const serviceMatches = serviceCheck.ok && verifiedServices?.accessEnabled === enabled
+      const permissionRows = Array.isArray(verifiedPermissions?.permissions) ? verifiedPermissions.permissions : []
+      const fullMatches = permissionCheck.ok && PROVIDER_IDS.every((id) =>
+        FULL_TOOLS.every((toolKey) => permissionRows.some((row: { agent_id?: string; tool_key?: string; enabled?: boolean; approval_required?: boolean; access_level?: string }) =>
+          row.agent_id === id && row.tool_key === toolKey && row.enabled === enabled &&
+          (enabled ? (row.access_level === "read" || row.access_level === "write") && row.approval_required === false : true)
+        ))
+      )
+      if (!serviceMatches || !fullMatches || !rosterSaved) throw new Error("readback_mismatch")
+      participantsRef.current = nextRoster
+      setParticipants(nextRoster)
       setPermissions((current) => {
         const next = { ...current }
         for (const id of PROVIDER_IDS) for (const k of FULL_TOOLS) next[`${id}:${k}`] = enabled
         return next
       })
-      const check = await fetch("/api/crm/settings/service-keys", { cache: "no-store", signal: AbortSignal.timeout(15000) })
-      const verified = await check.json().catch(() => null)
-      if (check.ok && verified) setServices(verified)
+      setServices(verifiedServices)
       setNotice(enabled
-        ? "Master ON: ACTIVATE + FULL for the 21 agents ON and key access ON — saved on the server."
-        : "Master OFF: ACTIVATE + FULL for the 21 agents OFF and key access OFF — saved on the server.")
+        ? "Master ON verified: ACTIVATE roster saved, all 21 FULL grants read back, and key access confirmed ON."
+        : "Master OFF verified: ACTIVATE roster saved empty, all 21 FULL grants read back OFF, and key access confirmed OFF.");
     } catch {
       setNotice("The master could not be saved completely. Check your connection and tap it again; no switch is reported changed without saving.")
     } finally { masterBusyRef.current = false }
