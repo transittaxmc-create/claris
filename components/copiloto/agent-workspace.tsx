@@ -1879,7 +1879,7 @@ export function AgentWorkspace() {
     const connectedCount = roomAgentIds.filter((id) => statuses[id]?.configured).length
     // §112: the Resumen counts the room's agents by their live-work
     // tag, as in foto 4 — counted from the same derived states.
-    const tagCounts: Record<WorkTag, number> = { Editando: 0, Leyendo: 0, "Ejecutando test": 0, Comentando: 0 }
+    const tagCounts: Record<WorkTag, number> = { Editando: 0, Leyendo: 0, "Ejecutando test": 0, Comentando: 0, "Generando respuesta": 0, "Esperando respuesta": 0 }
     for (const id of roomAgentIds) { const w = statuses[id]?.configured ? workFor(id) : null; if (w) tagCounts[w.tag]++ }
     return (
     <div className="space-y-4">
@@ -2003,7 +2003,7 @@ export function AgentWorkspace() {
       </div>
       <div className="rounded-2xl p-3" style={{ border: "1.5px solid #F5C518", background: "rgba(245,197,24,0.05)" }}>
         <div className="mb-0.5 flex items-center gap-1.5 text-[15px] font-bold text-white"><Zap size={14} className="text-[#F5C518]" /> Resumen</div>
-        <p className="text-[14px] leading-5 text-slate-300">{tagCounts.Editando} editando · {tagCounts.Leyendo} leyendo · {tagCounts["Ejecutando test"]} ejecutando test · {tagCounts.Comentando} comentando</p>
+        <p className="text-[14px] leading-5 text-slate-300">{tagCounts["Generando respuesta"]} generating responses · {tagCounts["Esperando respuesta"]} waiting for provider · {tagCounts.Editando} reported edits · {tagCounts.Leyendo} reported reads · {tagCounts["Ejecutando test"]} reported tests · {tagCounts.Comentando} replies posted</p>
         <p className="text-[14px] leading-5 text-slate-300">{participants.length} in this topic · {recentEvents.length} recent movement{recentEvents.length === 1 ? "" : "s"} · {gatewayFeed?.available ? gatewayFeed.items.length : 0} Gateway exchange{(gatewayFeed?.items.length || 0) === 1 ? "" : "s"}</p>
         {/* §113 (Parte 1.4): the turn counter, in the Resumen too —
             who has spoken and how much, so no agent talks alone. */}
