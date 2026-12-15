@@ -1,4 +1,5 @@
 name: CRM synthetic push validation
+# CI verification branch: execute Sala switch regression coverage on PR open.
 
 on:
   pull_request:
