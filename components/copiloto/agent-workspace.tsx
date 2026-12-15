@@ -418,10 +418,10 @@ function buildRollingSummary(prev: string, userText: string, replies: Array<{ na
 // flow, point 6, ordered expressly by Miguel in the call after she
 // explained it. The panel's file map, tags, timeline and VS
 // Code-style viewer are fed ONLY by what the room itself produces:
-// every agent reply closes (by the pinned brief, §105) with its
-// Did / File / Pending lines, so the file an agent reports is a
-// REAL event of this thread — parsed here, never painted by hand.
-// An agent that has reported no file simply has no row in the map.
+// every agent reply may include Did / File / Pending lines. A File
+// line is an agent-reported reference in the conversation, not proof
+// that the repository file was opened, changed, or tested. The map
+// shows only references actually reported in this thread.
 type WorkTag = "Editando" | "Leyendo" | "Ejecutando test" | "Comentando" | "Generando respuesta" | "Esperando respuesta"
 type FileTouch = { file: string; agentId: ProviderId; tag: WorkTag; time: string; messageId: string; lineNo: number }
 const FILE_LINE_RE = /^\s*(?:[-*•>]+\s*)?(?:\*\*)?(File|Archivo)(?:\*\*)?\s*[:：—–-]\s*(.+?)\s*$/i
@@ -1801,9 +1801,9 @@ export function AgentWorkspace() {
     const tone = tag === "Generando respuesta" ? "bg-emerald-400 text-emerald-950" : tag === "Esperando respuesta" ? "bg-amber-300 text-amber-950" : tag === "Editando" ? "bg-[#F5C518] text-[#0B2A4A]" : tag === "Ejecutando test" ? "bg-emerald-400 text-emerald-950" : tag === "Leyendo" ? "bg-sky-400 text-sky-950" : "bg-violet-400 text-violet-950"
     return <span className={"inline-block shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold " + tone}>{label}</span>
   }
-  // §112: tapping an agent's name opens its file in the viewer —
-  // the reply where it reported the file IS the document. An agent
-  // that answered without a File line opens its latest reply.
+  // Tapping an agent's name opens its own reply. If it reported a
+  // filename, that filename labels the reply; it is not fetched from
+  // the repository and is not proof of an actual file operation.
   const openAgentDoc = (id: ProviderId) => {
     const touch = touchByAgent.get(id)
     if (touch) { setOpenDoc({ agentId: id, file: touch.file, messageId: touch.messageId }); setActivityOpen(true); return }
@@ -1836,7 +1836,7 @@ export function AgentWorkspace() {
         </div>
         <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] bg-[#0A2038] px-2 pt-1.5">
           {tabs.map((touch) => (
-            <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className={"flex shrink-0 items-center gap-1.5 rounded-t-lg px-2.5 py-1.5 text-[14px] font-medium " + (touch.file === openDoc.file ? "bg-[#081E33] text-white" : "text-slate-400 hover:text-slate-200")} aria-label={"Abrir " + touch.file}>
+            <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className={"flex shrink-0 items-center gap-1.5 rounded-t-lg px-2.5 py-1.5 text-[14px] font-medium " + (touch.file === openDoc.file ? "bg-[#081E33] text-white" : "text-slate-400 hover:text-slate-200")} aria-label={"Open the agent reply mentioning " + touch.file}>
               <FileText size={12} style={{ color: AGENT_COLORS[touch.agentId] }} />
               <span className="max-w-[180px] truncate">{touch.file}</span>
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: AGENT_COLORS[touch.agentId] }} />
@@ -1961,7 +1961,7 @@ export function AgentWorkspace() {
             reported does not appear; the map is never painted. */}
         {fileMap.filter((touch) => !liveFocus || touch.agentId === liveFocus).length === 0 && <p className="mb-2 text-[14px] leading-4 text-slate-500">{liveFocus ? "Este agente todavía no ha reportado un archivo." : "Ningún agente ha reportado un archivo todavía. Cuando un agente responda con su línea File, su archivo aparece aquí con su color."}</p>}
         {fileMap.filter((touch) => !liveFocus || touch.agentId === liveFocus).map((touch) => (
-          <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className="mb-1.5 flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-left hover:bg-white/[0.05]" aria-label={"Abrir " + touch.file + " — lo tiene " + AGENT_NAMES[touch.agentId]}>
+          <button key={touch.file} type="button" onClick={() => setOpenDoc({ agentId: touch.agentId, file: touch.file, messageId: touch.messageId })} className="mb-1.5 flex w-full items-center gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-left hover:bg-white/[0.05]" aria-label={"Open the agent-reported reference for " + touch.file + " from " + AGENT_NAMES[touch.agentId]}>
             <FileText size={15} className="shrink-0 text-slate-400" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold text-slate-100">{touch.file}</span>
