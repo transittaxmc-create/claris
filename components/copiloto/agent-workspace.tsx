@@ -1635,8 +1635,9 @@ export function AgentWorkspace() {
   // Copiloto completamente. Encendido enciende las cuatro
   // herramientas a la vez; apagado, nada. Sin switches sueltos.
   const FULL_TOOLS = ["github.write", "github.read", "github.search", "github.ci", "github.merge", "vercel.deployments.read", "vercel.logs.read", "vercel.deploy", "supabase.schema.read", "supabase.query", "supabase.write"]
-  const LEGACY_FULL_TOOLS = ["github.write", "github.read", "vercel.deployments.read", "supabase.schema.read"]
-  const fullOn = (agentId: ProviderId) => FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true) || LEGACY_FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true)
+  // FULL is ON only when every current capability is granted.
+  // Legacy four-tool rows must never make a partially granted agent look fully enabled.
+  const fullOn = (agentId: ProviderId) => FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true)
   const setFullAccess = async (agentId: ProviderId, enabled: boolean) => {
     if (!grantThreadId) {
       // §252: nunca silencio — si no hay tema guardado, el switch
