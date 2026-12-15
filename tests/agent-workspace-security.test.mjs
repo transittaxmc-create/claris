@@ -874,3 +874,33 @@ test("manual index and section record the key light (§93)", () => {
   assert.match(manual, /title="93\. EVERY KEY SHOWS ITS LIGHT/)
   assert.match(manual, /does not place a test call to the provider/)
 })
+
+
+test("Sala agents distinguish supplied-information analysis from research and work proactively (§94)", () => {
+  assert.match(workspace, /CLARIFY ONLY WHEN NEEDED/)
+  assert.match(workspace, /analyze that material first; do not launch unrelated research/)
+  assert.match(workspace, /investigate proactively within the active project/)
+  assert.match(workspace, /plan, draft, design, code, and test/)
+  assert.match(chat, /Choose the right work mode/)
+  assert.match(chat, /If Miguel supplies information and asks for analysis/)
+  assert.match(chat, /If he asks you to investigate/)
+  assert.match(chat, /If he asks you to build, design, write, architect, code, or test/)
+})
+
+test("Sala specialist roles are clear, flexible and evidence-bound (§94)", () => {
+  assert.match(chat, /muse: "SPECIALTY: team coordination, continuity/)
+  assert.match(chat, /deepseek: "SPECIALTY: software engineering, system architecture/)
+  assert.match(chat, /anthropic: "SPECIALTY: product and visual design, UX\/UI/)
+  assert.match(chat, /gemini: "SPECIALTY: research, accounting, tax and finance analysis/)
+  assert.match(chat, /xai: "SPECIALTY: independent second opinion, adversarial review/)
+  assert.match(chat, /flexible generalist support/)
+  assert.match(chat, /Do not claim capabilities the selected model or route does not provide/)
+})
+
+test("Sala prompt states privacy and approval boundaries without granting external disclosure (§94)", () => {
+  assert.match(workspace, /permission to investigate is not permission to disclose/)
+  assert.match(workspace, /unless Miguel explicitly authorizes that specific destination and purpose/)
+  assert.match(chat, /PRIVACY IS A HARD BOUNDARY/)
+  assert.match(chat, /stop before transmission and ask/)
+  assert.match(chat, /no live messages, customer-data changes, payments, credential changes, migrations, merge, or production deployment/)
+})
