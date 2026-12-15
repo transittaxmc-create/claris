@@ -1248,11 +1248,11 @@ export function EntryScreen({
           {tollPing ? (
             <span key={tollPing.n} className="truncate text-[11px] font-semibold text-emerald-300">
               ✓ Toll detected · {tollPing.plaza}
-              {tollPing.amount != null ? ` $${tollPing.amount.toFixed(2)}` : ""} · added to your trip total
+              {tollPing.amount != null ? ` $${tollPing.amount.toFixed(2)}` : ""} · subtracted from your net
             </span>
           ) : (
             <span className="truncate text-[10px] font-semibold tracking-[0.12em] text-neutral-500">
-              🛣️ E-ZPass · Tolls are added to your trip total
+              🛣️ E-ZPass · Tolls you paid are subtracted from your net
             </span>
           )}
         </div>

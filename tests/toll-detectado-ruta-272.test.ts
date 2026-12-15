@@ -23,13 +23,13 @@ test("sin toll en documento, ruta Manhattan→Queens: línea detectada puesta y 
   assert.equal(sumMoneyLines(placed.lineItems), 57.46)
   // Plaza en notas, contada una sola vez.
   assert.equal(mergeTollNote("", placed.lineItems as never), "Tolls: Queens Midtown Tunnel $7.46")
-  // Totales suben por el toll (plataforma base, no Uber/Lyft).
+  // §277: el neto BAJA por el toll pagado (plataforma base, no Uber/Lyft).
   const totals = applyRouteTollAddition(
     { platform: "aventus_ride", lineItems: lines, grossAmount: 50, netAmount: 50, displayedTotal: 50 } as never,
     detected!,
   )
-  assert.equal(totals.displayedTotal, 57.46)
-  assert.equal(totals.amountDelta, 7.46)
+  assert.equal(totals.displayedTotal, 42.54)
+  assert.equal(totals.amountDelta, -7.46)
 })
 
 test("ruta sin toll confiable: no pone nada", () => {

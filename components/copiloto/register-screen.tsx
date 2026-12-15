@@ -67,7 +67,10 @@ function CloseBreakdownLine({ breakdown }: { breakdown: IncomeCloseBreakdown }) 
   return (
     <p className="text-[10px] leading-snug text-neutral-500">
       Fare <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.base)}</span>
-      {" + "}Tolls <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.tolls)}</span>
+      {/* §277: toll reembolsado suma; toll pagado por Miguel se descuenta. */}
+      {breakdown.tollsReimbursed >= 0.005 && (<>{" + "}Tolls <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.tollsReimbursed)}</span></>)}
+      {breakdown.tollsPaid >= 0.005 && (<>{" − "}Tolls <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.tollsPaid)}</span></>)}
+      {breakdown.tollsReimbursed < 0.005 && breakdown.tollsPaid < 0.005 && (<>{" + "}Tolls <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(0)}</span></>)}
       {Math.abs(breakdown.tips) >= 0.005 && (
         <>
           {" + "}Tips <span className="font-barlow-condensed font-bold text-[var(--ink)]">{money(breakdown.tips)}</span>

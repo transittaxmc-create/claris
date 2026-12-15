@@ -473,6 +473,11 @@ export type Trip = {
   extraCash: number
   tips: number
   toll: number
+  // §277 (Miguel, 2026-12-15): porción del toll que la plataforma
+  // REEMBOLSA (impresa en el documento). El resto lo pagó Miguel de su
+  // bolsillo y se DESCUENTA del neto, nunca se suma como ingreso.
+  // Viajes viejos sin el campo: reembolso 0 (el toll se descuenta).
+  tollReimbursed?: number
   platformFee: number
   pickup: string
   dropoff: string
@@ -580,9 +585,15 @@ export function tripDateInputValue(t: Trip): string {
 export function grossOf(t: Trip): number {
   // Regla de Miguel (2026-10-19): en Uber/Lyft el peaje ya viene incluido en
   // lo que pagan — se registra en la casilla TOLLS para control, pero NO se
-  // suma al gross (sería contarlo dos veces). En los demás, sí se suma.
-  const tollCounts = t.platform !== "Uber" && t.platform !== "Lyft"
-  return t.earnings + t.extraCash + t.tips + (tollCounts ? t.toll : 0)
+  // suma ni se resta (ya vive dentro de earnings).
+  // §277 (Miguel, 2026-12-15 12:44 EST): «los tolls wrong no discount».
+  // Fuera de Uber/Lyft, Charges es lo que le pagan y el toll salió de su
+  // bolsillo: se DESCUENTA. Solo suma la porción que el documento imprime
+  // como reembolso (tollReimbursed); el resto resta.
+  if (t.platform === "Uber" || t.platform === "Lyft") return Math.round((t.earnings + t.extraCash + t.tips) * 100) / 100
+  const toll = Number(t.toll) || 0
+  const reimbursed = Math.min(Math.max(Number(t.tollReimbursed) || 0, 0), Math.max(toll, 0))
+  return Math.round((t.earnings + t.extraCash + t.tips + reimbursed - toll) * 100) / 100
 }
 
 export function netOf(t: Trip): number {

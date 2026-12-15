@@ -1045,6 +1045,7 @@ export function CopilotoApp() {
                 earnings: amounts.earnings,
                 tips: amounts.tips,
                 toll: amounts.toll,
+                tollReimbursed: amounts.tollReimbursed,
                 platformFee: amounts.platformFee,
                 pickup: linkedTrip.pickup || merged.pickup || "",
                 dropoff: linkedTrip.dropoff || merged.dropoff || "",

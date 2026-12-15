@@ -206,7 +206,7 @@ test("§126 only single-trip documents become REGISTER trips — period document
 
 test("§126 trip amounts reproduce the document under the REGISTER formulas", () => {
   // Documento base del fixture: 18.50 + tip 5 + bono 3.50 = bruto 27 (Uber: el peaje no aplica).
-  assert.deepEqual(incomeTripAmounts(draft(), 27), { earnings: 22, tips: 5, toll: 0, platformFee: 0 })
+  assert.deepEqual(incomeTripAmounts(draft(), 27), { earnings: 22, tips: 5, toll: 0, tollReimbursed: 0, platformFee: 0 })
   // Con retención: fare 20 + tip 5 − fee 2 → bruto 25, neto 23.
   const withFee = draft({
     lineItems: [
@@ -218,11 +218,11 @@ test("§126 trip amounts reproduce the document under the REGISTER formulas", ()
     netAmount: 23,
     displayedTotal: 23,
   })
-  assert.deepEqual(incomeTripAmounts(withFee, 23), { earnings: 20, tips: 5, toll: 0, platformFee: 2 })
+  assert.deepEqual(incomeTripAmounts(withFee, 23), { earnings: 20, tips: 5, toll: 0, tollReimbursed: 0, platformFee: 2 })
   // Foto de Miguel (2026-12-08): SOLO el total exhibido ($42.41), sin líneas ni desglose —
   // todo el monto cae en FARE y el viaje suma 42.41, nunca $0.00.
   const photoCase = draft({ lineItems: [], grossAmount: undefined, displayedTotal: 42.41, reconcileBasis: "displayed" })
-  assert.deepEqual(incomeTripAmounts(photoCase, 42.41), { earnings: 42.41, tips: 0, toll: 0, platformFee: 0 })
+  assert.deepEqual(incomeTripAmounts(photoCase, 42.41), { earnings: 42.41, tips: 0, toll: 0, tollReimbursed: 0, platformFee: 0 })
   // Peaje fuera de Uber/Lyft: base 30 + toll 6 → FARE 30, TOLL 6, bruto 36.
   const tollCase = draft({
     platform: "other",
@@ -233,10 +233,10 @@ test("§126 trip amounts reproduce the document under the REGISTER formulas", ()
     grossAmount: 36,
     displayedTotal: 36,
   })
-  assert.deepEqual(incomeTripAmounts(tollCase, 36), { earnings: 30, tips: 0, toll: 6, platformFee: 0 })
+  assert.deepEqual(incomeTripAmounts(tollCase, 36), { earnings: 30, tips: 0, toll: 6, tollReimbursed: 6, platformFee: 0 })
   // Solo deductionsTotal conocido: el bruto se deriva del neto revisado + retención.
   const feeOnly = draft({ lineItems: [], grossAmount: undefined, deductionsTotal: 4, netAmount: 40, displayedTotal: 40 })
-  assert.deepEqual(incomeTripAmounts(feeOnly, 40), { earnings: 44, tips: 0, toll: 0, platformFee: 4 })
+  assert.deepEqual(incomeTripAmounts(feeOnly, 40), { earnings: 44, tips: 0, toll: 0, tollReimbursed: 0, platformFee: 4 })
 })
 
 test("§126 the trip built from a scan carries the money in the REGISTER fields and links to its inbox item", () => {

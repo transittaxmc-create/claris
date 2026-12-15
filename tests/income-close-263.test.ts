@@ -30,7 +30,7 @@ function trip(partial: Partial<Trip>): Trip {
 }
 
 function squares(b: ReturnType<typeof incomeCloseBreakdown>) {
-  const sum = Math.round((b.base + b.tolls + b.tips - b.fees) * 100) / 100
+  const sum = Math.round((b.base + b.tollsReimbursed - b.tollsPaid + b.tips - b.fees) * 100) / 100
   assert.equal(sum, b.net, `Base ${b.base} + Tolls ${b.tolls} + Tips ${b.tips} − Fees ${b.fees} != Net ${b.net}`)
 }
 
@@ -40,7 +40,7 @@ test("§263 caso real de hoy: Massapequa Uber Fare $52.21 + toll $7.46 = $59.67,
   const t = trip({ platform: "Uber", earnings: 59.67, toll: 7.46, notes: "Tolls: $7.46 (toll plaza not shown in screenshot)" })
   assert.equal(netOf(t), 59.67)
   const b = incomeCloseBreakdown([t])
-  assert.deepEqual(b, { base: 52.21, tolls: 7.46, tips: 0, fees: 0, net: 59.67, count: 1 })
+  assert.deepEqual(b, { base: 52.21, tolls: 7.46, tollsPaid: 0, tollsReimbursed: 7.46, tips: 0, fees: 0, net: 59.67, count: 1 })
   squares(b)
 })
 
@@ -64,14 +64,14 @@ test("§263 día de la foto: 4 Uber NET $136.85 cuadran (fixture con los montos 
 test("§263 Uber con tip y toll separados: Fare $42.50 + Tolls $6.50 + Tips $8.00 = $57.00", () => {
   const t = trip({ earnings: 49, tips: 8, toll: 6.5 })
   const b = incomeCloseBreakdown([t])
-  assert.deepEqual(b, { base: 42.5, tolls: 6.5, tips: 8, fees: 0, net: 57, count: 1 })
+  assert.deepEqual(b, { base: 42.5, tolls: 6.5, tollsPaid: 0, tollsReimbursed: 6.5, tips: 8, fees: 0, net: 57, count: 1 })
   squares(b)
 })
 
-test("§263 voucher Classic Ryde: Base $59.00 + Tolls $7.46 − Fees $2.95 = $63.51", () => {
-  const t = trip({ platform: "Classic Ryde", isVoucher: true, earnings: 59, toll: 7.46, platformFee: 2.95 })
+test("§263/§277 voucher Classic Ryde con toll impreso reembolsado: Fare $59 + Tolls $7.46 − Tolls pagado $7.46 − Fees $2.95 = $56.05", () => {
+  const t = trip({ platform: "Classic Ryde", isVoucher: true, earnings: 59, toll: 7.46, tollReimbursed: 7.46, platformFee: 2.95 })
   const b = incomeCloseBreakdown([t])
-  assert.deepEqual(b, { base: 59, tolls: 7.46, tips: 0, fees: 2.95, net: 63.51, count: 1 })
+  assert.deepEqual(b, { base: 59, tolls: 0, tollsPaid: 7.46, tollsReimbursed: 7.46, tips: 0, fees: 2.95, net: 56.05, count: 1 })
   squares(b)
 })
 
@@ -107,7 +107,7 @@ test("§263 grupos por plataforma: cada grupo cuadra y la suma de grupos es el d
 })
 
 test("§263 día vacío: todo en cero, sin línea inventada", () => {
-  assert.deepEqual(incomeCloseBreakdown([]), { base: 0, tolls: 0, tips: 0, fees: 0, net: 0, count: 0 })
+  assert.deepEqual(incomeCloseBreakdown([]), { base: 0, tolls: 0, tollsPaid: 0, tollsReimbursed: 0, tips: 0, fees: 0, net: 0, count: 0 })
 })
 
 test("§263 cableado: la línea vive junto al NET del día y en el grupo; el botón a Projections no se tocó", () => {

@@ -47,6 +47,6 @@ test("scanner: sin fallback de zonas, contexto NY, reconciliación sin verde fal
   const scanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
   assert.equal(scanner.includes("suggestRouteToll(draft.pickup"), false)
   assert.match(scanner, /withState\(draft\.pickup/)
-  assert.match(scanner, /detected route tolls add/)
-  assert.match(scanner, /lines total/)
+  assert.match(scanner, /detected route tolls subtract/)
+  assert.match(scanner, /net total/)
 })

@@ -114,7 +114,10 @@ export function normalizeTripStatus(t: Trip): Trip {
  */
 export type IncomeCloseBreakdown = {
   base: number
+  // §277: efecto neto del toll en la línea impresa (reembolsado − pagado).
   tolls: number
+  tollsPaid: number
+  tollsReimbursed: number
   tips: number
   fees: number
   net: number
@@ -122,23 +125,35 @@ export type IncomeCloseBreakdown = {
 }
 
 export function incomeCloseBreakdown(trips: Trip[]): IncomeCloseBreakdown {
-  let tolls = 0
+  let tollsPaid = 0
+  let tollsReimbursed = 0
   let tips = 0
   let fees = 0
   let net = 0
   for (const t of trips) {
-    tolls += Number(t.toll) || 0
+    const toll = Number(t.toll) || 0
+    if (t.platform === "Uber" || t.platform === "Lyft") {
+      // El reembolso ya vive dentro de earnings: suma en la línea y la
+      // base (Fare) sale sin el toll. No se descuenta dos veces.
+      tollsReimbursed += toll
+    } else {
+      tollsPaid += toll
+      tollsReimbursed += Math.min(Math.max(Number(t.tollReimbursed) || 0, 0), Math.max(toll, 0))
+    }
     tips += Number(t.tips) || 0
     fees += Number(t.platformFee) || 0
     net += netOf(t)
   }
-  const tollsR = round2(tolls)
+  const paidR = round2(tollsPaid)
+  const reimbR = round2(tollsReimbursed)
   const tipsR = round2(tips)
   const feesR = round2(fees)
   const netR = round2(net)
   return {
-    base: round2(netR - tollsR - tipsR + feesR),
-    tolls: tollsR,
+    base: round2(netR - reimbR + paidR - tipsR + feesR),
+    tolls: round2(reimbR - paidR),
+    tollsPaid: paidR,
+    tollsReimbursed: reimbR,
     tips: tipsR,
     fees: feesR,
     net: netR,

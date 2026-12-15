@@ -355,6 +355,8 @@ export type IncomeTripAmounts = {
   earnings: number
   tips: number
   toll: number
+  /** §277: porción del toll impresa como reembolso; el resto lo pagó Miguel y se descuenta. */
+  tollReimbursed: number
   /** Lo retenido por la plataforma (fees / deducciones / impuestos), positivo. */
   platformFee: number
 }
@@ -377,6 +379,10 @@ export function incomeTripAmounts(draft: PlatformIncomeDraft, fallbackAmount: nu
     round2cents(lines.filter((l) => l.kind === kind).reduce((s, l) => s + (Number(l.amount) || 0), 0))
   const tips = Math.max(0, sumKind("tip"))
   const toll = Math.max(0, sumKind("toll"))
+  // §277: toll impreso en el documento = reembolso que suma; toll
+  // detectado por ruta o añadido por Miguel (no impreso) lo pagó él y
+  // se descuenta en grossOf. La nota de la línea lleva la procedencia.
+  const tollReimbursed = Math.max(0, round2cents(lines.filter((l) => l.kind === "toll" && !/^(Detected from route|Added by)/.test(String(l.note || ""))).reduce((s, l) => s + (Number(l.amount) || 0), 0)))
   const positive = round2cents(lines.filter((l) => (Number(l.amount) || 0) > 0).reduce((s, l) => s + (Number(l.amount) || 0), 0))
   const negativeAbs = round2cents(Math.abs(lines.filter((l) => (Number(l.amount) || 0) < 0).reduce((s, l) => s + (Number(l.amount) || 0), 0)))
   const netTarget = round2cents(Number(fallbackAmount) || 0)
@@ -422,9 +428,20 @@ export function incomeTripAmounts(draft: PlatformIncomeDraft, fallbackAmount: nu
   const grossFinal: number = gross ?? netTarget
   const feeFinal: number = fee ?? 0
   const platform = registerPlatformForIncome(draft.platform)
-  const tollCounts = platform !== "Uber" && platform !== "Lyft"
-  const earnings = round2cents(grossFinal - tips - (tollCounts ? toll : 0))
-  return { earnings, tips, toll, platformFee: feeFinal }
+  // §277: earnings es Charges/Fare sin toll ni tips. En Uber/Lyft el
+  // toll ya vive dentro del total pagado (earnings lo incluye); fuera,
+  // ninguna línea de toll entra en earnings: el reembolsado suma y el
+  // pagado resta en grossOf, sin doble conteo.
+  // Con líneas visibles, earnings sale de las líneas que no son toll ni
+  // tip (Charges/Fare exacto del documento), así el Gross del formulario
+  // —que ya descuenta el toll pagado— nunca descuenta dos veces.
+  const fareLines = round2cents(lines.filter((l) => (Number(l.amount) || 0) > 0 && l.kind !== "toll" && l.kind !== "tip").reduce((s, l) => s + (Number(l.amount) || 0), 0))
+  const earnings = toll > 0 && fareLines > 0
+    ? round2cents(fareLines + (platform === "Uber" || platform === "Lyft" ? tollReimbursed : 0))
+    : platform === "Uber" || platform === "Lyft"
+      ? round2cents(grossFinal - tips)
+      : round2cents(grossFinal - tips - toll)
+  return { earnings, tips, toll, tollReimbursed, platformFee: feeFinal }
 }
 
 /**
@@ -742,6 +759,7 @@ export function applyIncomeScanToOpenTrip(
     earnings: amounts.earnings,
     tips: amounts.tips,
     toll: amounts.toll,
+    tollReimbursed: amounts.tollReimbursed,
     platformFee: amounts.platformFee,
     isVoucher: openTrip.isVoucher || draft.documentType === "voucher",
   }
@@ -1003,6 +1021,7 @@ export function buildTripFromPlatformIncome(input: {
     extraCash: 0,
     tips: amounts.tips,
     toll: amounts.toll,
+    tollReimbursed: amounts.tollReimbursed,
     platformFee: amounts.platformFee,
     pickup: draft.pickup || "",
     dropoff: draft.dropoff || "",
@@ -1517,12 +1536,14 @@ export function applyRouteTollAddition(
   if (!countsInTotals || !(amount > 0)) {
     return { lineItems, grossAmount: input.grossAmount, netAmount: input.netAmount, displayedTotal: input.displayedTotal, amountDelta: 0 }
   }
-  const bump = (v: number | undefined) => (v == null ? v : Math.round((v + amount) * 100) / 100)
+  // §277: el toll de ruta lo pagó Miguel — el bruto (Charges) no se
+  // mueve y el neto/total mostrado BAJA por el toll. Nunca suma.
+  const drop = (v: number | undefined) => (v == null ? v : Math.round((v - amount) * 100) / 100)
   return {
     lineItems,
-    grossAmount: bump(input.grossAmount),
-    netAmount: bump(input.netAmount),
-    displayedTotal: bump(input.displayedTotal),
-    amountDelta: amount,
+    grossAmount: input.grossAmount,
+    netAmount: drop(input.netAmount),
+    displayedTotal: drop(input.displayedTotal),
+    amountDelta: -amount,
   }
 }
