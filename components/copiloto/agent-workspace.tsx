@@ -1802,12 +1802,9 @@ export function AgentWorkspace() {
     if (lastReply) { setOpenDoc({ agentId: id, file: "Respuesta en el hilo", messageId: lastReply.id }); setActivityOpen(true) }
   }
 
-  // §112: the VS Code-style viewer of foto 5 — tabs of the files the
-  // room's agents have reported, line numbers, the reported change
-  // lines highlighted in the agent's own color, the agent's flag on
-  // the line, and its cursor blinking in its color (large, with a
-  // glow, so it is never lost). The document is the agent's real
-  // reply — nothing is re-typed or invented.
+  // This viewer shows the exact agent reply associated with a reported
+  // filename. It is deliberately not styled as a live code editor: the
+  // reply is evidence of what the agent said, not proof of a file edit.
   const renderDocEditor = () => {
     if (!openDoc) return null
     const docAgent = openDoc.agentId
@@ -1816,11 +1813,10 @@ export function AgentWorkspace() {
     const lines = (docMessage?.content || "").split("\n")
     const fileLineIdx = lines.findIndex((line) => FILE_LINE_RE.test(line))
     const didLineIdx = lines.findIndex((line) => DID_LINE_RE.test(line))
-    const cursorIdx = fileLineIdx >= 0 ? fileLineIdx : didLineIdx >= 0 ? didLineIdx : lines.length - 1
-    const colNo = (lines[cursorIdx] || "").length + 1
+    const replyLineIdx = fileLineIdx >= 0 ? fileLineIdx : didLineIdx >= 0 ? didLineIdx : lines.length - 1
     const roomAgentIds = Array.from(new Set([...participants, ...(coordinatorId !== "none" ? [coordinatorId as ProviderId] : [])]))
     const connectedCount = roomAgentIds.filter((id) => statuses[id]?.configured).length
-    const tabs = fileMap.some((touch) => touch.file === openDoc.file) ? fileMap : [{ file: openDoc.file, agentId: docAgent, tag: "Comentando" as WorkTag, time: docMessage?.time || "", messageId: openDoc.messageId, lineNo: cursorIdx + 1 }, ...fileMap]
+    const tabs = fileMap.some((touch) => touch.file === openDoc.file) ? fileMap : [{ file: openDoc.file, agentId: docAgent, tag: "Comentando" as WorkTag, time: docMessage?.time || "", messageId: openDoc.messageId, lineNo: replyLineIdx + 1 }, ...fileMap]
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#081E33]">
         <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#0C2748] px-3 py-2">
@@ -1847,14 +1843,14 @@ export function AgentWorkspace() {
                 <span className="w-7 shrink-0 select-none text-right text-[14px] leading-5 text-slate-600">{index + 1}</span>
                 <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[14px] leading-5 text-slate-200">
                   {line || " "}
-                  {index === cursorIdx && <span className="ml-2 inline-block rounded-full px-2 py-0.5 align-middle text-[11px] font-bold" style={{ background: color + "33", color }}>{AGENT_NAMES[docAgent]} · reply</span>}
+                  {index === replyLineIdx && <span className="ml-2 inline-block rounded-full px-2 py-0.5 align-middle text-[11px] font-bold" style={{ background: color + "33", color }}>{AGENT_NAMES[docAgent]} · reply</span>}
                 </span>
               </div>
             )
           })}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-white/[0.08] bg-[#0C2748] px-3 py-1.5 text-[14px] text-slate-400">
-          <span className="rounded px-1.5 py-0.5 font-semibold text-[#0B2A4A]" style={{ background: color }}>Reply line {cursorIdx + 1}</span>
+          <span className="rounded px-1.5 py-0.5 font-semibold text-[#0B2A4A]" style={{ background: color }}>Reply line {replyLineIdx + 1}</span>
           <span style={{ color }}>{AGENT_NAMES[docAgent]}</span>
           <span>Agent response · {connectedCount} configured · not a repository editor</span>
         </div>
