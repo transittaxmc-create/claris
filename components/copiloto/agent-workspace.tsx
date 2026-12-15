@@ -422,7 +422,7 @@ function buildRollingSummary(prev: string, userText: string, replies: Array<{ na
 // Did / File / Pending lines, so the file an agent reports is a
 // REAL event of this thread — parsed here, never painted by hand.
 // An agent that has reported no file simply has no row in the map.
-type WorkTag = "Editando" | "Leyendo" | "Ejecutando test" | "Comentando"
+type WorkTag = "Editando" | "Leyendo" | "Ejecutando test" | "Comentando" | "Generando respuesta" | "Esperando respuesta"
 type FileTouch = { file: string; agentId: ProviderId; tag: WorkTag; time: string; messageId: string; lineNo: number }
 const FILE_LINE_RE = /^\s*(?:[-*•>]+\s*)?(?:\*\*)?(File|Archivo)(?:\*\*)?\s*[:：—–-]\s*(.+?)\s*$/i
 const DID_LINE_RE = /^\s*(?:[-*•>]+\s*)?(?:\*\*)?(Did|Hizo)(?:\*\*)?\s*[:：—–-]\s*(.+?)\s*$/i
@@ -1721,7 +1721,10 @@ export function AgentWorkspace() {
       if (pausedList.includes(id)) return { label: "Pausado", cls: "bg-white/[0.08] text-slate-300" }
       if (sala.checks?.[id]) return { label: "Terminó ✓", cls: "bg-emerald-400/15 text-emerald-300" }
       if (hungList.includes(id)) return { label: "Colgado", cls: "bg-rose-400/15 text-rose-300" }
-      if (workingIds.includes(id)) return { label: "Trabajando", cls: "bg-sky-400/15 text-sky-300" }
+      if (workingIds.includes(id)) {
+        const freshSignal = Boolean(lastMovementAt[id] && nowTick - (lastMovementAt[id] as number) <= 5000)
+        return freshSignal ? { label: "Generando respuesta", cls: "bg-emerald-400/15 text-emerald-300" } : { label: "Esperando señal", cls: "bg-amber-400/15 text-amber-300" }
+      }
       if ((sala.lastReplied || []).includes(id)) return { label: "Respondió · en espera", cls: "bg-white/[0.06] text-slate-300" }
       return { label: "En espera", cls: "bg-white/[0.06] text-slate-400" }
     }
@@ -1770,23 +1773,25 @@ export function AgentWorkspace() {
     )
   }
 
-  // §112: an agent's live-work state for the panel — its tag and the
-  // file it has open, read from its own reported File line; while a
-  // round is in flight the agent is at work on its last file (or
-  // reading the common brief it just received); an agent that only
-  // answered in the thread is Comentando. No tag is invented for an
-  // agent with no real activity.
+  // Live status is evidence-based: streamed tokens count as a fresh response
+  // signal; an in-flight request without a recent signal is waiting, not
+  // reading/editing. File names and work tags are agent-reported only.
   const workFor = (id: ProviderId): { tag: WorkTag; file: string | null; time: string } | null => {
     const touch = touchByAgent.get(id)
-    if (workingIds.includes(id)) return { tag: touch ? "Editando" : "Leyendo", file: touch ? touch.file : "Brief común", time: "ahora" }
+    if (workingIds.includes(id)) {
+      const freshSignal = Boolean(lastMovementAt[id] && nowTick - (lastMovementAt[id] as number) <= 5000)
+      return { tag: freshSignal ? "Generando respuesta" : "Esperando respuesta", file: null, time: "ahora" }
+    }
     if (touch) return { tag: touch.tag, file: touch.file, time: touch.time }
     const act = agentActivity.get(id)
     if (act && act.status !== "failed") return { tag: "Comentando", file: null, time: act.time }
     return null
   }
-  const renderWorkTag = (tag: WorkTag) => (
-    <span className={"inline-block shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold " + (tag === "Editando" ? "bg-[#F5C518] text-[#0B2A4A]" : tag === "Ejecutando test" ? "bg-emerald-400 text-emerald-950" : tag === "Leyendo" ? "bg-sky-400 text-sky-950" : "bg-violet-400 text-violet-950")}>{tag}</span>
-  )
+  const renderWorkTag = (tag: WorkTag) => {
+    const label = tag === "Generando respuesta" || tag === "Esperando respuesta" ? tag : tag === "Comentando" ? "Respondió" : "Reportado · " + tag
+    const tone = tag === "Generando respuesta" ? "bg-emerald-400 text-emerald-950" : tag === "Esperando respuesta" ? "bg-amber-300 text-amber-950" : tag === "Editando" ? "bg-[#F5C518] text-[#0B2A4A]" : tag === "Ejecutando test" ? "bg-emerald-400 text-emerald-950" : tag === "Leyendo" ? "bg-sky-400 text-sky-950" : "bg-violet-400 text-violet-950"
+    return <span className={"inline-block shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold " + tone}>{label}</span>
+  }
   // §112: tapping an agent's name opens its file in the viewer —
   // the reply where it reported the file IS the document. An agent
   // that answered without a File line opens its latest reply.
@@ -1818,10 +1823,9 @@ export function AgentWorkspace() {
     const tabs = fileMap.some((touch) => touch.file === openDoc.file) ? fileMap : [{ file: openDoc.file, agentId: docAgent, tag: "Comentando" as WorkTag, time: docMessage?.time || "", messageId: openDoc.messageId, lineNo: cursorIdx + 1 }, ...fileMap]
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#081E33]">
-        <style>{"@keyframes salaBlink{0%,49%{opacity:1}50%,100%{opacity:0}}.sala-live-cursor{display:inline-block;width:3px;height:1.1em;margin-left:3px;vertical-align:text-bottom;border-radius:1px;animation:salaBlink 1s step-end infinite}"}</style>
         <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#0C2748] px-3 py-2">
-          <span className="text-[15px] font-bold text-white">Live Share</span>
-          <span className="rounded-full bg-[#F55036] px-2 py-0.5 text-[11px] font-bold text-white">ACTIVIDAD EN VIVO</span>
+          <span className="text-[15px] font-bold text-white">Agent response</span>
+          <span className="rounded-full bg-amber-300/15 px-2 py-0.5 text-[11px] font-bold text-amber-200">REPORTED · NOT LIVE FILE</span>
           <span className="ml-auto flex items-center gap-1 text-[14px] text-slate-400"><Users size={12} /> {connectedCount} configurado{connectedCount === 1 ? "" : "s"}</span>
           <button type="button" onClick={() => setOpenDoc(null)} className="flex shrink-0 items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-[14px] font-semibold text-slate-100 hover:bg-white/10" aria-label="Cerrar el archivo y volver"><ArrowLeft size={13} /> Volver</button>
         </div>
@@ -1834,6 +1838,7 @@ export function AgentWorkspace() {
             </button>
           ))}
         </div>
+        <div className="shrink-0 border-b border-white/[0.06] bg-amber-300/10 px-3 py-2 text-[13px] leading-5 text-amber-100">This is the agent's reply. The filename was reported by the agent; this is not the repository file or proof of a code change.</div>
         <div className="min-h-0 flex-1 overflow-auto py-2">
           {lines.map((line, index) => {
             const isChange = index === fileLineIdx || index === didLineIdx
@@ -1842,17 +1847,16 @@ export function AgentWorkspace() {
                 <span className="w-7 shrink-0 select-none text-right text-[14px] leading-5 text-slate-600">{index + 1}</span>
                 <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-[14px] leading-5 text-slate-200">
                   {line || " "}
-                  {index === cursorIdx && <span aria-hidden="true" className="sala-live-cursor" style={{ backgroundColor: color, boxShadow: "0 0 10px " + color }} />}
-                  {index === cursorIdx && <span className="ml-2 inline-block rounded-full px-2 py-0.5 align-middle text-[11px] font-bold" style={{ background: color + "33", color }}>{AGENT_NAMES[docAgent]} · {docMessage?.time || ""} · cambio</span>}
+                  {index === cursorIdx && <span className="ml-2 inline-block rounded-full px-2 py-0.5 align-middle text-[11px] font-bold" style={{ background: color + "33", color }}>{AGENT_NAMES[docAgent]} · reply</span>}
                 </span>
               </div>
             )
           })}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-white/[0.08] bg-[#0C2748] px-3 py-1.5 text-[14px] text-slate-400">
-          <span className="rounded px-1.5 py-0.5 font-semibold text-[#0B2A4A]" style={{ background: color }}>Línea {cursorIdx + 1}, Col {colNo}</span>
+          <span className="rounded px-1.5 py-0.5 font-semibold text-[#0B2A4A]" style={{ background: color }}>Reply line {cursorIdx + 1}</span>
           <span style={{ color }}>{AGENT_NAMES[docAgent]}</span>
-          <span>Live Share · {connectedCount} configurado{connectedCount === 1 ? "" : "s"} · Estado de llaves</span>
+          <span>Agent response · {connectedCount} configured · not a repository editor</span>
         </div>
       </div>
     )
@@ -1877,7 +1881,7 @@ export function AgentWorkspace() {
       {renderProgress()}
       <div>
         <div className="text-[19px] font-bold tracking-tight text-white">Actividad en Vivo</div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-[#F5C518]"><span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" /> En tiempo real · refreshes every 10 seconds · {connectedCount} configurado{connectedCount === 1 ? "" : "s"}</div>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-slate-400"><span className={"h-2 w-2 rounded-full " + (workingIds.some((id) => lastMovementAt[id] && nowTick - (lastMovementAt[id] as number) <= 5000) ? "animate-pulse bg-emerald-500" : workingIds.length ? "bg-amber-400" : "bg-slate-500")} /> {workingIds.some((id) => lastMovementAt[id] && nowTick - (lastMovementAt[id] as number) <= 5000) ? "Recent provider signal" : workingIds.length ? "Waiting for provider response" : "No active work · recent activity history"} · {connectedCount} configured</div>
       </div>
       {/* §112: the short timeline at the top of the panel (Mera's
           point 6): the latest real action as the banner, then the
@@ -1906,7 +1910,7 @@ export function AgentWorkspace() {
           on wide screens it opens in the center panel instead. */}
       {openDoc && <div className="flex min-h-[50vh] xl:hidden">{renderDocEditor()}</div>}
       <div>
-        <div className="mb-2 text-[14px] font-semibold tracking-[0.16em] text-slate-400">AGENTES CONFIGURADOS</div>
+        <div className="mb-2 text-[14px] font-semibold tracking-[0.16em] text-slate-400">AGENTS IN THIS TOPIC</div>
         <div className="space-y-1.5">
           {agentEntries.map(([id, name]) => {
             const act = agentActivity.get(id)
@@ -1919,7 +1923,7 @@ export function AgentWorkspace() {
             const statusLine = !configured
               ? "Not configured — add the API key in Settings."
               : work && work.file
-                ? work.file + (touch && work.file === touch.file ? " · línea " + touch.lineNo : "") + " · " + work.time
+                ? "Last reported file: " + work.file + (touch && work.file === touch.file ? " · reply line " + touch.lineNo : "") + " · " + work.time
                 : work
                   ? (act ? act.text : "Comentó en el hilo") + " · " + work.time
                   : act ? act.text : "No activity yet in this topic."
@@ -1945,7 +1949,7 @@ export function AgentWorkspace() {
         </div>
       </div>
       <div>
-        <div className="mb-2 flex items-center gap-2 text-[15px] font-bold text-white"><FolderOpen size={15} className="text-[#F5C518]" /> Mapa de Archivos</div>
+        <div className="mb-2 flex items-center gap-2 text-[15px] font-bold text-white"><FolderOpen size={15} className="text-[#F5C518]" /> REPORTED FILE REFERENCES</div>
         {/* §112: the project's files — the ones the agents themselves
             reported in their File lines, each with the colored dot of
             the agent who has it open and its tag. A file nobody has
@@ -1956,13 +1960,13 @@ export function AgentWorkspace() {
             <FileText size={15} className="shrink-0 text-slate-400" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold text-slate-100">{touch.file}</span>
-              <span className="block text-[14px] text-slate-500">por {AGENT_NAMES[touch.agentId]} · {touch.time}</span>
+              <span className="block text-[14px] text-slate-500">mentioned by {AGENT_NAMES[touch.agentId]} · {touch.time}</span>
             </span>
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: AGENT_COLORS[touch.agentId], boxShadow: "0 0 6px " + AGENT_COLORS[touch.agentId] }} />
             {renderWorkTag(touch.tag)}
           </button>
         ))}
-        <div className="mb-2 mt-3 text-[14px] font-semibold tracking-[0.16em] text-slate-400">LATEST MOVEMENTS</div>
+        <div className="mb-2 mt-3 text-[14px] font-semibold tracking-[0.16em] text-slate-400">RECENT ACTIVITY</div>
         {shownEvents.length === 0 && <p className="text-[14px] text-slate-500">{liveFocus ? "Sin movimientos de este agente todavía." : "No activity recorded yet."}</p>}
         {shownEvents.map((event) => (
           <div key={event.id} className="mb-1.5 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
