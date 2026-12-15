@@ -1,0 +1,26 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+
+const workspace = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
+
+test("Sala MASTER refuses to report success until roster save and server readback pass", () => {
+  assert.match(workspace, /rosterSaved = await saveCloud/)
+  assert.match(workspace, /if \(!rosterSaved\) throw new Error\("roster_save"\)/)
+  assert.match(workspace, /serviceMatches = serviceCheck\.ok && verifiedServices\?\.accessEnabled === enabled/)
+  assert.match(workspace, /if \(!serviceMatches \|\| !fullMatches \|\| !rosterSaved\) throw new Error\("readback_mismatch"\)/)
+  assert.match(workspace, /Master ON verified:/)
+  assert.match(workspace, /Master OFF verified:/)
+})
+
+test("FULL indicator requires every current tool grant, not the legacy four-tool subset", () => {
+  assert.match(workspace, /const fullOn = \(agentId: ProviderId\) => FULL_TOOLS\.every/)
+  assert.doesNotMatch(workspace, /LEGACY_FULL_TOOLS/)
+})
+
+test("agent probe reports the entire 21-agent roster and distinguishes inactive or unconfigured agents", () => {
+  assert.match(workspace, /const targets = AGENTS\.map\(\(agent\) => agent\.id\)/)
+  assert.match(workspace, /ACTIVATE is OFF/)
+  assert.match(workspace, /provider key not configured/)
+  assert.match(workspace, /Gateway — awaiting signed acknowledgement in this thread/)
+})
