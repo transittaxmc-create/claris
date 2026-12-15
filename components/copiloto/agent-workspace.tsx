@@ -3034,7 +3034,7 @@ export function AgentWorkspace() {
   // como el evento lo trae). Sin movimiento real no se inventa:
   // dice que espera el primer paso. Quieto = no trabaja.
   const lastMovement = (id: ProviderId) => [...messages].reverse().find((m) => m.role === "event" && (m.eventAgentId === id || m.eventSource === AGENT_NAMES[id]))?.content || ""
-  const isFull = (id: ProviderId) => FULL_TOOLS.every((k) => permissions[`${id}:${k}`] === true) || LEGACY_FULL_TOOLS.every((k) => permissions[`${id}:${k}`] === true)
+  const isFull = (id: ProviderId) => FULL_TOOLS.every((k) => permissions[`${id}:${k}`] === true)
   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant")
   // §231: Amani (muse) responde por el Gateway, no en la llamada:
   // si su turno se depositó y aún no cae su respuesta firmada, la
