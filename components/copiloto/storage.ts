@@ -68,10 +68,195 @@ function isQuotaError(err: unknown): boolean {
   )
 }
 
-// Escribe la clave principal. Si la cuota está llena, libera primero las
-// copias duplicadas de respaldo (el mismo documento guardado dos veces es
-// lo que más cuota consume) y reintenta UNA vez: guardar lo nuevo manda
-// sobre conservar el duplicado viejo. IndexedDB queda como segunda copia.
+// ---------------------------------------------------------------------
+// §266 (Miguel, 2026-12-15 06:15 EST, foto iPhone): arriba en TODAY
+// "Saved on this phone (backup copy) — browser storage is full or
+// blocked. Nothing was lost." §241 soltaba los duplicados ic_*_backup
+// y reintentaba UNA vez; si lo que llena la cuota es otra cosa, la
+// escritura primaria nunca se recupera y la copia IndexedDB queda como
+// estado normal. Eso no es listo.
+//
+// Escalera de liberación, SOLO de lo seguro, reintentando tras cada
+// escalón hasta que el guardado primario entre:
+//  1. Duplicados de respaldo (IndexedDB es la segunda copia completa).
+//  2. Copias locales de fotos CRM que YA están en la nube (path en el
+//     récord): la foto sigue viva en el bucket privado con URL firmada.
+//     Una foto solo-local (path vacío) no se toca jamás.
+//  3. Transcripciones largas de ítems VIEJOS del Platform Income Inbox
+//     (datos, desglose, notas de tolls e ítems quedan enteros; §262 ya
+//     compactaba así al guardar income, pero el guardado de TODAY no).
+//  4. Espejos locales de Sala (copia temporal §90; el hilo vive en la
+//     nube): se recorta lo viejo y queda la cola reciente. Igual el
+//     chat local de Amani y el historial local de AI (cola reciente).
+//  5. Transcripciones del inbox fuera (salvo el ítem más nuevo) y las
+//     transacciones de la caché del banco (las cuentas quedan; el feed
+//     la vuelve a bajar).
+//  6. Último recurso seguro: espejos de Sala a la cola mínima, caché
+//     del banco e historial AI fuera (todo re-descargable / en nube).
+// NUNCA se tocan: viajes/gastos principales, clientes, reservaciones,
+// mensajes, finanzas (ledger/schedules/registers/crédito), recibos,
+// impuestos, ítems del inbox, fotos solo-locales, tombstones, llaves de
+// sync ni el respaldo de un inbox ilegible. Si ni así cabe, el error
+// sigue siendo honesto ("Browser storage is full") y la copia
+// IndexedDB salva — como último recurso, no como estado normal.
+// ---------------------------------------------------------------------
+
+function tryParse(raw: string | null): any {
+  if (!raw) return null
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+// Reescribe una clave solo si el resultado es más chico; si la escritura
+// compactada tampoco cabe, suelta la clave solo cuando `dropIfStuck`.
+function rewriteSmaller(ls: Storage, key: string, next: string, dropIfStuck = false): boolean {
+  try {
+    const cur = ls.getItem(key)
+    if (cur == null || next.length >= cur.length) return false
+    ls.setItem(key, next)
+    return true
+  } catch {
+    if (dropIfStuck) {
+      try {
+        ls.removeItem(key)
+        return true
+      } catch {}
+    }
+    return false
+  }
+}
+
+function dropKey(ls: Storage, key: string): boolean {
+  try {
+    if (ls.getItem(key) == null) return false
+    ls.removeItem(key)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Escalón 2: fotos CRM ya en la nube fuera de la copia local.
+function freeCloudBackedCrmPhotos(ls: Storage): boolean {
+  const map = tryParse(ls.getItem("claris_crm_photos_v1"))
+  if (!map || typeof map !== "object" || Array.isArray(map)) return false
+  const cloudIds = new Set<string>()
+  for (const key of ["claris_crm_clients_v1", "claris_crm_reservations_v1"]) {
+    const list = tryParse(ls.getItem(key))
+    if (!Array.isArray(list)) continue
+    for (const rec of list) {
+      const photos = Array.isArray(rec?.photos) ? rec.photos : []
+      for (const p of photos) {
+        if (p && typeof p.id === "string" && typeof p.path === "string" && p.path) cloudIds.add(p.id)
+      }
+    }
+  }
+  if (!cloudIds.size) return false
+  let changed = false
+  const next: Record<string, string> = {}
+  for (const [id, dataUrl] of Object.entries(map)) {
+    if (cloudIds.has(id)) {
+      changed = true
+    } else if (typeof dataUrl === "string") {
+      next[id] = dataUrl
+    }
+  }
+  if (!changed) return false
+  if (!Object.keys(next).length) return dropKey(ls, "claris_crm_photos_v1")
+  return rewriteSmaller(ls, "claris_crm_photos_v1", JSON.stringify(next), true)
+}
+
+// Escalones 3 y 5: transcripción del inbox (nunca el ítem ni sus datos).
+function compactInboxSourceText(ls: Storage, mode: "slice" | "drop"): boolean {
+  const key = "claris_platform_income_inbox_v1"
+  const entries = tryParse(ls.getItem(key))
+  if (!Array.isArray(entries) || entries.length < 2) return false
+  let changed = false
+  const next = entries.map((item: any, i: number) => {
+    const source = item?.platformIncome?.sourceText
+    if (i === 0 || typeof source !== "string" || !source) return item
+    changed = true
+    return {
+      ...item,
+      platformIncome: {
+        ...item.platformIncome,
+        sourceText: mode === "slice" ? source.slice(0, 1200) : undefined,
+      },
+    }
+  })
+  if (!changed) return false
+  return rewriteSmaller(ls, key, JSON.stringify(next))
+}
+
+// Escalones 4 y 6: espejos locales de chat (la nube es la copia buena).
+function trimLocalChatMirrors(ls: Storage, keep: number): boolean {
+  let changed = false
+  const keys: string[] = []
+  try {
+    for (let i = 0; i < ls.length; i += 1) {
+      const k = ls.key(i)
+      if (k && (k.startsWith("copiloto_agent_thread_v1_") || k === "claris_crm_amani_chat_v3" || k === "claris_ai_history")) {
+        keys.push(k)
+      }
+    }
+  } catch {}
+  for (const k of keys) {
+    const list = tryParse(ls.getItem(k))
+    if (!Array.isArray(list) || list.length <= keep) continue
+    if (rewriteSmaller(ls, k, JSON.stringify(list.slice(-keep)), true)) changed = true
+  }
+  return changed
+}
+
+// Escalón 5: la caché del banco suelta sus transacciones (cuentas quedan).
+function compactBankSnapshotCache(ls: Storage): boolean {
+  const key = "claris_bank_snapshot_cache_v1"
+  const cache = tryParse(ls.getItem(key))
+  if (!cache || typeof cache !== "object" || !Array.isArray(cache.transactions) || !cache.transactions.length) {
+    return false
+  }
+  return rewriteSmaller(ls, key, JSON.stringify({ ...cache, transactions: [] }), true)
+}
+
+export const RECLAIM_STAGES = 6
+
+/** Un escalón de liberación segura. Devuelve true si liberó algo. */
+export function reclaimLocalStorageStage(ls: Storage, stage: number, droppableBackups: string[] = []): boolean {
+  switch (stage) {
+    case 1: {
+      let freed = false
+      for (const backup of droppableBackups) if (dropKey(ls, backup)) freed = true
+      return freed
+    }
+    case 2:
+      return freeCloudBackedCrmPhotos(ls)
+    case 3:
+      return compactInboxSourceText(ls, "slice")
+    case 4:
+      return trimLocalChatMirrors(ls, 100)
+    case 5: {
+      const a = compactInboxSourceText(ls, "drop")
+      const b = compactBankSnapshotCache(ls)
+      return a || b
+    }
+    case 6: {
+      const a = trimLocalChatMirrors(ls, 30)
+      const b = dropKey(ls, "claris_bank_snapshot_cache_v1")
+      const c = dropKey(ls, "claris_ai_history")
+      return a || b || c
+    }
+    default:
+      return false
+  }
+}
+
+// Escribe la clave principal. Si la cuota está llena, sube la escalera
+// de liberación segura (§266) reintentando tras cada escalón: guardar
+// lo nuevo manda sobre conservar duplicados/cachés/espejos. IndexedDB
+// queda como segunda copia y como último recurso honesto.
 function writeMainKey(
   ls: Storage,
   key: string,
@@ -87,26 +272,34 @@ function writeMainKey(
     }
   }
   let freed = false
-  for (const backup of droppableBackups) {
+  for (let stage = 1; stage <= RECLAIM_STAGES; stage += 1) {
+    if (reclaimLocalStorageStage(ls, stage, droppableBackups)) freed = true
     try {
-      if (ls.getItem(backup) != null) {
-        ls.removeItem(backup)
-        freed = true
+      ls.setItem(key, serialized)
+      return { ok: true, freedBackup: freed }
+    } catch (err) {
+      if (!isQuotaError(err)) {
+        return { ok: false, error: err instanceof Error ? err.message : "Couldn't save" }
       }
-    } catch {}
+    }
+  }
+  return { ok: false, error: "Browser storage is full" }
+}
+
+// El duplicado local de respaldo solo se reescribe si el documento es
+// chico: un documento grande duplicado es él mismo lo que llena la
+// cuota (§266) y IndexedDB ya es la segunda copia completa.
+const LOCAL_BACKUP_MAX_CHARS = 1_000_000
+function writeLocalBackup(ls: Storage, backupKey: string, serialized: string, freedBackup?: boolean) {
+  if (freedBackup) return
+  if (serialized.length > LOCAL_BACKUP_MAX_CHARS) {
+    dropKey(ls, backupKey)
+    return
   }
   try {
-    ls.setItem(key, serialized)
-    return { ok: true, freedBackup: freed }
-  } catch (err) {
-    return {
-      ok: false,
-      error: isQuotaError(err)
-        ? "Browser storage is full"
-        : err instanceof Error
-          ? err.message
-          : "Couldn't save",
-    }
+    ls.setItem(backupKey, serialized)
+  } catch {
+    dropKey(ls, backupKey)
   }
 }
 
@@ -332,19 +525,7 @@ export function saveTrips(trips: Trip[]): SaveResult {
   const written = writeMainKey(ls, KEY, serialized, [BACKUP_KEY, EXPENSES_BACKUP_KEY])
   if (!written.ok) return { ok: false, error: written.error }
 
-  // La copia de seguridad es un extra: si hubo que liberar cuota para
-  // guardar, no se reescribe (volvería a llenarla). Si falla por cuota,
-  // se suelta el duplicado viejo para dejar sitio al próximo guardado;
-  // IndexedDB sigue siendo la segunda copia completa.
-  if (!written.freedBackup) {
-    try {
-      ls.setItem(BACKUP_KEY, serialized)
-    } catch {
-      try {
-        ls.removeItem(BACKUP_KEY)
-      } catch {}
-    }
-  }
+  writeLocalBackup(ls, BACKUP_KEY, serialized, written.freedBackup)
 
   return { ok: true }
 }
@@ -420,15 +601,7 @@ export function saveExpenses(expenses: Expense[]): SaveResult {
   const serialized = JSON.stringify(doc)
   const written = writeMainKey(ls, EXPENSES_KEY, serialized, [EXPENSES_BACKUP_KEY, BACKUP_KEY])
   if (!written.ok) return { ok: false, error: written.error }
-  if (!written.freedBackup) {
-    try {
-      ls.setItem(EXPENSES_BACKUP_KEY, serialized)
-    } catch {
-      try {
-        ls.removeItem(EXPENSES_BACKUP_KEY)
-      } catch {}
-    }
-  }
+  writeLocalBackup(ls, EXPENSES_BACKUP_KEY, serialized, written.freedBackup)
   return { ok: true }
 }
 

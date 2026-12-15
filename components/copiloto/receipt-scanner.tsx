@@ -16,6 +16,7 @@ import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems
 import { suggestRouteToll, type RouteTollSuggestion } from "./toll-detect"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
+import { scanFailureMessage } from "./scan-retry"
 
 // Tokens del sistema oscuro (auditoría Grok paq. 16, S1: el scanner era
 // un tema CLARO entero dentro de un sistema oscuro). Único amarillo de
@@ -496,6 +497,7 @@ export function ReceiptScanner({
       // pasajero no debe tumbar el escaneo — se intenta hasta 2 veces.
       let res: Response | null = null
       let json: any = null
+      let fetchFailed = false
       for (let intento = 1; intento <= 2; intento++) {
         try {
           res = await fetch("/api/scan-receipt", {
@@ -504,15 +506,24 @@ export function ReceiptScanner({
             body: JSON.stringify({ image, mimeType, provider: readerProvider, ...(direccion === "ingreso" ? { kind: "platform-income" } : isPdf ? { kind: "bill" } : {}) }),
           })
           json = await res.json().catch(() => null)
+          fetchFailed = false
         } catch {
           res = null
           json = null
+          fetchFailed = true
         }
         if (res && res.ok && json?.success) break
         if (res && res.status >= 400 && res.status < 500) break // error real: no reintentar
         if (intento < 2) setAviso({ tipo: "info", texto: "Connection dropped — retrying…" })
       }
-      if (!res || !res.ok || !json?.success) throw new Error(json?.error || "Could not analyze document")
+      // §267: el banner nombra lector y causa exacta siempre — error
+      // del servidor tal cual, HTTP sin JSON (timeout de plataforma)
+      // o conexión caída. Nunca el genérico «Could not analyze
+      // document» que Miguel vio el 2026-12-15 con el voucher.
+      if (!res || !res.ok || !json?.success) {
+        const readerName = readerProvider === "meta" ? "Meta" : readerProvider === "openai" ? "ChatGPT" : readerProvider === "anthropic" ? "Claude" : "Gemini"
+        throw new Error(scanFailureMessage({ readerName, status: res?.status ?? null, serverError: typeof json?.error === "string" ? json.error : null, fetchFailed }))
+      }
       const r = json.result || {}
       const readerLabel = r.readerProvider === "meta" ? "Meta" : r.readerProvider === "openai" ? "ChatGPT" : r.readerProvider === "anthropic" ? "Claude" : "Gemini"
       const readerSuffix = r.readerNote ? " " + r.readerNote : ""

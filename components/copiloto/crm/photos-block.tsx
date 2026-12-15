@@ -77,7 +77,15 @@ export function CrmPhotosBlock({
         saveLocalPhotoDataUrl(photo.id, dataUrl)
         if (sb && userId) {
           const path = await uploadPhotoToCloud(sb, userId, kind, recordId, photo.id, dataUrl)
-          if (path) photo.path = path
+          if (path) {
+            photo.path = path
+            // §266: ya está en la nube (bucket privado, URL firmada al
+            // abrir) — la copia local en base64 sale de localStorage.
+            // Guardarla para siempre es lo que llena la cuota y rompe
+            // el guardado de TODAY. Si la subida falla, la copia local
+            // se queda: es la única copia y no se toca.
+            deleteLocalPhoto(photo.id)
+          }
         }
         added.push(photo)
       } catch {

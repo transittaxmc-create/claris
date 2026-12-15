@@ -3,6 +3,7 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { getBuiltInAgentKey, resolveMetaRoutes } from "@/lib/crm/agent-keys"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
 import { ensureIncomeLineItems, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
+import { scanAttemptTimeoutMs, scanBackoffMs } from "@/components/copiloto/scan-retry"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -357,14 +358,24 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
     let lastFailure = ""
     for (let a = 0; a < attempts.length && !data; a++) {
       const attempt = attempts[a]
-      for (let intento = 1; intento <= 3; intento++) {
+      // §267: presupuesto acotado — ningún intento arranca si no cabe
+      // entero antes del deadline (45 s, bajo maxDuration=60), y entre
+      // fallos transitorios (Gemini 503 intermitente en imagen) se
+      // espera con backoff. Antes: 3×25 s con el corte revisado tras
+      // el intento = hasta 75 s, Vercel mataba la respuesta sin JSON
+      // y el teléfono enseñaba el genérico «Could not analyze
+      // document» con el formulario en blanco (foto de Miguel
+      // 2026-12-15 08:33, voucher Aventus $24.00).
+      for (let intento = 1; intento <= 4; intento++) {
+        const timeoutMs = scanAttemptTimeoutMs(Date.now() - start)
+        if (timeoutMs == null) break
         const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), 25000)
+        const timer = setTimeout(() => controller.abort(), timeoutMs)
         let response: Response | null = null
         try {
           response = await fetch(attempt.url, { method: "POST", headers: attempt.headers, signal: controller.signal, body: attempt.body })
         } catch (e) {
-          lastFailure = e instanceof Error && e.name === "AbortError" ? "timed out after 25s" : "connection dropped"
+          lastFailure = e instanceof Error && e.name === "AbortError" ? `timed out after ${Math.round(timeoutMs / 1000)}s` : "connection dropped"
         } finally { clearTimeout(timer) }
         if (response?.ok) {
           data = await response.json().catch(() => null)
@@ -378,7 +389,9 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
           console.error("[scan-receipt] " + readerProvider + " " + attempt.route + " API error:", response.status, errText.slice(0, 300))
           if (response.status < 500) break // error real: no reintentar esta ruta
         }
-        if (Date.now() - start > 50000) break
+        if (intento < 4 && scanAttemptTimeoutMs(Date.now() - start + scanBackoffMs(intento)) != null) {
+          await new Promise((resolve) => setTimeout(resolve, scanBackoffMs(intento)))
+        }
       }
       if (!data && a + 1 < attempts.length) {
         readerNote = [readerNote, `Meta direct failed (${lastFailure}); answered by the declared Meta via OpenRouter route.`].filter(Boolean).join(" ")
