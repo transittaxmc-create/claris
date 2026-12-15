@@ -1151,17 +1151,26 @@ export function AgentWorkspace() {
   const participantsRef = useRef<SpecialistId[]>([])
   useEffect(() => { participantsRef.current = participants }, [participants])
   useEffect(() => {
-    // §227: la respuesta de Amani cae en el hilo aunque al reabrir
-    // su switch vuelva apagado (§115) — antes el poll exigía
-    // participants.includes("muse") y su respuesta quedaba solo en
-    // el Gateway, nunca en la Sala.
-    if (!threadId) return
+    // §227: the signed Amani reply is imported even if her participant
+    // switch is off when the topic reopens. Poll only after the owner
+    // CRM session and cloud thread are confirmed; local-only preview
+    // sessions must not hammer an owner-only endpoint with 401s.
+    if (!threadId || cloudState !== "saved") return
     let alive = true
+    let stopped = false
     const pullBridgeReplies = async () => {
-      if (!alive) return
+      if (!alive || stopped) return
       try {
         const res = await fetch("/api/agents/sala-bridge?threadId=" + encodeURIComponent(threadId), { cache: "no-store" })
-        if (!res.ok) { setNotice("Puente Amani: error " + res.status + " al buscar su respuesta firmada. Sigue reintentando cada 4s."); return }
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403 || (res.status >= 400 && res.status < 500)) {
+            stopped = true
+            setNotice("Amani Gateway paused — CRM sign-in or permission is required (HTTP " + res.status + "). Reopen this topic after access is restored.")
+          } else {
+            setNotice("Amani Gateway temporarily unavailable (HTTP " + res.status + "). The next check will retry in 20 seconds.")
+          }
+          return
+        }
         const data = await res.json()
         if (!alive) return
         const instructions = Array.isArray(data.instructions) ? data.instructions : []
@@ -1237,9 +1246,9 @@ export function AgentWorkspace() {
       } catch {}
     }
     void pullBridgeReplies()
-    const timer = window.setInterval(() => void pullBridgeReplies(), 4000)
+    const timer = window.setInterval(() => { if (!stopped) void pullBridgeReplies() }, 20000)
     return () => { alive = false; window.clearInterval(timer) }
-  }, [threadId, participants, saveCloud])
+  }, [threadId, participants, saveCloud, cloudState])
 
   const agentActivity = useMemo(() => {
     const byAgent = new Map<ProviderId, { status: string; text: string; time: string }>()
