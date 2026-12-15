@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server"
-import { getBuiltInAgentKey, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, type BuiltInAgentId } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCloudflareCredentials, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT, type BuiltInAgentId } from "@/lib/crm/agent-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+export const maxDuration = 30
 
 /**
  * §242 health-check de Meta: SOLO si Miguel lo tiene ACTIVATE
@@ -27,7 +28,108 @@ export async function POST(req: Request) {
   if (body.provider !== "meta") {
     const provider = typeof body.provider === "string" ? body.provider : ""
     if (body.active !== true) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "not_active", elapsedMs: 0 })
-    if (provider === "muse") return NextResponse.json({ provider, tested: false, state: "Gateway — tested by signed acknowledgement in the thread", elapsedMs: 0 })
+    if (provider === "muse") return NextResponse.json({ provider, tested: false, state: "Gateway — requires a signed acknowledgement in the thread", reason: "gateway_roundtrip_required", elapsedMs: 0 })
+    // Providers with non-OpenAI protocols or account-specific endpoints are
+    // probed through their real chat API, using a tiny owner-authorized ping.
+    // No customer context is sent; keys remain server-side.
+    if (provider === "gemini") {
+      const apiKey = await getBuiltInAgentKey("gemini")
+      if (!apiKey) return NextResponse.json({ provider, tested: false, reason: "not_configured", elapsedMs: 0 })
+      try {
+        const model = "gemini-3.5-flash-lite"
+        const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Reply only: OK" }] }], generationConfig: { temperature: 0, maxOutputTokens: 8 } }),
+        })
+        const d: any = await r.json().catch(() => null)
+        const reply = d?.candidates?.[0]?.content?.parts?.map((p: any) => typeof p?.text === "string" ? p.text : "").join("") || ""
+        const ok = r.ok && !!reply.trim()
+        return NextResponse.json({ provider, tested: true, ok, route: "gemini-direct", requestedModel: model, responseModel: model, elapsedMs: Date.now() - started, ...(ok ? {} : { error: r.ok ? "empty_response" : "HTTP " + r.status }) }, { status: ok ? 200 : 502 })
+      } catch {
+        return NextResponse.json({ provider, tested: true, ok: false, route: "gemini-direct", requestedModel: "gemini-3.5-flash-lite", responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
+      }
+    }
+    if (provider === "anthropic") {
+      const apiKey = await getBuiltInAgentKey("anthropic")
+      if (!apiKey) return NextResponse.json({ provider, tested: false, reason: "not_configured", elapsedMs: 0 })
+      try {
+        const model = "claude-sonnet-5-5"
+        const r = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST", headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+          signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({ model, max_tokens: 8, messages: [{ role: "user", content: "Reply only: OK" }] }),
+        })
+        const d: any = await r.json().catch(() => null)
+        const reply = Array.isArray(d?.content) ? d.content.filter((b: any) => b?.type === "text").map((b: any) => b.text || "").join("") : ""
+        const ok = r.ok && !!reply.trim()
+        return NextResponse.json({ provider, tested: true, ok, route: "anthropic-direct", requestedModel: model, responseModel: d?.model || null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: r.ok ? "empty_response" : "HTTP " + r.status }) }, { status: ok ? 200 : 502 })
+      } catch {
+        return NextResponse.json({ provider, tested: true, ok: false, route: "anthropic-direct", requestedModel: "claude-sonnet-5-5", responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
+      }
+    }
+    if (provider === "cohere") {
+      const apiKey = await getBuiltInAgentKey("cohere")
+      if (!apiKey) return NextResponse.json({ provider, tested: false, reason: "not_configured", elapsedMs: 0 })
+      try {
+        const model = COHERE_PACKAGE[0]?.id || "command-a-03-2025"
+        const r = await fetch("https://api.cohere.com/v2/chat", {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+          signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({ model, messages: [{ role: "user", content: "Reply only: OK" }], max_tokens: 8, temperature: 0 }),
+        })
+        const d: any = await r.json().catch(() => null)
+        const reply = Array.isArray(d?.message?.content) ? d.message.content.filter((b: any) => b?.type === "text").map((b: any) => b.text || "").join("") : ""
+        const ok = r.ok && !!reply.trim()
+        return NextResponse.json({ provider, tested: true, ok, route: "cohere-v2", requestedModel: model, responseModel: d?.model || null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: r.ok ? "empty_response" : "HTTP " + r.status }) }, { status: ok ? 200 : 502 })
+      } catch {
+        return NextResponse.json({ provider, tested: true, ok: false, route: "cohere-v2", requestedModel: COHERE_PACKAGE[0]?.id || null, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
+      }
+    }
+    if (provider === "cloudflare") {
+      const cf = await getCloudflareCredentials()
+      if (!cf.apiToken || !cf.accountId) return NextResponse.json({ provider, tested: false, reason: "not_configured", elapsedMs: 0 })
+      try {
+        const model = CLOUDFLARE_FREE_PACKAGE[0]?.id || "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+        const r = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(cf.accountId) + "/ai/v1/chat/completions", {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cf.apiToken },
+          signal: AbortSignal.timeout(12000),
+          body: JSON.stringify({ model, messages: [{ role: "user", content: "Reply only: OK" }], max_tokens: 8, temperature: 0 }),
+        })
+        const d: any = await r.json().catch(() => null)
+        const reply = d?.choices?.[0]?.message?.content
+        const ok = r.ok && typeof reply === "string" && !!reply.trim()
+        return NextResponse.json({ provider, tested: true, ok, route: "cloudflare-workers-ai", requestedModel: model, responseModel: d?.model || null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: r.ok ? "empty_response" : "HTTP " + r.status }) }, { status: ok ? 200 : 502 })
+      } catch {
+        return NextResponse.json({ provider, tested: true, ok: false, route: "cloudflare-workers-ai", requestedModel: CLOUDFLARE_FREE_PACKAGE[0]?.id || null, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
+      }
+    }
+    if (provider === "antigravity") {
+      const apiKey = await getBuiltInAgentKey("gemini")
+      if (!apiKey) return NextResponse.json({ provider, tested: false, reason: "gemini_key_not_configured", elapsedMs: 0 })
+      try {
+        const headers = { "Content-Type": "application/json", "x-goog-api-key": apiKey, "Api-Revision": "2026-05-20" }
+        let r = await fetch(ANTIGRAVITY_INTERACTIONS_ENDPOINT, {
+          method: "POST", headers, signal: AbortSignal.timeout(10000),
+          body: JSON.stringify({ agent: ANTIGRAVITY_AGENT_ID, input: "Reply only: OK", environment: "remote", background: true }),
+        })
+        let d: any = await r.json().catch(() => null)
+        if (!r.ok) return NextResponse.json({ provider, tested: true, ok: false, route: "gemini-interactions", requestedModel: ANTIGRAVITY_AGENT_ID, responseModel: null, elapsedMs: Date.now() - started, error: "HTTP " + r.status }, { status: 502 })
+        const id = typeof d?.id === "string" ? d.id : ""
+        const deadline = Date.now() + 9000
+        while (id && d?.status !== "completed" && d?.status !== "failed" && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 1500))
+          r = await fetch(ANTIGRAVITY_INTERACTIONS_ENDPOINT + "/" + encodeURIComponent(id), { method: "GET", headers, signal: AbortSignal.timeout(5000) })
+          if (!r.ok) break
+          d = await r.json().catch(() => null)
+        }
+        const reply = typeof d?.output_text === "string" ? d.output_text : ""
+        const ok = d?.status === "completed" && !!reply.trim()
+        return NextResponse.json({ provider, tested: true, ok, route: "gemini-interactions", requestedModel: ANTIGRAVITY_AGENT_ID, responseModel: ok ? ANTIGRAVITY_AGENT_ID : null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: d?.status === "failed" ? "interaction_failed" : "accepted_but_not_completed_within_health_window" }) }, { status: ok ? 200 : 502 })
+      } catch {
+        return NextResponse.json({ provider, tested: true, ok: false, route: "gemini-interactions", requestedModel: ANTIGRAVITY_AGENT_ID, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
+      }
+    }
     const ROUTES: Record<string, { keyId: BuiltInAgentId; endpoint: string; model: string }> = {
       deepseek: { keyId: "deepseek", endpoint: "https://api.deepseek.com", model: "deepseek-chat" },
       openai: { keyId: "openai", endpoint: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -56,7 +158,9 @@ export async function POST(req: Request) {
         body: JSON.stringify({ model: route.model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
       })
       const d: any = await r.json().catch(() => null)
-      return NextResponse.json({ provider, tested: true, ok: r.ok, route: provider, requestedModel: route.model, responseModel: typeof d?.model === "string" ? d.model : null, elapsedMs: Date.now() - started, ...(r.ok ? {} : { error: "HTTP " + r.status }) }, { status: r.ok ? 200 : 502 })
+      const reply = d?.choices?.[0]?.message?.content
+      const ok = r.ok && typeof reply === "string" && !!reply.trim()
+      return NextResponse.json({ provider, tested: true, ok, route: provider, requestedModel: route.model, responseModel: typeof d?.model === "string" ? d.model : null, elapsedMs: Date.now() - started, ...(ok ? {} : { error: r.ok ? "empty_response" : "HTTP " + r.status }) }, { status: ok ? 200 : 502 })
     } catch {
       return NextResponse.json({ provider, tested: true, ok: false, route: provider, requestedModel: route.model, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
     }

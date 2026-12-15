@@ -648,9 +648,9 @@ export function AgentWorkspace() {
       await Promise.all(targets.map(async (id) => {
         if (id !== "muse" && !statuses[id]?.configured) { out[id] = "Not available — not tested"; return }
         try {
-          const r = await fetch("/api/agents/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: id, active: true }), signal: AbortSignal.timeout(20000) })
+          const r = await fetch("/api/agents/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: id, active: true }), signal: AbortSignal.timeout(28000) })
           const d = await r.json().catch(() => ({}))
-          out[id] = d.tested ? ((d.ok ? "✓ " : "✗ ") + (d.responseModel || d.requestedModel || id) + " · " + d.elapsedMs + "ms" + (d.error ? " · " + d.error : "")) : "Not available — not tested"
+          out[id] = d.tested ? ((d.ok ? "✓ " : "✗ ") + (d.responseModel || d.requestedModel || id) + " · " + d.elapsedMs + "ms" + (d.error ? " · " + d.error : "")) : (typeof d.state === "string" ? d.state : "Not available — not tested")
         } catch { out[id] = "✗ no response when tested" }
       }))
       setHealth((h) => ({ ...h, ...out }))
