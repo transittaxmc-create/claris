@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   if (body.provider !== "meta") {
     const provider = typeof body.provider === "string" ? body.provider : ""
     if (body.active !== true) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "not_active", elapsedMs: 0 })
-    if (provider === "muse") return NextResponse.json({ provider, tested: false, state: "Gateway — tested by signed acknowledgement in the thread", elapsedMs: 0 })
+    if (provider === "muse") return NextResponse.json({ provider, tested: false, state: "Gateway — requires a signed acknowledgement in the thread", reason: "gateway_roundtrip_required", elapsedMs: 0 })
     // Providers with non-OpenAI protocols or account-specific endpoints are
     // probed through their real chat API, using a tiny owner-authorized ping.
     // No customer context is sent; keys remain server-side.
