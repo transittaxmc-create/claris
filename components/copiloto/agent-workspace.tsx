@@ -643,10 +643,15 @@ export function AgentWorkspace() {
   const probeActiveAgents = async () => {
     setProbing(true)
     try {
-      const targets = participants.length ? participants : AGENTS.filter((a) => statuses[a.id]?.configured).map((a) => a.id)
+      // Show the full 21-agent roster every time. Only ACTIVATE + configured
+      // providers are called; every other agent receives an explicit not-tested state.
+      const targets = AGENTS.map((agent) => agent.id)
+      const activeRoster = threadFilter === "all" ? participantsRef.current : (teamContextRef.current?.participants || [])
       const out: Record<string, string> = {}
       await Promise.all(targets.map(async (id) => {
-        if (id !== "muse" && !statuses[id]?.configured) { out[id] = "Not available — not tested"; return }
+        if (!activeRoster.includes(id)) { out[id] = "Not available — not tested (ACTIVATE is OFF)"; return }
+        if (id !== "muse" && !statuses[id]?.configured) { out[id] = "Not available — not tested (provider key not configured)"; return }
+        if (id === "muse") { out[id] = "Gateway — awaiting signed acknowledgement in this thread"; return }
         try {
           const r = await fetch("/api/agents/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: id, active: true }), signal: AbortSignal.timeout(20000) })
           const d = await r.json().catch(() => ({}))
