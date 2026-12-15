@@ -904,3 +904,29 @@ test("Sala prompt states privacy and approval boundaries without granting extern
   assert.match(chat, /stop before transmission and ask/)
   assert.match(chat, /no live messages, customer-data changes, payments, credential changes, migrations, merge, or production deployment/)
 })
+
+
+test("live status never labels a silent provider as actively reading or editing (§95)", () => {
+  assert.match(workspace, /const freshSignal = Boolean\(lastMovementAt\[id\] && nowTick - \(lastMovementAt\[id\] as number\) <= 5000\)/)
+  assert.match(workspace, /label: "Generando respuesta"/)
+  assert.match(workspace, /label: "Esperando señal"/)
+  assert.match(workspace, /tag: freshSignal \? "Generando respuesta" : "Esperando respuesta"/)
+  assert.doesNotMatch(workspace, /tag: touch \? "Editando" : "Leyendo"/)
+})
+
+test("reported agent filenames and replies are not presented as verified live repository edits (§95)", () => {
+  assert.match(workspace, /REPORTED · NOT LIVE FILE/)
+  assert.match(workspace, /This is the agent's reply\. The filename was reported by the agent/)
+  assert.match(workspace, /REPORTED FILE REFERENCES/)
+  assert.match(workspace, /mentioned by \{AGENT_NAMES\[touch\.agentId\]\}/)
+  assert.match(workspace, /Agent response · .*not a repository editor/)
+  assert.doesNotMatch(workspace, /sala-live-cursor/)
+  assert.doesNotMatch(workspace, /Live Share/)
+})
+
+test("live activity indicator only pulses on a fresh provider signal (§95)", () => {
+  assert.match(workspace, /Recent provider signal/)
+  assert.match(workspace, /Waiting for provider response/)
+  assert.match(workspace, /No active work · recent activity history/)
+  assert.doesNotMatch(workspace, /animate-pulse rounded-full bg-rose-500/)
+})
