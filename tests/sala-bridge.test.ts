@@ -24,7 +24,7 @@ test("request row deposits in the real Amani's Gateway inbox, authorship explici
   })
   assert.equal(row.sender_agent_id, "chatgpt")
   assert.equal(row.recipient_agent_id, "muse")
-  assert.match(String(row.subject), /Miguel te pide respuesta, Amani/)
+  assert.match(String(row.subject), /Miguel asks you for a reply, Amani/)
   const body = row.body as Record<string, unknown>
   assert.equal(body.salaBridgeRequest, true)
   assert.equal(body.salaThreadId, THREAD)

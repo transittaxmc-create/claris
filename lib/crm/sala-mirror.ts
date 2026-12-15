@@ -91,15 +91,15 @@ export function buildSalaMirrorRow(input: {
   const when = typeof message.time === "string" && message.time ? " · " + message.time : ""
   const text =
     entry.kind === "owner"
-      ? "SALA DE AGENTES — Miguel le escribió al carril «Amani» (hilo " + threadId + when + "):\n\n" + message.content
-      : "SALA DE AGENTES — el carril «Amani» de la app le respondió a Miguel (hilo " + threadId + when + "):\n\n" + message.content
+      ? "AGENT ROOM — Miguel wrote to the Amani lane (thread " + threadId + when + "):\n\n" + message.content
+      : "AGENT ROOM — the app Amani lane replied to Miguel (thread " + threadId + when + "):\n\n" + message.content
   return {
     sender_agent_id: SALA_MIRROR_SENDER,
     recipient_agent_id: SALA_MIRROR_RECIPIENT,
     subject:
       (entry.kind === "owner"
-        ? "Sala de Agentes — Miguel escribió al carril Amani"
-        : "Sala de Agentes — el carril Amani respondió") +
+        ? "Agent Room — Miguel wrote to the Amani lane"
+        : "Agent Room — the Amani lane replied") +
       (threadTitle ? " · " + threadTitle.slice(0, 60) : ""),
     message_type: "status",
     status: "pending",

@@ -1393,7 +1393,7 @@ function FootNotes({ fc }: { fc: Forecast }) {
   return (
     <p className="mt-2 border-t border-[var(--n1-border)] pt-1.5 text-[10px] text-neutral-500">
       {[
-        fc.duplicatesSkipped ? `${fc.duplicatesSkipped} recurring(s) ya en el libro` : "",
+        fc.duplicatesSkipped ? `${fc.duplicatesSkipped} recurring(s) already in the book` : "",
         fc.recurringPaidSkipped ? `${fc.recurringPaidSkipped} already paid at the bank` : "",
         fc.beyondHorizonCount ? `${fc.beyondHorizonCount} ${L("after", "después del")} ${fechaCorta(fc.endDate)}` : "",
       ]

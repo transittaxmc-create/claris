@@ -169,7 +169,7 @@ export function CRMNotifications() {
       }
       const registration = await navigator.serviceWorker.ready
       await registration.showNotification(L("Copiloto CRM — local test", "Copiloto CRM — prueba local"), {
-        body: L("This notification was generated right on this device.", "Esta notificación se generó directamente en este dispositivo."),
+        body: L("This notification was generated right on this device.", "This notification was generated directly on this device."),
         icon: "/icon.svg",
         badge: "/icon.svg",
         tag: "copiloto-crm-local-test",

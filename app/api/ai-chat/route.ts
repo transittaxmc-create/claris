@@ -183,9 +183,9 @@ async function answerWithAnthropic(opts: {
       },
       signal: controller.signal,
       body: JSON.stringify({
-        // §227: claude-sonnet-4-5 fue retirado por Anthropic el
-        // 2026-11-30 (404 verificado); sucesor probado en vivo.
-        model: "claude-sonnet-4-6",
+        // §265: Miguel ordered Claude Sonnet 5.5 (2026-12-14);
+        // claude-sonnet-5-5 verified live with the sealed key.
+        model: "claude-sonnet-5-5",
         max_tokens: 1800,
         ...(streamEmit() ? { stream: true } : {}),
         system: opts.systemPrompt,
@@ -214,7 +214,7 @@ async function answerWithAnthropic(opts: {
     }
     console.error("[ai-chat] Anthropic API error:", response.status, errText)
     return NextResponse.json(
-      { error: `Error en servicio Anthropic AI (${response.status})` },
+      { error: `Anthropic AI service error (${response.status})` },
       { status: 502 },
     )
   }
@@ -302,7 +302,7 @@ async function answerWithOpenAICompatible(opts: {
     }
     console.error(`[ai-chat] ${opts.label} API error:`, response.status, errText)
     return NextResponse.json(
-      { error: `Error en servicio ${opts.label} AI (${response.status})` },
+      { error: `${opts.label} AI service error (${response.status})` },
       { status: 502 },
     )
   }
@@ -352,7 +352,7 @@ async function answerWithOpenRouter(opts: {
   const causes: string[] = []
   const deadline = opts.start + 50000
   for (const model of OPENROUTER_FREE_PACKAGE) {
-    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 50s agotado'); break }
+    if (Date.now() > deadline) { causes.push(model.name + ': 50s budget exhausted'); break }
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
     let response: Response
@@ -374,7 +374,7 @@ async function answerWithOpenRouter(opts: {
       })
     } catch {
       clearTimeout(timer)
-      causes.push(model.name + ': sin conexión/timeout')
+      causes.push(model.name + ': no connection/timeout')
       continue
     }
     if (!response.ok) {
@@ -390,7 +390,7 @@ async function answerWithOpenRouter(opts: {
     const reply = streamedPkg?.text || data?.choices?.[0]?.message?.content
     clearTimeout(timer)
     if (typeof reply !== "string" || !reply.trim()) {
-      causes.push(model.name + ': respuesta vacía')
+      causes.push(model.name + ': empty response')
       continue
     }
     console.log(`[ai-chat] OpenRouter (${model.id}) response generated in ${Date.now() - opts.start}ms`)
@@ -404,7 +404,7 @@ async function answerWithOpenRouter(opts: {
     })
   }
   return NextResponse.json(
-    { error: `OpenRouter no respondió — intentos: ${causes.join(' · ') || 'sin intentos'}` },
+    { error: `OpenRouter did not respond — attempts: ${causes.join(' · ') || 'no attempts'}` },
     { status: 502 },
   )
 }
@@ -441,7 +441,7 @@ async function answerWithFreePackage(opts: {
   const causes: string[] = []
   const deadline = opts.start + 50000
   for (const model of opts.pkg) {
-    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 50s agotado'); break }
+    if (Date.now() > deadline) { causes.push(model.name + ': 50s budget exhausted'); break }
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
     let response: Response
@@ -463,7 +463,7 @@ async function answerWithFreePackage(opts: {
       })
     } catch {
       clearTimeout(timer)
-      causes.push(model.name + ': sin conexión/timeout')
+      causes.push(model.name + ': no connection/timeout')
       continue
     }
     if (!response.ok) {
@@ -479,7 +479,7 @@ async function answerWithFreePackage(opts: {
     const reply = streamedPkg?.text || data?.choices?.[0]?.message?.content
     clearTimeout(timer)
     if (typeof reply !== "string" || !reply.trim()) {
-      causes.push(model.name + ': respuesta vacía')
+      causes.push(model.name + ': empty response')
       continue
     }
     console.log(`[ai-chat] ${opts.label} (${model.id}) response generated in ${Date.now() - opts.start}ms`)
@@ -493,7 +493,7 @@ async function answerWithFreePackage(opts: {
     })
   }
   return NextResponse.json(
-    { error: `${opts.label} no respondió — intentos: ${causes.join(' · ') || 'sin intentos'}` },
+    { error: `${opts.label} did not respond — attempts: ${causes.join(' · ') || 'no attempts'}` },
     { status: 502 },
   )
 }
@@ -527,7 +527,7 @@ async function answerWithCohere(opts: {
   const causes: string[] = []
   const deadline = opts.start + 50000
   for (const model of COHERE_PACKAGE) {
-    if (Date.now() > deadline) { causes.push(model.name + ': presupuesto 50s agotado'); break }
+    if (Date.now() > deadline) { causes.push(model.name + ': 50s budget exhausted'); break }
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
     let response: Response
@@ -549,7 +549,7 @@ async function answerWithCohere(opts: {
       })
     } catch {
       clearTimeout(timer)
-      causes.push(model.name + ': sin conexión/timeout')
+      causes.push(model.name + ': no connection/timeout')
       continue
     }
     if (!response.ok) {
@@ -569,7 +569,7 @@ async function answerWithCohere(opts: {
       .join("")
     clearTimeout(timer)
     if (!reply.trim()) {
-      causes.push(model.name + ': respuesta vacía')
+      causes.push(model.name + ': empty response')
       continue
     }
     console.log(`[ai-chat] Cohere (${model.id}) response generated in ${Date.now() - opts.start}ms`)
@@ -583,7 +583,7 @@ async function answerWithCohere(opts: {
     })
   }
   return NextResponse.json(
-    { error: `Cohere no respondió — intentos: ${causes.join(' · ') || 'sin intentos'}` },
+    { error: `Cohere did not respond — attempts: ${causes.join(' · ') || 'no attempts'}` },
     { status: 502 },
   )
 }
@@ -729,7 +729,7 @@ async function answerWithMeta(opts: {
         const reasoningTokens = data?.usage?.completion_tokens_details?.reasoning_tokens
         return NextResponse.json({ error: `${routeLabel} returned an empty response twice (finish_reason=${finish}${typeof reasoningTokens === "number" ? `, reasoning_tokens=${reasoningTokens}` : ""}) — model ${resolved.model}; no other model was substituted${fallback ? ` (Meta direct had failed first: ${fallback.reason})` : ""}`, route: resolved.route, model: resolved.model, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason } : {}), elapsedMs: Date.now() - opts.start }, { status: 502 })
       }
-      return NextResponse.json({ success: true, provider: "meta", route: resolved.route, source: resolved.source, model: returnedModel, modelName, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason, routeNote: `Meta direct returned ${fallback.reason}; answered by the declared OpenRouter route` } : {}), elapsedMs: Date.now() - opts.start, reply: fallback ? reply + `\n\n[Meta direct falló primero: ${fallback.reason}; respondió la ruta declarada Meta via OpenRouter, mismo modelo Ember 1.1]` : reply, activity: opts.activity || [] })
+      return NextResponse.json({ success: true, provider: "meta", route: resolved.route, source: resolved.source, model: returnedModel, modelName, ...(fallback ? { fallbackFrom: fallback.from, fallbackReason: fallback.reason, routeNote: `Meta direct returned ${fallback.reason}; answered by the declared OpenRouter route` } : {}), elapsedMs: Date.now() - opts.start, reply: fallback ? reply + `\n\n[Meta direct failed first: ${fallback.reason}; the declared Meta via OpenRouter route answered, same Ember 1.1 model]` : reply, activity: opts.activity || [] })
     } catch {
       if (i + 1 < routes.length) { fallback = { from: resolved.route, reason: "timeout/network" }; continue }
       return NextResponse.json({ error: `${routeLabel} did not answer within 25 seconds — model ${resolved.model}; no other model was substituted`, route: resolved.route, model: resolved.model, elapsedMs: Date.now() - opts.start }, { status: 502 })
@@ -1467,7 +1467,7 @@ async function handlePost(req: Request) {
       if (!geminiResponse.ok) {
         const errText = await geminiResponse.text()
         console.error("[ai-chat] Gemini agent API error:", geminiResponse.status, errText)
-        return NextResponse.json({ error: `Error en servicio Gemini AI (${geminiResponse.status})` }, { status: 502 })
+        return NextResponse.json({ error: `Gemini AI service error (${geminiResponse.status})` }, { status: 502 })
       }
       const emitGemini = streamEmit()
       const streamedGemini = emitGemini ? await readProviderStream(geminiResponse, geminiDeltaFromChunk, emitGemini).catch(() => null) : null
@@ -1529,7 +1529,7 @@ async function handlePost(req: Request) {
 
     const platformInfo = context?.platformBreakdown
       ? Object.entries(context.platformBreakdown)
-          .map(([plat, stat]: [string, any]) => `${plat}: ${stat.count} viajes ($${Number(stat.total || 0).toFixed(2)})`)
+          .map(([plat, stat]: [string, any]) => `${plat}: ${stat.count} trips ($${Number(stat.total || 0).toFixed(2)})`)
           .join(", ")
       : "Not specified"
 
@@ -1810,7 +1810,7 @@ YOUR MISSION:
       const errText = await response.text()
       console.error("[ai-chat] Gemini API error:", response.status, errText)
       return NextResponse.json(
-        { error: `Error en servicio Gemini AI (${response.status})` },
+        { error: `Gemini AI service error (${response.status})` },
         { status: 502 },
       )
     }
@@ -2046,10 +2046,10 @@ async function postJson(req: Request) {
         // de pegar ruta/consola redactada por el modelo.
         missingKeyDeniedMessage(toolEvidence) ||
         (forcedEvidenceText
-          ? `FULL ejecutado en servidor — ruta real y líneas leídas con repo_search/repo_read:\n\n${forcedEvidenceText.slice(0, 6000)}\n\nNo se te pide ruta ni error de consola: el agente localiza y lee el repo con sus herramientas.`
+          ? `FULL executed on the server — real path and lines read with repo_search/repo_read:\n\n${forcedEvidenceText.slice(0, 6000)}\n\nYou are not asked for a path or a console error: the agent locates and reads the repo with its tools.`
           : toolEvidence.length
-            ? `FULL ejecutado en servidor. Evidencia: ${toolEvidence.join(" · ")}. No se te pide ruta ni error de consola: el agente localiza y lee el repo con sus herramientas.`
-            : "FAILED FULL: el agente no entregó conclusión con evidencia. No se te pide ruta ni error de consola.")
+            ? `FULL executed on the server. Evidence: ${toolEvidence.join(" · ")}. You are not asked for a path or a console error: the agent locates and reads the repo with its tools.`
+            : "FAILED FULL: the agent delivered no conclusion with evidence. You are not asked for a path or a console error.")
       for (let round = 0; round < (auditOrder ? 10 : 5); round++) {
         const { text: cleanText, calls, rejectedReasons } = extractFullToolCalls(finalReply)
         const refusal =
@@ -2186,13 +2186,13 @@ async function postJson(req: Request) {
       // incompleta, se declara exactamente qué falta — nunca se
       // entrega como inventario completo lo que no lo es.
       if (auditOrder && auditBlocker) {
-        finalReply = `BLOQUEO EXACTO (§257): no se pudo precargar ${auditTarget?.path}: ${auditBlocker}. La auditoría no se entrega incompleta en silencio; en cuanto se resuelva ese bloqueo, el servidor precarga el archivo completo y el agente entrega el reporte estructurado.`
+        finalReply = `EXACT BLOCKER (§257): ${auditTarget?.path} could not be preloaded: ${auditBlocker}. The audit is not delivered incomplete in silence; once that blocker is resolved, the server preloads the complete file and the agent delivers the structured report.`
       } else if (auditOrder) {
         const missing = auditTarget && auditTotalLines
           ? auditReplyProblems(extractFullToolCalls(finalReply).text, auditTarget, auditTotalLines)
           : auditReportMissing(extractFullToolCalls(finalReply).text)
         if (missing.length) {
-          finalReply = `${finalReply}\n\nAUDITORÍA INCOMPLETA (§257): ${missing.join(", ")}. Esto NO es el inventario completo de ${auditTarget?.path || "lo pedido"}; el servidor ya precargó la evidencia y el agente debe entregar el reporte concreto y coherente sobre ese archivo.`
+          finalReply = `${finalReply}\n\nINCOMPLETE AUDIT (§257): ${missing.join(", ")}. This is NOT the complete inventory of ${auditTarget?.path || "what was asked"}; the server already preloaded the evidence and the agent must deliver the concrete, coherent report on that file.`
         }
       }
     }

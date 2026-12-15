@@ -37,7 +37,7 @@ function squares(b: ReturnType<typeof incomeCloseBreakdown>) {
 test("§263 caso real de hoy: Massapequa Uber Fare $52.21 + toll $7.46 = $59.67, sin contar el peaje dos veces", () => {
   // Como lo guardó el escáner §261/§262: earnings trae el total con el
   // toll dentro (regla Uber/Lyft) y la casilla toll lleva los $7.46.
-  const t = trip({ platform: "Uber", earnings: 59.67, toll: 7.46, notes: "Tolls: $7.46 (plaza not shown in screenshot)" })
+  const t = trip({ platform: "Uber", earnings: 59.67, toll: 7.46, notes: "Tolls: $7.46 (toll plaza not shown in screenshot)" })
   assert.equal(netOf(t), 59.67)
   const b = incomeCloseBreakdown([t])
   assert.deepEqual(b, { base: 52.21, tolls: 7.46, tips: 0, fees: 0, net: 59.67, count: 1 })

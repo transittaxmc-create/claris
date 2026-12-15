@@ -13,6 +13,7 @@ const DURABLE_EVENT_SOURCES = new Set([
   "closing summary",
   "finalizar proyecto",
   "resumen automático",
+  "automatic summary",
 ])
 
 export function isSalaConversationMessage(message: SalaVisibilityMessage): boolean {
@@ -24,7 +25,7 @@ export function isSalaConversationMessage(message: SalaVisibilityMessage): boole
   // RESULTADO / intervención — vive DENTRO del hilo, segundo a
   // segundo. Este filtro lo escondía entero y solo quedaba en el
   // panel de actividad: por eso la Sala se veía igual que antes.
-  if (source === "sala en vivo") return true
+  if (source === "sala en vivo" || source === "live room") return true
   if (message.eventStatus === "started" || message.eventStatus === "failed") return true
   if (message.eventStatus === "completed" && source !== "workspace") return true
   return false

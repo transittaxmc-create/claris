@@ -63,5 +63,5 @@ test("§256 ejecutor y ruta traen rangos y puerta de auditoría", () => {
   assert.match(executor, /nextStartLine/)
   const route = readFileSync(new URL("../app/api/ai-chat/route.ts", import.meta.url), "utf8")
   assert.match(route, /AUDIT_REPORT_ORDER/)
-  assert.match(route, /AUDITORÍA INCOMPLETA/)
+  assert.match(route, /INCOMPLETE AUDIT/)
 })

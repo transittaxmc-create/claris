@@ -555,7 +555,7 @@ export function tollNotesText(
   const parts = tolls.map((l) => {
     const label = String(l.label || "").trim()
     if (label && !GENERIC_TOLL_LABEL.test(label)) return `${label} ${moneyText(Number(l.amount))}`
-    return `${moneyText(Number(l.amount))} (plaza not shown in screenshot)`
+    return `${moneyText(Number(l.amount))} (toll plaza not shown in screenshot)`
   })
   if (parts.length > 1) return `Tolls: ${parts.join(" + ")} = ${moneyText(total)}`
   return `Tolls: ${parts[0]}`

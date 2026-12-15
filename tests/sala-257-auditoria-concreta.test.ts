@@ -22,13 +22,13 @@ test("§257 precarga completa de mensajes.tsx: evidencia sin huecos + inventario
   const content = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
   const total = content.split("\n").length
   const ev = auditRangeEvidence(content, "components/copiloto/crm/mensajes.tsx")
-  assert.match(ev, /precargado COMPLETO/)
-  assert.match(ev, new RegExp(`de ${total} · nextStartLine=null`))
-  assert.ok(ev.startsWith("EVIDENCIA SERVIDOR §257: components/copiloto/crm/mensajes.tsx precargado COMPLETO por rangos líneas 1–"))
+  assert.match(ev, /preloaded COMPLETE/)
+  assert.match(ev, new RegExp(`of ${total} · nextStartLine=null`))
+  assert.ok(ev.startsWith("SERVER EVIDENCE §257: components/copiloto/crm/mensajes.tsx preloaded COMPLETE by line ranges 1–"))
   const inv = extractFileInventory(content, "components/copiloto/crm/mensajes.tsx")
   assert.match(inv, /120839 bytes/)
-  assert.match(inv, /Componentes\/funciones \(\d+\)/)
-  assert.match(inv, /Botones <button> \(\d+\)/)
+  assert.match(inv, /Components\/functions \(\d+\)/)
+  assert.match(inv, /Buttons <button> \(\d+\)/)
   assert.ok(inv.length < 9000, `inventario cabe en el turno: ${inv.length}`)
 })
 
@@ -37,10 +37,10 @@ test("§257 respuestas de la ronda fallida se rechazan por incoherentes", () => 
   const total = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8").split("\n").length
   // Gemini/Claude: otro archivo.
   const otro = auditReplyProblems("Leí components/copiloto/crm/ajustes.tsx líneas 1–226. Hecho: x. No hecho: y. Defectos: z. Corrección: a. Verificación: b. Sugerencias: c. " + "x".repeat(400), target, total)
-  assert.ok(otro.some((p) => p.includes("otro archivo")), otro.join(";"))
+  assert.ok(otro.some((p) => p.includes("another file")), otro.join(";"))
   // ChatGPT: afirma completo en 197 líneas, falso.
   const falso = auditReplyProblems("Leí components/copiloto/crm/mensajes.tsx completo líneas 1–197, sin defectos. Hecho: todo. No hecho: nada. Defectos: ninguno. Corrección: ninguna. Verificación: ok. Sugerencias: ninguna. " + "x".repeat(400), target, total)
-  assert.ok(falso.some((p) => p.includes("afirma lectura completa")), falso.join(";"))
+  assert.ok(falso.some((p) => p.includes("claims a complete read")), falso.join(";"))
   // Genérica / repetida corta.
   assert.ok(auditReplyProblems("Hi Miguel. Aquí estoy. Dime qué necesitas ahora.", target, total).length > 0)
   // Concreta y coherente: pasa.
@@ -62,7 +62,7 @@ test("§257 ruta y ejecutor traen precarga, rechazo de otro archivo y bloqueo ex
   const route = readFileSync(new URL("../app/api/ai-chat/route.ts", import.meta.url), "utf8")
   assert.match(route, /preloadAuditTarget/)
   assert.match(route, /REJECTED repo_read/)
-  assert.match(route, /BLOQUEO EXACTO \(§257\)/)
+  assert.match(route, /EXACT BLOCKER \(§257\)/)
   const executor = readFileSync(new URL("../lib/crm/full-tool-executor.ts", import.meta.url), "utf8")
   assert.match(executor, /export async function preloadAuditTarget/)
   assert.match(executor, /auditRangeEvidence/)
@@ -73,15 +73,15 @@ test("§257 canal manda: aviso línea colapsable y Meta con deadline/causa", () 
   assert.match(ws, /<details className="shrink-0 px-3 pt-1\.5/)
   assert.match(ws, /cursor-pointer truncate/)
   assert.doesNotMatch(ws, /max-h-\[15dvh\] min-h-0 shrink space-y-1\.5 overflow-y-auto px-3 pt-2/)
-  assert.match(ws, /sin respuesta de su proveedor en 60000 ms/)
-  assert.match(ws, /No respondió: " \+ failures\.join/)
+  assert.match(ws, /no response from its provider in 60000 ms/)
+  assert.match(ws, /Did not respond: " \+ failures\.join/)
   assert.doesNotMatch(ws, /quedó marcado como colgado en el panel de progreso/)
 })
 
 test("§257 cuadrito fijo de quién trabaja: altura constante, sin rejuego", () => {
   const ws = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
   assert.match(ws, /h-\[54px\] overflow-hidden rounded-xl/)
-  assert.match(ws, /Nadie trabajando — esperando tu mensaje/)
+  assert.match(ws, /Nobody working — waiting for your message/)
   assert.doesNotMatch(ws, /Cuadritos en vivo por agente/)
   assert.doesNotMatch(ws, /MOVIMIENTO EN VIVO/)
   assert.match(ws, /h-7 truncate rounded-lg bg-slate-50/)

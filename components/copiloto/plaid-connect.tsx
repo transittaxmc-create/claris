@@ -73,7 +73,7 @@ export function PlaidConnectButton({ onLinked }: { onLinked?: () => void }) {
         disabled={busy}
         className="rounded-xl border border-neutral-700 px-3 py-2 text-sm font-bold text-neutral-200 disabled:opacity-50"
       >
-        {busy ? "Abriendo Plaid…" : "Conectar banco (Plaid)"}
+        {busy ? "Abriendo Plaid…" : "Connect bank (Plaid)"}
       </button>
       {error && <p className="text-[10px] text-[var(--n1-neg)]">{error}</p>}
     </div>

@@ -59,7 +59,7 @@ test("§252 tarjetas compactas y switch que se queda (foto 21:55)", () => {
   // Switch FULL: lectura tardía no revierte el toggle en curso, sin
   // hilo se nombra la causa, y al guardar se repinta desde servidor.
   assert.match(src, /pendingFullRef/)
-  assert.match(src, /no se guardó: este tema todavía no tiene hilo/)
+  assert.match(src, /was not saved: this topic has no cloud thread yet/)
   assert.match(src, /repintar desde el servidor/)
   // El aviso se ve dentro del menú Agents, no tapado detrás.
   assert.match(src, /el aviso del switch se ve DENTRO del menú/)

@@ -14,10 +14,10 @@ test("specialties defined per agent incl. design/code/tax", () => {
 })
 
 test("smart notice names the specialist and offers ACTIVATE only (FULL is Miguel tap)", () => {
-  assert.match(workspace, /Esto no es especialidad de /)
-  assert.match(workspace, /El especialista para esto es /)
-  assert.match(workspace, /Activar a \{AGENT_NAMES\[specialistOffer\.specialistId\]\} y pasarle esto \(ACTIVATE\)/)
-  assert.match(workspace, /Seguir con \{specialistOffer\.activeNames\}/)
+  assert.match(workspace, /This is not the specialty of /)
+  assert.match(workspace, /The specialist for this is /)
+  assert.match(workspace, /Activate \{AGENT_NAMES\[specialistOffer\.specialistId\]\} and pass this to it \(ACTIVATE\)/)
+  assert.match(workspace, /Continue with \{specialistOffer\.activeNames\}/)
   assert.match(workspace, /score >= 4/)
   assert.match(workspace, /activeBest === 0/)
 })

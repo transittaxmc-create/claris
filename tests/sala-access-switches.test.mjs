@@ -99,7 +99,7 @@ test("§115 causa raíz eliminada: ningún mecanismo enciende agentes solo", () 
     "useState<SpecialistId[]>([])",
     "function roundActiveIds(",
     "roundActiveIds(participants, coordinatorId, mode, pausedNow)",
-    "Ningún agente está encendido en esta sala",
+    "No agent is on in this room",
     "setParticipants([])",
   ]) {
     assert.ok(workspace.includes(needle), "agent-workspace.tsx contains: " + needle)
@@ -108,12 +108,12 @@ test("§115 causa raíz eliminada: ningún mecanismo enciende agentes solo", () 
   // que toca Miguel (toggleParticipant).
   const onSwitches = workspace.match(/setParticipants\(next\)/g) || []
   assert.equal(onSwitches.length, 1, "only Miguel taps turn agents on (toggleParticipant; especialista también pasa por ahí §246)")
-  assert.ok(workspace.includes("y pasarle esto (ACTIVATE)"), "specialist offer is ACTIVATE only")
+  assert.ok(workspace.includes("and pass this to it (ACTIVATE)"), "specialist offer is ACTIVATE only")
 })
 
 test("§115 la sala nace apagada también al crearla y al reabrirla", () => {
   assert.ok(workspace.includes("persistLocalThread(nextId, [])"), "createRoom/newConversation persist an empty roster")
-  assert.ok(workspace.includes("ningún agente está activo todavía: enciende el switch de cada agente"), "creation event tells Miguel to switch agents on")
+  assert.ok(workspace.includes("no agent is active yet: turn on the switch of each agent"), "creation event tells Miguel to switch agents on")
 })
 
 test("§115 ruta de switches de acceso: existe, es del dueño y cubre a TODOS los agentes de la sala", () => {

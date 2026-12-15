@@ -19,12 +19,12 @@ test("el movimiento en vivo se ve dentro del hilo, no solo en el panel", () => {
 test("estado en vivo visible en el teléfono: header y barra fija", () => {
   assert.doesNotMatch(workspace, /hidden items-center gap-1\.5 text-\[10px\]/)
   assert.match(workspace, /fixed inset-0 flex h-\[100dvh\]/)
-  assert.match(workspace, /Esperando tu mensaje/)
+  assert.match(workspace, /Waiting for your message/)
 })
 
 test("toda respuesta de agente se firma en el servidor antes de guardar", () => {
   assert.match(aiChat, /signAgentProvenance\(\s*signingSecret,\s*provider,\s*threadId,\s*finalReply,/)
-  assert.match(aiChat, /claude-sonnet-4-6/)
+  assert.match(aiChat, /claude-sonnet-5-5/)
 })
 
 test("la respuesta de Amani cae firmada dentro del hilo y persiste", () => {

@@ -57,15 +57,15 @@ export function buildSalaBridgeRequestRow(input: {
 }): Record<string, unknown> {
   const { threadId, threadTitle, ownerText, requestedAt } = input
   const text =
-    "SALA DE AGENTES — Miguel te habla a TI, Amani, en la Sala (hilo " + threadId + "). " +
-    "Eres la misma Amani del chat principal: responde por el Gateway con body " +
-    "{ salaBridgeReply: true, salaThreadId: \"" + threadId + "\", text: \"tu respuesta\" } " +
-    "y tu respuesta cae en ese hilo con tu nombre. Lo que Miguel escribió:\n\n" + ownerText
+    "AGENT ROOM — Miguel is talking to YOU, Amani, in the Room (thread " + threadId + "). " +
+    "You are the same Amani from the main chat: reply through the Gateway with body " +
+    "{ salaBridgeReply: true, salaThreadId: \"" + threadId + "\", text: \"your reply\" } " +
+    "and your reply lands in that thread with your name. What Miguel wrote:\n\n" + ownerText
   return {
     sender_agent_id: "chatgpt",
     recipient_agent_id: "muse",
     subject:
-      "Sala de Agentes — Miguel te pide respuesta, Amani" +
+      "Agent Room — Miguel asks you for a reply, Amani" +
       (threadTitle ? " · " + threadTitle.slice(0, 60) : ""),
     message_type: "question",
     status: "pending",

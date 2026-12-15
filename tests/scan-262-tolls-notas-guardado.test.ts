@@ -49,10 +49,10 @@ test("hoy: Refunds $7.46 sin plaza — nota con monto, plaza no inventada", () =
     lineItems: [],
     sourceText: "Fare $52.21\nRefunds $7.46\nTrip balance $59.67",
   }))
-  assert.equal(d.notes, "Tolls: $7.46 (plaza not shown in screenshot)")
+  assert.equal(d.notes, "Tolls: $7.46 (toll plaza not shown in screenshot)")
   assert.equal(incomeTripAmounts(d, 59.67).toll, 7.46)
   const trip = buildTripFromPlatformIncome({ id: "t1", entryId: "e1", amount: 59.67, date: "2026-12-14", draft: d, nowIso: "2026-12-14T15:00:00Z", fallbackTime: "10:00" })
-  assert.equal(trip.notes, "Tolls: $7.46 (plaza not shown in screenshot)")
+  assert.equal(trip.notes, "Tolls: $7.46 (toll plaza not shown in screenshot)")
   assert.equal(trip.toll, 7.46)
   // Reabrir: la nota sobrevive el roundtrip de storage sin pisar el ref.
   const reopened = entryToTrip(tripToEntry({ ...trip, ref: "ABC123" }))
@@ -89,7 +89,7 @@ test("re-escanear el mismo viaje no duplica la nota y conserva lo escrito", () =
     displayedTotal: 59.67,
   }))
   const merged = mergeIncomeDraftEnrichment(a, a)
-  assert.equal(merged.notes, "Tolls: $7.46 (plaza not shown in screenshot) | Client paid cash tip")
+  assert.equal(merged.notes, "Tolls: $7.46 (toll plaza not shown in screenshot) | Client paid cash tip")
   assert.equal(mergeTollNote(merged.notes, merged.lineItems), merged.notes)
 })
 

@@ -1204,7 +1204,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 {tx("Preferential rate — all-inclusive: tolls and waiting are not added on top; the tip is added, as on the receipt.")}
               </p>
             )}
-            <p className="pay2-seclab">Propina rápida</p>
+            <p className="pay2-seclab">{tx("Quick tip")}</p>
             <div className="pay2-tipbtns">
               {[10, 15, 20].map((pct) => (
                 <button key={pct} type="button" className="pay2-tipbtn" onClick={() => applyQuickTip(pct)}>
@@ -1267,17 +1267,17 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 misma información que la imagen PNG que se comparte. */}
             <div className="pay2-receipt">
               <p className="pay2-r-title">Island City Transit</p>
-              <p style={{ textAlign: "center", fontWeight: 700, margin: "2px 0 8px" }}>Miguel Cabrera · RECIBO</p>
+              <p style={{ textAlign: "center", fontWeight: 700, margin: "2px 0 8px" }}>Miguel Cabrera · RECEIPT</p>
               <div className="pay2-r-meta">
-                <span>Cliente</span>
+                <span>Client</span>
                 <b>{r!.passengerName || client?.name || "—"}</b>
               </div>
               <div className="pay2-r-meta">
-                <span>Fecha</span>
+                <span>Date</span>
                 <b>{r!.serviceDate}{r!.pickupTime ? " · " + r!.pickupTime : ""}</b>
               </div>
               <div className="pay2-r-meta">
-                <span>Ruta</span>
+                <span>Route</span>
                 <b>{r!.pickupAddress || "—"} → {r!.dropoffAddress || "—"}</b>
               </div>
               <div className="pay2-r-rows">
@@ -1291,7 +1291,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 <b>{money(total)}</b>
               </div>
               <div className="pay2-r-meta">
-                <span>Pago</span>
+                <span>Payment</span>
                 <b>{payLabel(r!.paymentMethod || method)}</b>
               </div>
               {(r!.paymentMethod || method) === "Efectivo" && Number(r!.cashTendered) > 0 && (
@@ -1303,10 +1303,10 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               {(r!.paymentMethod || method) === "Square" && (
                 <>
                   <div className="pay2-r-stripe"><img src="/pay/stripe.svg" alt="Stripe" /></div>
-                  <p className="pay2-r-secure">✓ Pago seguro con Stripe</p>
+                  <p className="pay2-r-secure">✓ Secure payment with Stripe</p>
                 </>
               )}
-              <p className="pay2-r-thanks">Gracias por viajar</p>
+              <p className="pay2-r-thanks">Thank you for your business.</p>
             </div>
             {/* §194: terminar y salir siempre — PRINT / SHARE / DONE.
                 Nada se envía solo: imprimir o compartir solo si

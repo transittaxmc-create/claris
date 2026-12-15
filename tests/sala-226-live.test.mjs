@@ -9,39 +9,39 @@ const src = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", i
 
 test("hora exacta con segundos en cada paso", () => {
   assert.match(src, /second: "2-digit"/)
-  assert.match(src, /MOVIMIENTO EN VIVO/)
+  assert.match(src, /live movement/)
   assert.match(src, /exactTime\(message\.at\)/)
 })
 
 test("estado honesto: llave guardada no es trabajo", () => {
-  assert.match(src, /Trabajando ahora desde las/)
-  assert.match(src, /Esperando — no está trabajando/)
-  assert.match(src, /Llave guardada.*no está trabajando/)
-  assert.match(src, /Error \/ colgado/)
-  assert.match(src, /Esperando tu mensaje/)
+  assert.match(src, /Working now since/)
+  assert.match(src, /Waiting — not working/)
+  assert.match(src, /Key saved.*not working/)
+  assert.match(src, /Error \/ hung/)
+  assert.match(src, /Waiting for your message/)
 })
 
 test("sin latido pasa a colgado: timeout y pausa cortan la llamada", () => {
   assert.match(src, /AbortSignal\.timeout\(120000\)/)
   assert.match(src, /pauseLive/)
-  assert.match(src, /no sigue «trabajando»/)
+  assert.match(src, /does not stay \\"working\\"/)
 })
 
 test("intervención en el camino con acuse honesto", () => {
   assert.match(src, /Miguel, en el camino/)
-  assert.match(src, /Intervención registrada/)
-  assert.match(src, /Escribe mientras trabajan/)
+  assert.match(src, /Intervention recorded/)
+  assert.match(src, /Write while they work/)
   assert.match(src, /Pausar/)
   assert.doesNotMatch(src, />Reintentar<\/button>/)
   assert.doesNotMatch(src, /Reasignar su parte/)
 })
 
 test("resultado y aprobación de publicación sin sí no sale nada", () => {
-  assert.match(src, /RESULTADO —/)
-  assert.match(src, /Esperando tu aprobación para publicar/)
-  assert.match(src, /Aprobar y publicar/)
-  assert.match(src, /Ver qué sale/)
-  assert.match(src, /Sin tu toque no se publica nada/)
+  assert.match(src, /RESULT —/)
+  assert.match(src, /Waiting for your approval to publish/)
+  assert.match(src, /Approve and publish/)
+  assert.match(src, /See what goes out/)
+  assert.match(src, /Without your tap nothing is published/)
 })
 
 test("Amani una agente más por Agent Gateway, solo si Miguel la selecciona", () => {

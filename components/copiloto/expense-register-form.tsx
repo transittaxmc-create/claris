@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { FINANCE_EXPENSE_CATEGORIES, useFinance, type FinanceExpenseCategory } from "./finance-store"
 import { LEDGER_KEY, upsertMovimiento } from "./cash-flow-store"
 import type { CashFlowEntry } from "./types"
+import { txData } from "@/lib/app-lang"
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10)
@@ -27,7 +28,7 @@ export function ExpenseRegisterForm() {
     const entry: CashFlowEntry = {
       id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `g-${Date.now()}`,
       date: todayIso(),
-      description: note?.trim() || category,
+      description: note?.trim() || txData(category),
       source: "manual",
       sourceLabel: "Manual",
       type: "expense",
@@ -63,7 +64,7 @@ export function ExpenseRegisterForm() {
                 : "border-neutral-700 bg-[var(--s1)] text-neutral-300",
             )}
           >
-            {c}
+            {txData(c)}
           </button>
         ))}
       </div>

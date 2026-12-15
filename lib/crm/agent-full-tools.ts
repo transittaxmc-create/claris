@@ -65,7 +65,7 @@ export function extractFullToolCalls(reply: string): {
       if (!(FULL_TOOL_NAMES as readonly string[]).includes(tool)) {
         rejectedReasons.push(`herramienta desconocida: ${tool || "(sin tool)"}`)
       } else if (calls.length >= MAX_TOOL_BLOCKS) {
-        rejectedReasons.push(`máximo ${MAX_TOOL_BLOCKS} herramientas por respuesta (${tool} quedó fuera)`)
+        rejectedReasons.push(`maximum ${MAX_TOOL_BLOCKS} tools per reply (${tool} was left out)`)
       } else {
         const args =
           parsed.args && typeof parsed.args === "object" && !Array.isArray(parsed.args)
@@ -74,7 +74,7 @@ export function extractFullToolCalls(reply: string): {
         calls.push({ tool: tool as FullToolName, args })
       }
     } catch (e) {
-      rejectedReasons.push(`JSON inválido en copiloto-tool: ${e instanceof Error ? e.message : "no parsea"}`)
+      rejectedReasons.push(`Invalid JSON in copiloto-tool: ${e instanceof Error ? e.message : "does not parse"}`)
     }
     return ""
   })
@@ -113,7 +113,7 @@ export function isFullAccessRefusal(reply: string): boolean {
   // La frase determinista del servidor (§251) nombra la llave y el
   // paso; no es una negativa del agente aunque mencione la ruta
   // como prohibida.
-  if (t.includes("No se te pide ruta ni error de consola")) return false
+  if (t.includes("No se te pide ruta ni error de consola") || t.includes("You are not asked for a path or a console error")) return false
   return ASK_PATH_RE.test(t) || ASK_CONSOLE_RE.test(t) || OFFER_PASTE_RE.test(t) || NO_REPO_ACCESS_RE.test(t) || NO_FILE_ARRIVED_RE.test(t)
 }
 
@@ -133,11 +133,11 @@ export function missingKeyDeniedMessage(evidence: string[]): string | null {
   if (/Vercel master key missing/i.test(joined)) missing.push("Vercel master key")
   if (/Supabase URL\+service key missing/i.test(joined)) missing.push("Supabase URL + service key")
   if (!missing.length) return null
-  const keys = missing.join(" y ")
+  const keys = missing.join(" and ")
   return (
-    `No puedo leer el repo todavía: falta ${keys} en Settings → SERVICE KEYS (DENIED verificado en servidor). ` +
-    `El único paso es cargar ${keys} en Copiloto → Settings → SERVICE KEYS; en cuanto esté, relanzo la búsqueda y localizo el repo yo mismo. ` +
-    `No se te pide ruta ni error de consola: con FULL el agente encuentra los archivos con sus herramientas.\n\n— FULL evidence: ${joined}`
+    `I cannot read the repo yet: ${keys} is missing in Settings → SERVICE KEYS (DENIED verified on the server). ` +
+    `The only step is to load ${keys} in Copiloto → Settings → SERVICE KEYS; as soon as it is there, I rerun the search and locate the repo myself. ` +
+    `You are not asked for a path or a console error: with FULL the agent finds the files with its tools.\n\n— FULL evidence: ${joined}`
   )
 }
 
@@ -278,12 +278,12 @@ export function isAuditInstruction(text: string): boolean {
 }
 
 const AUDIT_SECTIONS: Array<{ name: string; re: RegExp }> = [
-  { name: "Hecho (con evidencia)", re: /\bhecho\b/i },
-  { name: "No hecho", re: /\bno hecho\b/i },
-  { name: "Defectos con causa", re: /\bdefecto/i },
-  { name: "Corrección", re: /\bcorrecci[oó]n\b/i },
-  { name: "Verificación", re: /\bverificaci[oó]n\b/i },
-  { name: "Sugerencias", re: /\bsugerencia/i },
+  { name: "Done (with evidence)", re: /\b(done|hecho)\b/i },
+  { name: "Not done", re: /\b(not done|no hecho)\b/i },
+  { name: "Defects with cause", re: /\b(defect|defecto)/i },
+  { name: "Correction", re: /\b(correction|correcci[oó]n)\b/i },
+  { name: "Verification", re: /\b(verification|verificaci[oó]n)\b/i },
+  { name: "Suggestions", re: /\b(suggestion|sugerencia)/i },
 ]
 const SEARCH_ONLY_RE = /\b(let me search|voy a buscar|d[eé]jame buscar|let me (check|look|read)|voy a (revisar|leer|verificar))\b/i
 
@@ -292,15 +292,15 @@ const SEARCH_ONLY_RE = /\b(let me search|voy a buscar|d[eé]jame buscar|let me (
 export function auditReportMissing(reply: string): string[] {
   const t = String(reply || "")
   const missing = AUDIT_SECTIONS.filter((s) => !s.re.test(t)).map((s) => s.name)
-  if (SEARCH_ONLY_RE.test(t) && missing.length) missing.unshift("resultado (cerró buscando, sin reporte)")
-  if (t.trim().length < 400 && missing.length) missing.unshift("reporte amplio (respuesta demasiado corta para un inventario)")
+  if (SEARCH_ONLY_RE.test(t) && missing.length) missing.unshift("result (closed while searching, no report)")
+  if (t.trim().length < 400 && missing.length) missing.unshift("broad report (reply too short for an inventory)")
   return missing
 }
 
 export const AUDIT_REPORT_ORDER =
-  "SERVER ORDER (§256 auditoría/inventario): Miguel ordenó el inventario amplio pixel por pixel. " +
+  "SERVER ORDER (§256 audit/inventory): Miguel ordered the broad pixel-by-pixel inventory. " +
   "Read the COMPLETE file by ranges with repo_read {paths:[...], startLine, endLine} — every result names its range (lines X–Y of Z) and nextStartLine; keep reading ranges in this same turn until nextStartLine is null. " +
-  "Deliver the structured report in THIS reply: Pantalla/funciones/botones/lógica · Hecho (con evidencia de tramo leído este turno) · No hecho · Defectos (cada uno: causa / corrección / verificación) · Sugerencias propias. " +
+  "Deliver the structured report in THIS reply, with English headings: Screen/functions/buttons/logic · Done (with evidence of the range read this turn) · Not done · Defects (each one: cause / correction / verification) · Your own suggestions. " +
   "Never repeat findings from earlier turns as a new audit, never close with 'let me search' and no report. If a range still cannot be read, declare exactly which lines are missing and why."
 
 /**
@@ -316,8 +316,8 @@ export const AUDIT_REPORT_ORDER =
 export type AuditTarget = { path: string; label: string }
 
 const AUDIT_TOPIC_MAP: Array<{ re: RegExp; target: AuditTarget }> = [
-  { re: /\b(chat de crm|crm chat|mensajes|messages|bandeja|inbox)\b/i, target: { path: "components/copiloto/crm/mensajes.tsx", label: "Chat de CRM" } },
-  { re: /\b(sala|agentes|agent workspace|agent-workspace)\b/i, target: { path: "components/copiloto/agent-workspace.tsx", label: "Sala de Agentes" } },
+  { re: /\b(chat de crm|crm chat|mensajes|messages|bandeja|inbox)\b/i, target: { path: "components/copiloto/crm/mensajes.tsx", label: "CRM Chat" } },
+  { re: /\b(sala|agentes|agent workspace|agent-workspace)\b/i, target: { path: "components/copiloto/agent-workspace.tsx", label: "Agent Room" } },
   { re: /\b(ajustes|settings|configuraci[oó]n)\b/i, target: { path: "components/copiloto/crm/ajustes.tsx", label: "Settings" } },
   { re: /\b(today|hoy|earnings)\b/i, target: { path: "components/copiloto/today.tsx", label: "TODAY" } },
   { re: /\b(proyecciones|forecast)\b/i, target: { path: "components/copiloto/proyecciones.tsx", label: "Proyecciones" } },
@@ -345,19 +345,19 @@ export function extractFileInventory(content: string, path: string): string {
   lines.forEach((line, i) => {
     const n = i + 1
     const fn = line.match(/^(?:export\s+)?(?:default\s+)?function\s+([A-Za-z_$][\w$]*)|^(?:export\s+)?const\s+([A-Z][\w$]*)\s*=/)
-    if (fn && fns.length < 80) fns.push(`${fn[1] || fn[2]} (línea ${n})`)
+    if (fn && fns.length < 80) fns.push(`${fn[1] || fn[2]} (line ${n})`)
     if (/<button\b/.test(line) && buttons.length < 60) {
       const label = line.match(/>\s*([A-Za-zÁÉÍÓÚÑ][^<{]{2,40})\s*</)?.[1]?.trim()
-      buttons.push(`línea ${n}${label ? `: ${label}` : ""}`)
+      buttons.push(`line ${n}${label ? `: ${label}` : ""}`)
     }
     const h = line.match(/\b(onClick|onChange|onSubmit|onKeyDown)\s*=/)
-    if (h && handlers.length < 40) handlers.push(`${h[1]} línea ${n}`)
+    if (h && handlers.length < 40) handlers.push(`${h[1]} line ${n}`)
   })
   return [
-    `INVENTARIO SERVIDOR de ${path}: ${lines.length} líneas, ${new TextEncoder().encode(String(content || "")).length} bytes.`,
-    `Componentes/funciones (${fns.length}): ${fns.join(" · ") || "ninguno detectado"}`,
-    `Botones <button> (${buttons.length}): ${buttons.join(" · ") || "ninguno detectado"}`,
-    `Handlers (${handlers.length}): ${handlers.join(" · ") || "ninguno detectado"}`,
+    `SERVER INVENTORY of ${path}: ${lines.length} lines, ${new TextEncoder().encode(String(content || "")).length} bytes.`,
+    `Components/functions (${fns.length}): ${fns.join(" · ") || "none detected"}`,
+    `Buttons <button> (${buttons.length}): ${buttons.join(" · ") || "none detected"}`,
+    `Handlers (${handlers.length}): ${handlers.join(" · ") || "none detected"}`,
   ].join("\n")
 }
 
@@ -375,7 +375,7 @@ export function auditRangeEvidence(content: string, path: string): string {
     if (r.nextStartLine === null) break
     start = r.nextStartLine
   }
-  return `EVIDENCIA SERVIDOR §257: ${path} precargado COMPLETO por rangos líneas ${ranges.join(", ")} de ${total} · nextStartLine=null · sin huecos.`
+  return `SERVER EVIDENCE §257: ${path} preloaded COMPLETE by line ranges ${ranges.join(", ")} of ${total} · nextStartLine=null · no gaps.`
 }
 
 /** Problemas de coherencia de una respuesta de auditoría contra
@@ -383,18 +383,18 @@ export function auditRangeEvidence(content: string, path: string): string {
 export function auditReplyProblems(reply: string, target: AuditTarget, totalLines: number): string[] {
   const t = String(reply || "")
   const problems = auditReportMissing(t)
-  if (!t.includes(target.path)) problems.push(`no nombra el archivo auditado ${target.path}`)
+  if (!t.includes(target.path)) problems.push(`does not name the audited file ${target.path}`)
   const other = AUDIT_TOPIC_MAP.map((r) => r.target).filter((x) => x.path !== target.path)
   for (const o of other) {
     if (t.includes(o.path) && /(le[ií]|read|audit)/i.test(t)) {
-      problems.push(`audita/lee otro archivo (${o.path}) en vez de ${target.path}`)
+      problems.push(`audits/reads another file (${o.path}) instead of ${target.path}`)
     }
   }
   const claim = t.match(/(?:l[ií]neas?|lines?)\s*1\s*[–-]\s*(\d+)/i)
   if (claim && totalLines > 0 && Number(claim[1]) < totalLines && /(completo|complete|todo el archivo|entire)/i.test(t)) {
-    problems.push(`afirma lectura completa 1–${claim[1]} pero ${target.path} tiene ${totalLines} líneas`)
+    problems.push(`claims a complete read 1–${claim[1]} but ${target.path} has ${totalLines} lines`)
   }
-  if (isGenericNoResultReply(t)) problems.push("respuesta genérica sin resultado")
+  if (isGenericNoResultReply(t)) problems.push("generic reply with no result")
   return [...new Set(problems)]
 }
 
@@ -402,6 +402,6 @@ export const FULL_TOOLS_PROMPT = [
   "FULL REAL ACCESS IS ON for you (Miguel opened your FULL switch). You are NOT a dummy chat: the server gives you real tools and executes them with master keys that never reach you.",
   "To use a tool, end your reply with fenced blocks, one per call, max 4:",
   "```copiloto-tool\n{\"tool\":\"repo_search\",\"args\":{\"query\":\"FULL_ACCESS_TOOLS\"}}\n```",
-  "Tools: registry {} (agent inventory with IDs/grants) · repo_search {query} · repo_tree {path?} · repo_read {paths:[...], startLine?, endLine?} (real file contents BY LINE RANGE: result names lines X–Y of Z and nextStartLine — for large files keep reading ranges until nextStartLine is null; never ask Miguel for a path — search first) · repo_write {files:[{path,content}],message,branch?} (complete files, one commit to a review branch + PR; requires Miguel's work instruction this turn) · repo_write_main {files:[{path,content}],message} (commit DIRECTLY to main; ONLY if Miguel authorized publishing/subir a main this turn — Vercel production deploy then triggers from main) · ci_status {pr} · compile_status {pr} (CI checks/jobs = compile+tests evidence; Vercel build logs via vercel_logs) · pr_merge {pr} (ONLY if Miguel authorized publishing this work) · vercel_deployments {} · vercel_logs {deploymentId} · vercel_deploy {ref} (publish authorization required) · supabase_tables {} · supabase_query {table,limit} · supabase_write {table,op:insert|update|delete,row?,match?} (work instruction required).",
+  "Tools: registry {} (agent inventory with IDs/grants) · repo_search {query} · repo_tree {path?} · repo_read {paths:[...], startLine?, endLine?} (real file contents BY LINE RANGE: result names lines X–Y of Z and nextStartLine — for large files keep reading ranges until nextStartLine is null; never ask Miguel for a path — search first) · repo_write {files:[{path,content}],message,branch?} (complete files, one commit to a review branch + PR; requires Miguel's work instruction this turn) · repo_write_main {files:[{path,content}],message} (commit DIRECTLY to main; ONLY if Miguel authorized publishing/push to main this turn — Vercel production deploy then triggers from main) · ci_status {pr} · compile_status {pr} (CI checks/jobs = compile+tests evidence; Vercel build logs via vercel_logs) · pr_merge {pr} (ONLY if Miguel authorized publishing this work) · vercel_deployments {} · vercel_logs {deploymentId} · vercel_deploy {ref} (publish authorization required) · supabase_tables {} · supabase_query {table,limit} · supabase_write {table,op:insert|update|delete,row?,match?} (work instruction required).",
   "The server runs your tools and returns verified TOOL RESULTS in the next turn of this same request; then you continue: read evidence, fix errors in a loop (write → compile_status/ci_status → correct → repo_write_main/pr_merge + vercel_deploy only with Miguel's publish word), and only claim done with commit/PR/check/deployment evidence. Never say you have no code access while FULL is on — use the tools. If a tool result says DENIED with a cause, report that exact cause; never invent access or results.",
 ].join("\n")

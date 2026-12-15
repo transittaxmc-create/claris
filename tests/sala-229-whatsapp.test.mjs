@@ -11,15 +11,15 @@ test("two switches per agent in person dropdown", () => {
 })
 test("live cuadrito per working agent, honest", () => {
   assert.match(w, /lastMovement/)
-  assert.match(w, /esperando su primer paso real/)
-  assert.match(w, /Esperando tu mensaje/)
+  assert.match(w, /waiting for its first real step/)
+  assert.match(w, /Waiting for your message/)
 })
 test("whatsapp chat takes the screen", () => {
   assert.match(w, /#D9FDD3/); assert.match(w, /#EFEAE2/)
   assert.doesNotMatch(w, /AGENTES — ESTADO REAL/)
 })
 test("226-228 intact + manual 229", () => {
-  assert.match(w, /MOVIMIENTO EN VIVO/)
-  assert.match(w, /Esto no es especialidad de /)
+  assert.match(w, /live movement/)
+  assert.match(w, /This is not the specialty of /)
   assert.match(manual, /§229 SALA WHATSAPP/)
 })

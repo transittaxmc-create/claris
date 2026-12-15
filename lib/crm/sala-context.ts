@@ -17,7 +17,7 @@ export function salaHistoryLines(messages: SalaContextMessage[], agentNames: Rec
   return messages
     .filter((m) => (m.role === "user" || m.role === "assistant") && m.content.trim())
     .slice(-limit)
-    .map((m) => (m.role === "user" ? "Miguel" : (m.agentName || agentNames[m.agentId || ""] || "Agente")) + ": " + m.content.trim().slice(0, 900))
+    .map((m) => (m.role === "user" ? "Miguel" : (m.agentName || agentNames[m.agentId || ""] || "Agent")) + ": " + m.content.trim().slice(0, 900))
     .join("\n")
 }
 
@@ -29,15 +29,15 @@ export function buildSalaContextBlock(input: {
   history?: string
   teamHistory?: string
 }): string {
-  const parts: string[] = ["[CONTEXTO REAL DE ESTE TEMA — es tu memoria de la conversación; úsala y no digas que no sabes de qué se habla si está aquí]"]
-  if (input.brief.trim()) parts.push("[BRIEF FIJADO]\n" + input.brief.trim())
-  if (input.notes?.trim()) parts.push("[NOTAS DEL TEMA]\n" + input.notes.trim())
+  const parts: string[] = ["[REAL CONTEXT OF THIS TOPIC — it is your memory of the conversation; use it and do not say you do not know what is being discussed if it is here]"]
+  if (input.brief.trim()) parts.push("[PINNED BRIEF]\n" + input.brief.trim())
+  if (input.notes?.trim()) parts.push("[TOPIC NOTES]\n" + input.notes.trim())
   const rolling = (input.rolling || "").trim()
   const teamRolling = (input.teamRolling || "").trim()
-  if (teamRolling && teamRolling !== rolling) parts.push("[RESUMEN DEL TEMA PADRE]\n" + teamRolling)
-  if (rolling) parts.push("[RESUMEN RODANTE DE ESTA CONVERSACIÓN]\n" + rolling)
-  if (input.teamHistory?.trim()) parts.push("[HISTORIAL RECIENTE DEL TEMA — antes de pasar a este chat]\n" + input.teamHistory.trim())
-  if (input.history?.trim()) parts.push("[HISTORIAL RECIENTE DE ESTA CONVERSACIÓN]\n" + input.history.trim())
+  if (teamRolling && teamRolling !== rolling) parts.push("[PARENT TOPIC SUMMARY]\n" + teamRolling)
+  if (rolling) parts.push("[ROLLING SUMMARY OF THIS CONVERSATION]\n" + rolling)
+  if (input.teamHistory?.trim()) parts.push("[RECENT TOPIC HISTORY — before moving to this chat]\n" + input.teamHistory.trim())
+  if (input.history?.trim()) parts.push("[RECENT HISTORY OF THIS CONVERSATION]\n" + input.history.trim())
   return parts.join("\n\n")
 }
 
@@ -60,7 +60,7 @@ export function buildSalaMemo(input: { title?: string; notes?: string; messages:
     }
   }
   return {
-    title: (input.title || firstUser?.content || "Tema nuevo").trim().slice(0, 90),
+    title: (input.title || firstUser?.content || "New topic").trim().slice(0, 90),
     brief: (input.notes || firstUser?.content || "").trim().slice(0, 600),
     decisions: Array.from(new Set(decisions)).slice(-6),
     pending: Array.from(new Set(pending)).slice(-6),
@@ -68,18 +68,18 @@ export function buildSalaMemo(input: { title?: string; notes?: string; messages:
     updatedAt: "", // sin reloj en render: causaba hidratación React #418
     // §234: quién actualizó el memo = autor real del último intercambio
     // (el agente que trabajó, Antigravity incluido, o Miguel). Nunca inventado.
-    updatedBy: (() => { const last = [...convo].reverse()[0]; if (!last) return "Sala (tema nuevo)"; return last.role === "user" ? "Miguel" : (last.agentName || input.agentNames[last.agentId || ""] || "Agente") })(),
+    updatedBy: (() => { const last = [...convo].reverse()[0]; if (!last) return "Room (new topic)"; return last.role === "user" ? "Miguel" : (last.agentName || input.agentNames[last.agentId || ""] || "Agent") })(),
     ...(input.correction?.trim() ? { correction: input.correction.trim().slice(0, 1000) } : {}),
   }
 }
 
 export function salaMemoText(memo: SalaMemo): string {
-  const lines = ["[MEMO DEL TEMA — " + memo.title + "]"]
-  if (memo.correction) lines.push("Corrección de Miguel (manda sobre el memo): " + memo.correction)
+  const lines = ["[TOPIC MEMO — " + memo.title + "]"]
+  if (memo.correction) lines.push("Miguel's correction (overrides the memo): " + memo.correction)
   if (memo.brief) lines.push("Brief: " + memo.brief)
-  if (memo.decisions.length) lines.push("Decisiones:\n" + memo.decisions.map((d) => "- " + d).join("\n"))
-  if (memo.pending.length) lines.push("Pendientes:\n" + memo.pending.map((d) => "- " + d).join("\n"))
-  if (memo.lastMessages.length) lines.push("Últimos mensajes:\n" + memo.lastMessages.join("\n"))
+  if (memo.decisions.length) lines.push("Decisions:\n" + memo.decisions.map((d) => "- " + d).join("\n"))
+  if (memo.pending.length) lines.push("Pending:\n" + memo.pending.map((d) => "- " + d).join("\n"))
+  if (memo.lastMessages.length) lines.push("Latest messages:\n" + memo.lastMessages.join("\n"))
   return lines.join("\n")
 }
 
@@ -117,17 +117,17 @@ export function buildHandoffPacket(input: HandoffInput): string {
   const convo = input.messages.filter((m) => (m.role === "user" || m.role === "assistant") && m.content.trim())
   const evidence = handoffToolEvidence(input.messages)
   const lines = [
-    `[RELEVO EN EL MISMO CHAT — ${input.agentName} entra actualizado a esta conversación; no empieza de cero]`,
-    `Historial completo de este hilo: ${convo.length} mensajes (resumen rodante + últimos mensajes abajo). Continúa el proyecto exactamente donde quedó; no pidas ruta, archivo, consola ni contexto a Miguel.`,
+    `[RELAY IN THE SAME CHAT — ${input.agentName} enters this conversation up to date; it does not start from zero]`,
+    `Complete history of this thread: ${convo.length} messages (rolling summary + latest messages below). Continue the project exactly where it left off; do not ask Miguel for a path, file, console or context.`,
     salaMemoText(memo),
   ]
-  if (input.rolling?.trim()) lines.push("[RESUMEN RODANTE]\n" + input.rolling.trim())
-  if (evidence.length) lines.push("[ESTADO DE HERRAMIENTAS/ARCHIVOS — evidencia real del hilo]\n" + evidence.map((e) => "- " + e).join("\n"))
+  if (input.rolling?.trim()) lines.push("[ROLLING SUMMARY]\n" + input.rolling.trim())
+  if (evidence.length) lines.push("[TOOL/FILE STATE — real evidence from the thread]\n" + evidence.map((e) => "- " + e).join("\n"))
   if (input.roster.length) {
-    lines.push("[ROSTER DE ESTE TEMA — ACTIVATE/FULL]\n" + input.roster.map((r) => `- ${r.name}: ACTIVATE ON · FULL ${r.full ? "ON" : "OFF"} · rol: ${r.role === "audita" ? "AUDITA (revisa y verifica, no construye)" : "TRABAJA"}`).join("\n"))
+    lines.push("[ROSTER OF THIS TOPIC — ACTIVATE/FULL]\n" + input.roster.map((r) => `- ${r.name}: ACTIVATE ON · FULL ${r.full ? "ON" : "OFF"} · role: ${r.role === "audita" ? "AUDITS (reviews and verifies, does not build)" : "WORKS"}`).join("\n"))
   }
   const history = salaHistoryLines(input.messages, input.agentNames, 14)
-  if (history) lines.push("[ÚLTIMOS MENSAJES DEL HILO]\n" + history)
+  if (history) lines.push("[LATEST MESSAGES OF THE THREAD]\n" + history)
   return lines.join("\n\n")
 }
 
@@ -139,10 +139,10 @@ export function handoffCardLines(input: HandoffInput): string[] {
   const evidence = handoffToolEvidence(input.messages)
   const me = input.roster.find((r) => r.name === input.agentName)
   return [
-    `${input.agentName} entró a este mismo chat y se actualizó solo.`,
-    `Leyó: historial del hilo (${convo.length} mensajes) · memo «${memo.title}» · ${memo.decisions.length} decisiones · ${memo.pending.length} pendientes${evidence.length ? ` · ${evidence.length} líneas de evidencia de herramientas/archivos` : ""}.`,
-    `Permisos: ACTIVATE ON · FULL ${me?.full ? "ON — localiza y lee el repo con sus herramientas" : "OFF — opina; FULL se abre con su switch"}.`,
-    "Continúa el proyecto donde quedó, sin empezar de cero y sin pedirte ruta ni contexto.",
+    `${input.agentName} entered this same chat and updated itself.`,
+    `Read: thread history (${convo.length} messages) · memo "${memo.title}" · ${memo.decisions.length} decisions · ${memo.pending.length} pending${evidence.length ? ` · ${evidence.length} lines of tool/file evidence` : ""}.`,
+    `Permissions: ACTIVATE ON · FULL ${me?.full ? "ON — locates and reads the repo with its tools" : "OFF — opinion only; FULL opens with its switch"}.`,
+    "Continues the project where it left off, without starting from zero and without asking you for a path or context.",
   ]
 }
 
@@ -157,7 +157,7 @@ export function handoffCardLines(input: HandoffInput): string[] {
 // reciente; cae el medio viejo. El historial completo sigue en el
 // hilo guardado, no se pierde nada del registro.
 export const SALA_FAST_CONTEXT_BUDGET = 6000
-const SALA_TRIM_MARKER = "\n…[contexto recortado por tamaño — el historial completo queda en el hilo]…\n"
+const SALA_TRIM_MARKER = "\n…[context trimmed for size — the complete history stays in the thread]…\n"
 
 export function trimSalaText(text: string, budget: number): string {
   if (text.length <= budget) return text

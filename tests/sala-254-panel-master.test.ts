@@ -17,7 +17,7 @@ test("§254+§259 master apaga/enciende TODOS: ACTIVATE+FULL de los 21, sin dobl
   assert.match(src, /toggleMasterAll/)
   assert.match(src, /agentIds: PROVIDER_IDS, toolKey: "full\.access", enabled/)
   assert.match(src, /const nextRoster = \(enabled \? \[\.\.\.PROVIDER_IDS\] : \[\]\)/)
-  assert.match(src, /Master ENCENDIDO: ACTIVATE \+ FULL de los 21/)
+  assert.match(src, /Master ON: ACTIVATE \+ FULL for the 21/)
 })
 
 test("§254 medición viewport iPhone: la fila de switches cabe", () => {

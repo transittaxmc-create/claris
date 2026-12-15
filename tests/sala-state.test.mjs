@@ -99,14 +99,14 @@ test("el pausado no recibe turnos", () => {
 
 test("cableado en la fuente: botones, panel y persistencia", () => {
   for (const needle of [
-    "CREAR SALA", "INICIAR DEBATE", "FINALIZAR PROYECTO",
+    "CREATE ROOM", "START DEBATE", "FINALIZE PROJECT",
     "const createRoom", "const startDebate", "const finalizeProject",
     "const toggleCheck", "const togglePause", "const retryHung", "const reassignHung",
     "topicMemory.sala = salaNow",
-    "PROGRESO DEL PROYECTO",
+    "PROJECT PROGRESS",
     "'Did: …', 'File: …', 'Pending: …'",
-    "CONCLUSIÓN DEL PROYECTO",
-    "SALA CREADA con un clic",
+    "PROJECT CONCLUSION",
+    "ROOM CREATED with one click",
   ]) {
     assert.ok(workspace.includes(needle), "agent-workspace.tsx contains: " + needle)
   }
@@ -118,10 +118,10 @@ test("cableado en la fuente: botones, panel y persistencia", () => {
   for (const needle of [
     "const blockedRound = (why: string) => {",
     "const nextMessages: ChatMessage[] = [...messages, userMessage, blockedEvent]",
-    "Ningún agente está encendido en esta sala — enciende uno con su switch para que responda.",
-    "encendido pero sin llave guardada. Pega la llave en Settings → AGENTS — API KEYS y vuelve a preguntar.",
+    "No agent is on in this room — turn one on with its switch so it replies.",
+    "on but with no saved key. Paste the key in Settings → AGENTS — API KEYS and ask again.",
     "if (!activeIds.length) { blockedRound(",
-    "if (unconfiguredIds.length && unconfiguredIds.length === activeIds.length) { blockedRound(", "se salta esta ronda; los demás responden",
+    "if (unconfiguredIds.length && unconfiguredIds.length === activeIds.length) { blockedRound(", "skipped this round; the others reply",
   ]) {
     assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§121): " + needle)
   }
@@ -166,40 +166,40 @@ test("§112 parseFileTouch: el archivo sale de la línea File del propio agente"
   const base = { role: "assistant", agentId: "anthropic", id: "m1", time: "10:03 AM" }
   const t1 = parseFileTouch({ ...base, content: "Revisé el brief.\nDid: revisé el archivo de la sala\nFile: plano.dwg\nPending: nada" })
   assert.equal(t1.file, "plano.dwg")
-  assert.equal(t1.tag, "Leyendo")
+  assert.equal(t1.tag, "Reading")
   assert.equal(t1.lineNo, 3)
   assert.equal(t1.agentId, "anthropic")
   const t2 = parseFileTouch({ ...base, id: "m2", content: "Did: ejecuté los tests de la suite\nFile: tests/sala-state.test.mjs\nPending: —" })
-  assert.equal(t2.tag, "Ejecutando test")
+  assert.equal(t2.tag, "Running test")
   const t3 = parseFileTouch({ ...base, id: "m3", content: "Did: modifiqué la línea 32 y añadí la validación de token\nFile: `src/utils/auth.ts`\nPending: revisar en staging" })
   assert.equal(t3.file, "src/utils/auth.ts")
-  assert.equal(t3.tag, "Editando")
+  assert.equal(t3.tag, "Editing")
   // Sin archivo reportado, no hay toque: el mapa no pinta nada.
   assert.equal(parseFileTouch({ ...base, id: "m4", content: "Did: comenté el plan\nFile: none\nPending: —" }), null)
   assert.equal(parseFileTouch({ ...base, id: "m5", content: "Solo una respuesta en el hilo, sin líneas de cierre." }), null)
   assert.equal(parseFileTouch({ role: "user", id: "m6", time: "10:04 AM", content: "File: plano.dwg" }), null)
-  assert.equal(workTagFor("leí el brief completo"), "Leyendo")
-  assert.equal(workTagFor("comenté el plan en el hilo"), "Comentando")
+  assert.equal(workTagFor("leí el brief completo"), "Reading")
+  assert.equal(workTagFor("comenté el plan en el hilo"), "Commenting")
 })
 
 test("§112 cableado: botón grande, FINALIZAR arriba, mapa, tags, línea de tiempo y visor con cursor", () => {
   for (const needle of [
-    "INICIAR SALA DE AGENTES",
-    'aria-label="Iniciar sala de agentes con un clic"',
-    'aria-label="Finalizar proyecto: genera el resumen de acuerdos y cierra el proyecto"',
+    "START AGENT ROOM",
+    'aria-label="Start the agent room with one click"',
+    'aria-label="Finalize project: generates the summary of agreements and closes the project"',
     "const [openDoc, setOpenDoc] = useState",
     "function parseFileTouch",
-    'type WorkTag = "Editando" | "Leyendo" | "Ejecutando test" | "Comentando"',
-    "Ningún agente ha reportado un archivo todavía",
-    "trabajó en ",
+    'type WorkTag = "Editing" | "Reading" | "Running test" | "Commenting"',
+    "No agent has reported a file yet",
+    "worked on ",
     "sala-live-cursor",
     "@keyframes salaBlink",
     "width:3px",
-    "Línea {cursorIdx + 1}, Col {colNo}",
-    "ACTIVIDAD EN VIVO",
+    "Line {cursorIdx + 1}, Col {colNo}",
+    "Live Activity",
     "fixed inset-x-2",
-    "editando · ",
-    "ejecutando test · ",
+    "editing · ",
+    "running tests · ",
   ]) {
     assert.ok(workspace.includes(needle), "agent-workspace.tsx contains (§112): " + needle)
   }
@@ -246,39 +246,39 @@ test("§113 el resumen automático sale del hilo: brief, turnos, archivos, fijad
   const digest = buildSalaDigest({
     brief: "Revisar el plano de la sala",
     turns: [{ name: "Claude", count: 2 }, { name: "DeepSeek", count: 1 }],
-    files: [{ file: "plano.dwg", agentName: "Claude", tag: "Leyendo" }],
+    files: [{ file: "plano.dwg", agentName: "Claude", tag: "Reading" }],
     pinned: [{ label: "Claude", text: "El precio queda en $90" }],
     checksDone: 1,
     checksTotal: 2,
     lastWords: [{ name: "Claude", text: "Did: revisé el plano" }],
   })
-  assert.ok(digest.startsWith("RESUMEN AUTOMÁTICO — puntos importantes"))
-  assert.ok(digest.includes("Brief común: Revisar el plano de la sala"))
-  assert.ok(digest.includes("Turnos por agente: Claude ×2 · DeepSeek ×1"))
-  assert.ok(digest.includes("plano.dwg — Claude (Leyendo)"))
+  assert.ok(digest.startsWith("AUTOMATIC SUMMARY — key points"))
+  assert.ok(digest.includes("Shared brief: Revisar el plano de la sala"))
+  assert.ok(digest.includes("Turns per agent: Claude ×2 · DeepSeek ×1"))
+  assert.ok(digest.includes("plano.dwg — Claude (Reading)"))
   assert.ok(digest.includes("📌 Claude: El precio queda en $90"))
-  assert.ok(digest.includes("Checks de cierre: 1 de 2"))
+  assert.ok(digest.includes("Closing checks: 1 of 2"))
   assert.ok(digest.includes("— Claude: Did: revisé el plano"))
   const bare = buildSalaDigest({ brief: "", turns: [], files: [], pinned: [], checksDone: 0, checksTotal: 0, lastWords: [] })
-  assert.ok(bare.includes("sin brief escrito todavía"))
+  assert.ok(bare.includes("no brief written yet"))
 })
 
 test("§113 cableado: los ocho conceptos en la fuente", () => {
   for (const needle of [
     // Parte 1.1 — indicador de quién escribe
-    "trabajando — esperando su primer paso real", "trabajando ahora · movimiento en vivo", "animate-pulse",
+    "working — waiting for its first real step", "working now · live movement", "animate-pulse",
     // Parte 1.2 — historial que sobrevive al cierre
     "placeholder=\"Search topics\"", "const historyTopics", "const openLocalTopic", "const historyTopics", "applySala(localId, readLocalSala(localId))", "if (!historyLoading) { try { localStorage.setItem(localTopicNotesKey(threadId)",
     // Parte 1.3 — slash commands
-    'command === "/resumen"', 'command === "/ideas"', "const postAutoSummary", "const runIdeas",
+    'command === "/resumen" || command === "/summary"', 'command === "/ideas"', "const postAutoSummary", "const runIdeas",
     // Parte 1.4 — contador de turnos
-    "const turnCounts", "Turnos por agente:",
+    "const turnCounts", "Turns per agent:",
     // Parte 2.1 — reacciones rápidas con emojis
     "const REACTION_EMOJIS", "const toggleReaction", "sala.reactions?.[message.id]",
     // Parte 2.2 — fijar mensajes clave
     "PINNED MESSAGES", "const togglePin", "📌 Pinned", "sala-msg-",
     // Parte 2.3 — resumen automático al final
-    "const digestFor", "buildSalaDigest", "resumen automático", "autoSummary: digest",
+    "const digestFor", "buildSalaDigest", "automatic summary", "autoSummary: digest",
     // Parte 2.4 — referencias a mensajes pasados
     "REFERENCE THE RECORD (§113)", "const quoteMessage", "quote it when it matters",
   ]) {
@@ -293,14 +293,14 @@ test("§111 cableado: cada vista con su salida y avatar → actividad de ese age
     // grande «← CRM» a /?go=crm; la regla §111 (cada vista con su
     // salida) se mantiene y se refuerza: la Actividad en Vivo
     // también sale directo al CRM («Salir al CRM», §116).
-    'aria-label="Volver al CRM"',
-    'aria-label="Salir al CRM"',
+    'aria-label="Back to CRM"',
+    'aria-label="Exit to CRM"',
     "const [liveFocus, setLiveFocus] = useState<ProviderId | null>(null)",
-    'aria-label="Volver a la Sala"',
+    'aria-label="Back to the Room"',
     "fixed inset-0 z-50",
-    'aria-label={"Ver la actividad en vivo de " + AGENT_NAMES[id]}',
-    "Viendo solo la actividad de",
-    "Sin movimientos de este agente todavía.",
+    'aria-label={"View the live activity of " + AGENT_NAMES[id]}',
+    "Viewing only the activity of",
+    "No movements from this agent yet.",
     "event.eventSource === AGENT_NAMES[liveFocus]",
     "onClick={() => { setLiveFocus(id); setActivityOpen(true) }}",
   ]) {

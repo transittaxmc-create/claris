@@ -33,11 +33,11 @@ ok(!isAgentAuditIntent("hola, ¿cómo va el viaje?"), "sin falsa intención")
 
 // Bloque inválido: causa visible, no conteo mudo.
 const bad = extractAgentActions("```copiloto-action\n{no json}\n```")
-ok(bad.rejected === 1 && /JSON inválido/.test(bad.rejectedReasons[0]), "causa JSON visible")
+ok(bad.rejected === 1 && /Invalid JSON/.test(bad.rejectedReasons[0]), "causa JSON visible")
 const badPath = extractAgentActions(
   '```copiloto-action\n{"action":"github_write_file","path":".env","content":"x","message":"m"}\n```',
 )
-ok(badPath.rejected === 1 && /ruta no permitida/.test(badPath.rejectedReasons[0]), "causa ruta visible")
+ok(badPath.rejected === 1 && /path not allowed/.test(badPath.rejectedReasons[0]), "causa ruta visible")
 
 // El servidor lee el registro él mismo en intención de auditoría.
 const svc = readFileSync("lib/crm/service-keys.ts", "utf8")

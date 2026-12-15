@@ -59,16 +59,16 @@ export function extractAgentActions(reply: string): { text: string; actions: Age
         rejected++
         // §240: causa visible del bloque inválido, nunca un conteo mudo.
         rejectedReasons.push(
-          parsed.action !== "github_write_file" ? `action inválida: ${String(parsed.action || "(sin action)")}`
-          : !validWritePath(path) ? `ruta no permitida: ${path || "(sin ruta)"} (solo app/ components/ lib/ docs/ tests/ public/, sin secretos)`
-          : content.length === 0 ? `contenido vacío en ${path}`
+          parsed.action !== "github_write_file" ? `invalid action: ${String(parsed.action || "(no action)")}`
+          : !validWritePath(path) ? `path not allowed: ${path || "(no path)"} (only app/ components/ lib/ docs/ tests/ public/, no secrets)`
+          : content.length === 0 ? `empty content in ${path}`
           : content.length > MAX_CONTENT ? `contenido demasiado grande en ${path} (${content.length} > ${MAX_CONTENT})`
-          : `máximo ${MAX_ACTIONS} archivos por respuesta (${path} quedó fuera)`,
+          : `maximum ${MAX_ACTIONS} files per reply (${path} was left out)`,
         )
       }
     } catch (e) {
       rejected++
-      rejectedReasons.push(`JSON inválido en el bloque copiloto-action: ${e instanceof Error ? e.message : "no parsea"}`)
+      rejectedReasons.push(`Invalid JSON in the copiloto-action block: ${e instanceof Error ? e.message : "does not parse"}`)
     }
     return ""
   })

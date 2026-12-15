@@ -26,8 +26,8 @@ export async function POST(req: Request) {
   // Sin llave o no activo: «No disponible — no probado», no se llama.
   if (body.provider !== "meta") {
     const provider = typeof body.provider === "string" ? body.provider : ""
-    if (body.active !== true) return NextResponse.json({ provider, tested: false, state: "No disponible — no probado", reason: "not_active", elapsedMs: 0 })
-    if (provider === "muse") return NextResponse.json({ provider, tested: false, state: "Gateway — se prueba por acuse firmado en el hilo", elapsedMs: 0 })
+    if (body.active !== true) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "not_active", elapsedMs: 0 })
+    if (provider === "muse") return NextResponse.json({ provider, tested: false, state: "Gateway — tested by signed acknowledgement in the thread", elapsedMs: 0 })
     const ROUTES: Record<string, { keyId: BuiltInAgentId; endpoint: string; model: string }> = {
       deepseek: { keyId: "deepseek", endpoint: "https://api.deepseek.com", model: "deepseek-chat" },
       openai: { keyId: "openai", endpoint: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -45,9 +45,9 @@ export async function POST(req: Request) {
       netmind: { keyId: "netmind", endpoint: "https://api.netmind.ai/inference-api/openai/v1", model: NETMIND_PACKAGE[0]?.id || "" },
     }
     const route = ROUTES[provider]
-    if (!route || !route.model) return NextResponse.json({ provider, tested: false, state: "No disponible — no probado", reason: "unsupported_provider", elapsedMs: 0 })
+    if (!route || !route.model) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "unsupported_provider", elapsedMs: 0 })
     const apiKey = await getBuiltInAgentKey(route.keyId)
-    if (!apiKey) return NextResponse.json({ provider, tested: false, state: "No disponible — no probado", reason: "not_configured", elapsedMs: 0 })
+    if (!apiKey) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "not_configured", elapsedMs: 0 })
     try {
       const r = await fetch(route.endpoint + "/chat/completions", {
         method: "POST",
@@ -62,12 +62,12 @@ export async function POST(req: Request) {
     }
   }
   if (body.active !== true) {
-    return NextResponse.json({ provider: "meta", tested: false, state: "No disponible — no probado", reason: "not_active", elapsedMs: 0 })
+    return NextResponse.json({ provider: "meta", tested: false, state: "Not available — not tested", reason: "not_active", elapsedMs: 0 })
   }
   const routes = await resolveMetaRoutes(body.metaModel === "strong")
   const resolved = routes[0]
   if (!resolved) {
-    return NextResponse.json({ provider: "meta", tested: false, state: "No disponible — no probado", reason: "not_configured", elapsedMs: 0 })
+    return NextResponse.json({ provider: "meta", tested: false, state: "Not available — not tested", reason: "not_configured", elapsedMs: 0 })
   }
 
   const controller = new AbortController()

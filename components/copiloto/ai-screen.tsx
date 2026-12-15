@@ -591,7 +591,7 @@ export function AIScreen({
       },
       reconciliationProblems,
       finance: { startingBalance, reserveBalance, upcomingBillsTotal, unpaidTollsTotal, unpaidTollBillCount: unpaidTollBills.length, scheduledCount: scheduledAll.length, scheduledDueSoon },
-      tripsSummary: `${totalTrips} recorded trips: $${totalGross.toFixed(2)} gross, fees $${totalPlatformFees.toFixed(2)}, net payout $${netPayout.toFixed(2)}. Horas estimadas: ${estimatedHoursSpan}h. Ganancia/h: $${grossPerHour}/h bruto, $${netPerHour}/h neto.`,
+      tripsSummary: `${totalTrips} recorded trips: $${totalGross.toFixed(2)} gross, fees $${totalPlatformFees.toFixed(2)}, net payout $${netPayout.toFixed(2)}. Estimated hours: ${estimatedHoursSpan}h. Ganancia/h: $${grossPerHour}/h bruto, $${netPerHour}/h neto.`,
       expensesSummary: `${expenses.length} expenses totaling $${totalExpenses.toFixed(2)} (${topCategory}). Profit after expenses: $${netProfit.toFixed(2)}.`,
       reconciliationSummary: `Reconciliation: expected $${recon.expected.toFixed(2)}, received $${recon.received.toFixed(2)}, difference $${recon.diff.toFixed(2)}. ${recon.pendingCount} unpaid, ${recon.shortCount} short, ${recon.overCount} over.`,
       financeSummaryText: `Finances: balance $${startingBalance.toFixed(2)}, reserve $${reserveBalance.toFixed(2)}, bills $${upcomingBillsTotal.toFixed(2)}, pending tolls $${unpaidTollsTotal.toFixed(2)}.`,

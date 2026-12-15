@@ -1155,7 +1155,7 @@ export function V1DashScreen({
             {moneyLine.todayOut > 0 ? (
               <>
                 <p className="font-mono-jet text-[11px] font-bold text-neutral-300 whitespace-nowrap">
-                  Hoy sale <span className="text-[var(--n1-neg-4)]">${moneyLine.todayOut.toFixed(2)}</span>
+                  Going out today <span className="text-[var(--n1-neg-4)]">${moneyLine.todayOut.toFixed(2)}</span>
                 </p>
                 <p className="font-mono-jet text-[11px] text-neutral-400 whitespace-nowrap">
                   Llevas <span className="text-neutral-200">${grossToday.toFixed(2)}</span>
@@ -1167,7 +1167,7 @@ export function V1DashScreen({
                   ) : (
                     <>
                       {" · "}
-                      <span className="font-bold text-[var(--n1-pos-3)]">Ya lo cubriste ✓</span>
+                      <span className="font-bold text-[var(--n1-pos-3)]">Already covered ✓</span>
                     </>
                   )}
                 </p>

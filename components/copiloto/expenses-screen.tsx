@@ -1295,7 +1295,7 @@ export function ExpensesScreen({
             </div>
 
             <label className="mt-2 flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-neutral-400">NOTAS</span>
+              <span className="text-[10px] font-bold text-neutral-400">NOTES</span>
               <input
                 value={draft.notes}
                 onChange={(e) => setDraft({ ...draft, notes: e.target.value })}

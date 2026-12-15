@@ -61,7 +61,7 @@ test("§260 scanner has its own capable reader, never blocked by the Sala agent"
   assert.match(scanRoute, /reasoning: \{ effort: "low" \}/)
   assert.match(scanRoute, /No fallback was used/)
   assert.match(scanRoute, /readerProvider === "openai"/)
-  assert.match(scanRoute, /claude-sonnet-4-5/)
+  assert.match(scanRoute, /claude-sonnet-5-5/)
   assert.match(scanRoute, /readerProvider === "gemini"/)
   // Error/vacío del proveedor: causa visible, nunca formulario en blanco.
   assert.match(scanRoute, /could not read the photo/)
@@ -136,7 +136,7 @@ test("gateway feed is owner-authenticated, read-only and returns previews only",
 })
 
 test("workspace shows a live activity panel and refreshes the open thread every 10 seconds", () => {
-  assert.match(workspace, /PROGRESO DEL PROYECTO/)
+  assert.match(workspace, /PROJECT PROGRESS/)
   assert.match(workspace, /GATEWAY · AMANI ↔ CHATGPT/)
   assert.match(workspace, /setInterval\(\(\) => \{ void tick\(\) \}, 10000\)/)
   assert.match(workspace, /document\.hidden/)
@@ -593,7 +593,7 @@ test("the team dropdown lists every agent with name, switch and quota light (§9
   assert.match(workspace, /ALL AGENTS/)
   assert.match(workspace, /aria-haspopup="true"/)
   assert.match(workspace, /renderQuotaLight\(agent\.id\)/)
-  assert.match(workspace, /Enciende 1, 2 o 3 agentes/)
+  assert.match(workspace, /Turn on 1, 2 or 3 agents/)
   // Unconfigured agents stay visible as "Needs key" and cannot be switched on
   assert.match(workspace, /state: "needs-key", label: "Needs key"/)
 })
@@ -776,9 +776,9 @@ test("settings key checks never park on Checking… — a failed load lands on a
 
 test("the per-turn payload is pinned brief + rolling summary + the new message — never the full history (§92)", () => {
   assert.match(workspace, /const STANDING_BRIEF = \[/)
-  assert.match(salaContext, /\[BRIEF FIJADO\]/)
-  assert.match(salaContext, /\[RESUMEN RODANTE DE ESTA CONVERSACIÓN\]/)
-  assert.match(salaContext, /\[HISTORIAL RECIENTE DE ESTA CONVERSACIÓN\]/)
+  assert.match(salaContext, /\[PINNED BRIEF\]/)
+  assert.match(salaContext, /\[ROLLING SUMMARY OF THIS CONVERSATION\]/)
+  assert.match(salaContext, /\[RECENT HISTORY OF THIS CONVERSATION\]/)
   assert.match(workspace, /const buildTurnPayload = \(userText: string\)/)
   // The payload is built ONCE per turn and shared by every agent called in it
   assert.match(workspace, /const turnPayload = buildTurnPayload\(content\)/)
@@ -794,7 +794,7 @@ test("all agents are called in parallel in one round — the call starts before 
   assert.match(workspace, /await Promise\.all\(activeIds\.filter\(\(id\) => !unconfiguredIds\.includes\(id\)\)\.map\(\(id\) => runOne\(id\)\)\)/)
   // The provider call starts FIRST, in the same tick; the "started" event never delays it
   assert.match(workspace, /const rawPromise = callAgent\(id,/)
-  assert.ok(workspace.indexOf("const rawPromise = callAgent(id,") < workspace.indexOf('AGENT_NAMES[id] + " empezó a trabajar"'), "the provider call starts before the started event is recorded")
+  assert.ok(workspace.indexOf("const rawPromise = callAgent(id,") < workspace.indexOf('AGENT_NAMES[id] + " started working"'), "the provider call starts before the started event is recorded")
   // No sequential per-agent loop survives in the send flow
   assert.doesNotMatch(workspace, /for \(const id of order\) await runOne/)
 })

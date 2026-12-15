@@ -116,7 +116,7 @@ export function TripEditSheet({
               de antes. La lista se abre dentro de la hoja, no flotando,
               para que no se salga de Edit trip. */}
           <div className="flex flex-col gap-1.5">
-            <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">PLATAFORMA</span>
+            <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">PLATFORM</span>
             <div className="relative">
               <button
                 type="button"
@@ -312,7 +312,7 @@ export function TripEditSheet({
             <div className="grid grid-cols-2 gap-3">
               <MoneyInput
                 size="sm"
-                label="ESPERADO"
+                label="EXPECTED"
                 value={expected}
                 onChange={(n) => setRecon({ expected: round2(n) })}
               />
@@ -325,7 +325,7 @@ export function TripEditSheet({
             </div>
 
             <div className="mt-2 flex items-center justify-between rounded-xl border border-[var(--n1-border)] bg-black/30 px-3 py-2">
-              <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">DIFERENCIA</span>
+              <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">DIFFERENCE</span>
               <span className={cn("text-base font-extrabold", tone.text)}>{signedMoney(diff)}</span>
             </div>
 

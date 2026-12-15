@@ -36,8 +36,8 @@ const ajustes = readFileSync(new URL("../components/copiloto/crm/ajustes.tsx", i
 // ── 1) El botón de salida al CRM ─────────────────────────────────
 test("§116 el header de la Sala lleva el botón grande «← CRM» a /?go=crm", () => {
   assert.ok(workspace.includes('href="/?go=crm"'), "enlace /?go=crm presente")
-  assert.ok(workspace.includes('aria-label="Volver al CRM"'), "el botón se llama Volver al CRM")
-  const btn = workspace.slice(workspace.indexOf('aria-label="Volver al CRM"') - 400, workspace.indexOf('aria-label="Volver al CRM"'))
+  assert.ok(workspace.includes('aria-label="Back to CRM"'), "el botón se llama Back to CRM")
+  const btn = workspace.slice(workspace.indexOf('aria-label="Back to CRM"') - 400, workspace.indexOf('aria-label="Back to CRM"'))
   assert.ok(btn.includes("h-11"), "el botón mide 44px de alto (h-11), tocable")
   assert.ok(btn.includes("#F5C518"), "el botón es dorado #F5C518, el color de acción de la Sala")
 })
@@ -48,7 +48,7 @@ test("§116 la flecha sola sin texto que volvía a la portada ya no existe", () 
 })
 
 test("§116 la Actividad en Vivo (pantalla completa) también sale directo al CRM", () => {
-  assert.ok(workspace.includes('aria-label="Salir al CRM"'), "la vista de actividad tiene su salida al CRM")
+  assert.ok(workspace.includes('aria-label="Exit to CRM"'), "la vista de actividad tiene su salida al CRM")
   const exits = workspace.split('href="/?go=crm"').length - 1
   assert.ok(exits >= 2, "hay al menos dos salidas /?go=crm: header y Actividad en Vivo")
 })

@@ -59,7 +59,7 @@ test("§232 memo por tema + reapertura: el memo lleva título, decisiones, pendi
   assert.deepEqual(memo.decisions, ["Decisión: $90 por viaje"])
   assert.deepEqual(memo.pending, ["Pendiente: confirmar regreso"])
   const reopened = buildSalaContextBlock({ brief: salaMemoText(memo), history: salaHistoryLines(msgs, NAMES) })
-  assert.ok(reopened.includes(DATO) && reopened.includes("MEMO DEL TEMA"))
+  assert.ok(reopened.includes(DATO) && reopened.includes("TOPIC MEMO"))
   assert.match(w, /placeholder="Search topics"/)
   assert.match(w, /historyTopics\.filter/)
   assert.match(w, /topicMemory\.memo = buildSalaMemo/)

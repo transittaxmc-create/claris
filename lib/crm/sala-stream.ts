@@ -111,6 +111,6 @@ export async function readProviderStream(
 /** Proveedores sin streaming de tokens: estado honesto visible,
  *  nunca silencio ni tokens fingidos. */
 export const NO_STREAM_PROVIDERS: Record<string, string> = {
-  antigravity: "Antigravity no transmite texto en vivo: es una tarea completa en su sandbox; su resultado firmado cae al terminar.",
-  muse: "Amani responde por el Agent Gateway: su respuesta firmada cae en este hilo cuando la envíe, sin streaming.",
+  antigravity: "Antigravity does not stream live text: it is a complete task in its sandbox; its signed result lands when it finishes.",
+  muse: "Amani answers through the Agent Gateway: her signed reply lands in this thread when she sends it, no streaming.",
 }

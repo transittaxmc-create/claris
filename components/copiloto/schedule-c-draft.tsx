@@ -75,7 +75,7 @@ export function computeScheduleC(
     lines.push({ line, label, amount: r2(amount), note, total })
 
   // Parte I — Ingreso
-  L("1", "Gross receipts or sales", gross, "Viajes + propinas + extra, en bruto (sin restar comisiones)")
+  L("1", "Gross receipts or sales", gross, "Trips + tips + extras, gross (before deducting commissions)")
   L("7", "Gross income", gross, undefined, true)
 
   // Parte II — Gastos
@@ -125,7 +125,7 @@ export function computeScheduleC(
   L("22", "Supplies", c("Supplies"))
   L("23", "Taxes and licenses", opts.licenses, "TLC / registration / inspection — manual amount")
   L("24a", "Travel", 0)
-  L("24b", "Deductible meals (50%)", 0, "Comida diaria local NO es deducible — solo viajes con pernocta")
+  L("24b", "Deductible meals (50%)", 0, "Local daily meals are NOT deductible — only trips with an overnight stay")
   L("25", "Utilities", c("Phone"), "Business portion of the phone")
   L("26", "Wages", 0)
   L("27b", "Other expenses", c("Bank fees") + c("Other"), "Bank fees + otros (negocio)")
@@ -212,7 +212,7 @@ export function ScheduleCDraft({
           <a href="https://www.irs.gov/pub/irs-pdf/f8995.pdf" target="_blank" rel="noreferrer" className="rounded border border-neutral-700 px-2 py-1 text-yellow-400">Form 8995 QBI</a>
         </div>
         Profit or Loss From Business (Sole Proprietorship) · <a href="https://www.irs.gov/pub/irs-pdf/f1040sc.pdf" target="_blank" rel="noreferrer" className="underline">IRS Schedule C 2026 (PDF)</a> — auto-filled from this statement. A CPA
-        debe revisarlo antes de declarar.
+        must review it before filing.
       </p>
 
       {/* Método de carro */}

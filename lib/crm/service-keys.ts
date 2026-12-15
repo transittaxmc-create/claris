@@ -363,7 +363,7 @@ export async function buildServiceContext(lastUserText: string, agentId: string,
         const grantIds = grantsRead?.ok ? extractGrantAgentIds(String((grantsRead.data as { content?: string }).content || "")) : []
         blocks.push(agentInventoryContext(rows, grantIds) + " (live read)")
       } else {
-        const causes = AGENT_REGISTRY_PATHS.map((p) => { const r = byPath.get(p); return r && !r.ok ? `${p}: ${r.error}` : `${p}: sin filas AGENTS en la lectura` }).join("; ")
+        const causes = AGENT_REGISTRY_PATHS.map((p) => { const r = byPath.get(p); return r && !r.ok ? `${p}: ${r.error}` : `${p}: no AGENTS rows in the read` }).join("; ")
         blocks.push(`AUDIT REGISTRY READ FAILED — exact causes: ${causes}. Report these causes in the thread; do not ask Miguel for any file path and do not return an empty template as a report.`)
       }
     }
@@ -509,7 +509,7 @@ export async function executeAgentActions(
       void recordAgentAudit(actions.map((a) => ({ at: new Date().toISOString(), agent: agentId, kind: "denied" as const, text: "Change denied (master switch OFF): " + a.path })))
     } else if (!approval) {
       for (const action of actions) {
-        lines.push(`⚠️ NOT submitted: ${action.path}. To authorize only this agent and this exact file for this chat turn, add this exact line to your message: AUTORIZO AGENTE ${agentId} PARA github_write_file EN ${action.path}`)
+        lines.push(`⚠️ NOT submitted: ${action.path}. To authorize only this agent and this exact file for this chat turn, add this exact line to your message: AUTHORIZE AGENT ${agentId} FOR github_write_file IN ${action.path}`)
         void recordAgentAudit([{ at: new Date().toISOString(), agent: agentId, kind: "denied", text: "Change denied (no exact owner authorization this turn): " + action.path }])
       }
     } else {

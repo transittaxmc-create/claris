@@ -23,8 +23,8 @@ test("§225 reapertura restaura switches e historial no se corta", () => {
 test("§225 identidad real, trabajando y recuperación visible", () => {
   assert.ok(ws.includes("result.provenance"))
   assert.ok(ws.includes("result.modelName"))
-  assert.ok(ws.includes("trabajando — esperando su primer paso real"))
-  assert.ok(ws.includes("Sigue reintentando cada 4s"))
+  assert.ok(ws.includes("working — waiting for its first real step"))
+  assert.ok(ws.includes("Still retrying every 4s"))
   assert.ok(!ws.includes(">Reintentar</button>")) // §246 sin Reintentar/Reasignar tapando
   assert.ok(ws.includes("AbortController"))
 })

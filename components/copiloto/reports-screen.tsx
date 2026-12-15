@@ -243,10 +243,10 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
     lines.push(`Financial Statement,${from} a ${to}`)
     lines.push("")
     lines.push("INCOME,VALUE")
-    lines.push(`Bruto,${data.gross}`)
-    lines.push(`Propinas,${data.tips}`)
+    lines.push(`Gross,${data.gross}`)
+    lines.push(`Tips,${data.tips}`)
     lines.push(`Extra cash,${data.extra}`)
-    lines.push(`Peajes cobrados,${data.tolls}`)
+    lines.push(`Tolls collected,${data.tolls}`)
     lines.push(`Platform fees,${data.fees > 0 ? "-" : ""}${data.fees}`)
     lines.push(`NET,${data.net}`)
     lines.push("")
@@ -479,7 +479,7 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
           </p>
 
           <p className="mt-2 text-[10px] font-bold uppercase tracking-wide text-emerald-400">Income</p>
-          <Row label="Bruto (earnings + extra + propinas + peajes)" value={money(data.gross)} tone="income" />
+          <Row label="Gross (earnings + extras + tips + tolls)" value={money(data.gross)} tone="income" />
           <Row label={txApp("· Tips")} value={money(data.tips)} indent tone="muted" />
           <Row label="· Extra cash" value={money(data.extra)} indent tone="muted" />
           <Row label={txApp("· Tolls collected")} value={money(data.tolls)} indent tone="muted" />
@@ -525,8 +525,8 @@ export function ReportsScreen({ trips, expenses }: { trips: Trip[]; expenses: Ex
           </div>
 
           <p className="mt-3 text-[10px] font-bold uppercase tracking-wide text-neutral-400">Earnings reconciliation</p>
-          <Row label="Esperado" value={money(data.expectedTotal)} tone="muted" />
-          <Row label="Recibido" value={money(data.receivedTotal)} tone="income" />
+          <Row label="Expected" value={money(data.expectedTotal)} tone="muted" />
+          <Row label="Received" value={money(data.receivedTotal)} tone="income" />
           <Row label="Pending collection" value={money(data.pendingTotal)} tone={data.pendingTotal > 0 ? "expense" : "muted"} />
 
           {bankTxs.length > 0 && (

@@ -50,6 +50,7 @@ export function setLang(l: CrmLang) {
 export const LOC = () => (LANG === "es" ? "es-ES" : "en-US")
 
 export const I18N_PAIRS: [string, string][] = [
+['Propina rápida','Quick tip'],
 ['El historial quedó enlazado a esta cuenta:','History linked to this account:'],
 ['viajes','trips'],
 ['mensajes','messages'],

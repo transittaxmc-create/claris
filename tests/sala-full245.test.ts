@@ -129,19 +129,19 @@ test("§245 relevo: sacar A y activar B en el mismo hilo, B entra actualizado", 
     rolling: "Miguel pidió arreglar el Chat de CRM sin publicar.",
     roster: [{ name: "Claude", full: true }], agentNames: names,
   })
-  assert.match(packet, /RELEVO EN EL MISMO CHAT — Claude/)
+  assert.match(packet, /RELAY IN THE SAME CHAT — Claude/)
   assert.match(packet, /Arregla el Chat de CRM/)
   assert.match(packet, /un solo deployment/)
   assert.match(packet, /probar en el teléfono/)
   assert.match(packet, /OK repo_search/)
   assert.match(packet, /Claude: ACTIVATE ON · FULL ON/)
-  assert.match(packet, /no pidas ruta, archivo, consola ni contexto/i)
+  assert.match(packet, /do not ask Miguel for a path, file, console or context/i)
   const card = handoffCardLines({
     agentName: "Claude", messages: thread, notes: "Chat de CRM",
     roster: [{ name: "Claude", full: true }], agentNames: names,
   }).join("\n")
-  assert.match(card, /entró a este mismo chat y se actualizó solo/)
-  assert.match(card, /historial del hilo \(3 mensajes\)/)
+  assert.match(card, /entered this same chat and updated itself/)
+  assert.match(card, /thread history \(3 messages\)/)
   assert.match(card, /FULL ON/)
   assert.doesNotMatch(card, /^\d+s$/m)
 })
@@ -157,7 +157,7 @@ test("§245 relevo UI: mismo hilo persistido, cuadrito visible, reabrir restaura
   assert.match(ws, /activeRosterFromTopicMemory\(active\.topic_memory/)
   assert.match(ws, /setMessages\(mergedOnOpen\)/)
   // Cuadrito visible en el chat con líneas reales, no solo segundos.
-  assert.match(ws, /entrando y actualizándose en este chat/)
+  assert.match(ws, /liveLines/)
   assert.match(ws, /handoffCard\.lines\.map/)
   // El paquete viaja en turno de equipo y en chat directo.
   assert.equal((ws.match(/buildHandoffPacket\(/g) || []).length >= 2, true)
@@ -179,12 +179,12 @@ test("§245 analítico: localOnly no apaga el loop FULL ni el guard", () => {
 test("§246 guardado honesto, relevo en ronda, líneas vivas, manual", () => {
   const ws = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
   assert.match(ws, /"loading" \| "saving" \| "saved" \| "local"/)
-  assert.match(ws, /Guardando…/)
+  assert.match(ws, /Saving…/)
   assert.match(ws, /lastSavedAt/)
   assert.match(ws, /removedDuringRoundRef/)
-  assert.match(ws, /su respuesta pendiente se descartó/)
+  assert.match(ws, /its pending reply was discarded/)
   assert.match(ws, /handoffQueueRef/)
-  assert.match(ws, /Historial leído: /)
+  assert.match(ws, /History read: /)
   assert.doesNotMatch(ws, /disabled=\{sending\} onClick=\{\(\) => void (toggleParticipant|setFullAccess)/)
   const manual = readFileSync(new URL("../components/copiloto/how-it-works-screen.tsx", import.meta.url), "utf8")
   assert.match(manual, /§246 SALA UX \+ INVENTARIO ANALÍTICO/)
@@ -194,7 +194,7 @@ test("§246 instrucción Amani→agente pinta en el hilo abierto", () => {
   const bridge = readFileSync(new URL("../app/api/agents/sala-bridge/route.ts", import.meta.url), "utf8")
   assert.match(bridge, /salaInstruction === true \|\| row\?\.body\?\.salaThreadId === threadId/)
   const ws = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
-  assert.match(ws, /instrucción enviada por Gateway/)
+  assert.match(ws, /instruction sent through the Gateway/)
   assert.match(ws, /pullBridgeReplies\(\), 4000/)
 })
 

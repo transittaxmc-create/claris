@@ -117,6 +117,14 @@ export const APP_PAIRS: [string, string][] = [
   ["Cámara flotante que llena TODAY desde una foto de despacho. Arrástrala a cualquier esquina; ciérrala desde su ✕.", "Floating camera that fills TODAY from a dispatch photo. Drag it to any corner; close it from its ✕."],
   ["Idioma", "Language"],
   ["Toda la aplicación cambia de una vez: cada pantalla, botón y reporte.", "The whole app changes at once: every screen, button and report."],
+  ["LIBRO", "BOOK"],
+  ["ESPERADO", "EXPECTED"],
+  ["PLATAFORMA", "PLATFORM"],
+  ["DIFERENCIA", "DIFFERENCE"],
+  ["NOTAS", "NOTES"],
+  ["Aprobar todo", "Approve all"],
+  ["Conectar banco (Plaid)", "Connect bank (Plaid)"],
+  ["Hoy sale", "Going out today"],
   ["ENCENDIDO", "ON"],
   ["APAGADO", "OFF"],
   // — TODAY / v1-dash (auditoría §2.1) —
@@ -256,6 +264,13 @@ const DATA_VALUE_EN: Record<string, string> = {
   gasto: "Expense",
   ingreso: "Income",
   ninguna: "None",
+  Combustible: "Fuel",
+  "Comida / Gastro": "Food / Meals",
+  "Mantenimiento / Taller": "Maintenance / Shop",
+  Lavado: "Car wash",
+  banco: "Bank",
+  tarjeta: "Card",
+  Libre: "Free",
 }
 
 /** Muestra en inglés un VALOR DE DATO guardado en español (defecto de

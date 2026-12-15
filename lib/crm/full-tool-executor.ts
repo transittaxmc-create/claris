@@ -95,9 +95,9 @@ export async function preloadAuditTarget(
   const r = await consultGithub(gate.keys, "read_file", target.path)
   if (!r.ok) return { ok: false, reason: `FAILED repo_read ${target.path}: ${r.error}` }
   const content = String((r.data as { content?: string }).content || "")
-  if (!content) return { ok: false, reason: `FAILED repo_read ${target.path}: contenido vacío` }
+  if (!content) return { ok: false, reason: `FAILED repo_read ${target.path}: empty content` }
   const totalLines = content.split("\n").length
-  void recordAgentAudit([{ at: new Date().toISOString(), agent: agentId, kind: "read", text: `FULL audit preload ${target.path} ${totalLines} líneas` }])
+  void recordAgentAudit([{ at: new Date().toISOString(), agent: agentId, kind: "read", text: `FULL audit preload ${target.path} ${totalLines} lines` }])
   return {
     ok: true,
     totalLines,
@@ -138,7 +138,7 @@ export async function executeFullTool(
         const reg = reads[AGENT_REGISTRY_PATHS.indexOf("components/copiloto/agent-workspace.tsx")]
         const grantsRead = reads[AGENT_REGISTRY_PATHS.indexOf("lib/crm/agent-grants.ts")]
         const rows = reg?.ok ? extractAgentInventory(String((reg.data as { content?: string }).content || ""), "components/copiloto/agent-workspace.tsx") : []
-        if (!rows.length) return `FAILED registry: ${reads.map((r, i) => `${AGENT_REGISTRY_PATHS[i]}: ${r.ok ? "sin filas" : r.error}`).join("; ")}`
+        if (!rows.length) return `FAILED registry: ${reads.map((r, i) => `${AGENT_REGISTRY_PATHS[i]}: ${r.ok ? "no rows" : r.error}`).join("; ")}`
         const grantIds = grantsRead?.ok ? extractGrantAgentIds(String((grantsRead.data as { content?: string }).content || "")) : []
         audit("read", "FULL registry read")
         return `OK registry (live read, agent ${agentId}):\n${agentInventoryContext(rows, grantIds)}`
@@ -174,7 +174,7 @@ export async function executeFullTool(
           const next = range.nextStartLine
             ? `nextStartLine=${range.nextStartLine} (sigue leyendo repo_read {paths:["${p}"], startLine:${range.nextStartLine}} hasta completar)`
             : "COMPLETO (nextStartLine=null)"
-          out.push(`--- ${p} · líneas ${range.startLine}–${range.endLine} de ${range.totalLines} · ${next} ---\n${range.text}`)
+          out.push(`--- ${p} · lines ${range.startLine}–${range.endLine} of ${range.totalLines} · ${next} ---\n${range.text}`)
         }
         audit("read", `FULL repo_read: ${paths.join(", ")}`)
         return `OK repo_read (live):\n${out.join("\n")}`

@@ -128,7 +128,7 @@ export async function POST(req: Request) {
       ? `The scanner reader is ${readerName} (the Sala agent does not read scanner photos).`
       : undefined
     if (!image) {
-      return NextResponse.json({ error: "Falta la imagen en base64" }, { status: 400 })
+      return NextResponse.json({ error: "Missing the base64 image" }, { status: 400 })
     }
     if (mimeType === "application/pdf" && (readerProvider === "openai" || readerProvider === "meta")) {
       return NextResponse.json({ error: readerName + " scanning in this flow accepts photos/screenshots, not PDF files. Choose Gemini or Claude for a PDF." }, { status: 422 })
@@ -331,7 +331,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         })
       }
     } else {
-      const model = "claude-sonnet-4-5"
+      const model = "claude-sonnet-5-5" // §265 verified live 2026-12-14
       const mediaBlock = resolvedMime === "application/pdf"
         ? { type: "document", source: { type: "base64", media_type: resolvedMime, data: cleanBase64 } }
         : { type: "image", source: { type: "base64", media_type: resolvedMime, data: cleanBase64 } }

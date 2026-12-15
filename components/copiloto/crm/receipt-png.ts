@@ -53,7 +53,7 @@ export async function buildReceiptPng(d: ReceiptPngData): Promise<Blob> {
   let y = 84
   g.font = "700 38px Arial, sans-serif"
   g.textAlign = "left"
-  g.fillText("RECIBO", M, y)
+  g.fillText("RECEIPT", M, y)
   y += 26
 
   const meta = (label: string, value: string) => {
@@ -67,9 +67,9 @@ export async function buildReceiptPng(d: ReceiptPngData): Promise<Blob> {
     g.textAlign = "right"
     g.fillText(value, W - M, y)
   }
-  meta("Cliente", d.clientName || "—")
-  meta("Fecha", d.dateLine || "—")
-  meta("Ruta", d.routeLine || "—")
+  meta("Client", d.clientName || "—")
+  meta("Date", d.dateLine || "—")
+  meta("Route", d.routeLine || "—")
 
   y += 30
   g.strokeStyle = "#E3E9F2"
@@ -104,7 +104,7 @@ export async function buildReceiptPng(d: ReceiptPngData): Promise<Blob> {
   g.font = "600 27px Arial, sans-serif"
   g.fillStyle = "#5A6B84"
   g.textAlign = "left"
-  g.fillText("Pago", M, y)
+  g.fillText("Payment", M, y)
   g.font = "600 27px Arial, sans-serif"
   g.fillStyle = "#0D1B2E"
   g.textAlign = "right"
@@ -122,14 +122,14 @@ export async function buildReceiptPng(d: ReceiptPngData): Promise<Blob> {
     g.font = "700 28px Arial, sans-serif"
     g.fillStyle = "#1E9E57"
     g.textAlign = "left"
-    g.fillText("✓ Pago seguro con Stripe", M, y)
+    g.fillText("✓ Secure payment with Stripe", M, y)
   }
 
   y += 62
   g.font = "600 27px Arial, sans-serif"
   g.fillStyle = "#5A6B84"
   g.textAlign = "center"
-  g.fillText("Gracias por viajar", W / 2, y)
+  g.fillText("Thank you for your business.", W / 2, y)
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("receipt_png_failed"))), "image/png")

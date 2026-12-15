@@ -19,7 +19,7 @@ test("§251 mensaje determinista nombra llave y paso, sin oferta de pegar", () =
   assert.ok(msg)
   assert.match(msg!, /GitHub master key/)
   assert.match(msg!, /Settings → SERVICE KEYS/)
-  assert.match(msg!, /No se te pide ruta ni error de consola/)
+  assert.match(msg!, /You are not asked for a path or a console error/)
   assert.doesNotMatch(msg!, /pegues|pégame|una de estas dos/i)
   assert.equal(isFullAccessRefusal(msg!), false)
 })
@@ -29,7 +29,7 @@ test("§251 varias llaves y evidencia sin llave faltante", () => {
     "DENIED repo_read: GitHub master key missing in Settings → SERVICE KEYS.",
     "DENIED vercel_logs: Vercel master key missing in Settings → SERVICE KEYS.",
   ])
-  assert.match(msg!, /GitHub master key y Vercel master key/)
+  assert.match(msg!, /GitHub master key and Vercel master key/)
   assert.equal(missingKeyDeniedMessage(["OK repo_search (live): 3 resultados"]), null)
 })
 

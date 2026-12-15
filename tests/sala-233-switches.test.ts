@@ -33,7 +33,7 @@ test("§233 cableado: mismo roster, persistencia, master, audit, SQL, manual", (
   const ui = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
   assert.match(ui, /activeAgentIds/)
   assert.match(ui, /agentCanToggleActivate/)
-  assert.match(ui, /Master service switch/)
+  assert.match(ui, /Master — all switches/)
   assert.match(ui, /Who did what — agent audit/)
   assert.match(ui, /AbortSignal\.timeout\(15000\)/)
   const svc = readFileSync(new URL("../lib/crm/service-keys.ts", import.meta.url), "utf8")

@@ -278,11 +278,11 @@ export function DataScreen({
         // Sin Drive: descarga local
         downloadFullBackup(doc)
         setBackupNote(
-          L(`Backup downloaded: ${c.entries} entries · ${c.expenses} expenses · ${c.trips} trips. Keep it in your Google Drive.`, `Backup descargado: ${c.entries} entradas · ${c.expenses} gastos · ${c.trips} viajes. Guárdalo en tu Google Drive.`),
+          L(`Backup downloaded: ${c.entries} entries · ${c.expenses} expenses · ${c.trips} trips. Keep it in your Google Drive.`, `Backup downloaded: ${c.entries} entries · ${c.expenses} expenses · ${c.trips} trips. Save it in your Google Drive.`),
         )
       }
     } catch {
-      setBackupNote(L("The backup could not be created. Try again.", "No se pudo crear el respaldo. Intenta de nuevo."))
+      setBackupNote(L("The backup could not be created. Try again.", "The backup could not be created. Try again."))
     } finally {
       setBackupBusy(false)
     }
@@ -294,13 +294,13 @@ export function DataScreen({
     try {
       const res = await fetch("/api/gdrive/restore?list=1", { cache: "no-store" })
       if (!res.ok) {
-        setBackupNote(L("No backups were found in Google Drive.", "No se encontraron respaldos en Google Drive."))
+        setBackupNote(L("No backups were found in Google Drive.", "No backups found in Google Drive."))
         setBackupBusy(false)
         return
       }
       const data = (await res.json()) as { files?: { id: string; name: string; createdTime: string }[] }
       if (!data.files || data.files.length === 0) {
-        setBackupNote(L("There are no backups in Google Drive yet. Press UPLOAD first.", "No hay respaldos en Google Drive todavía. Presiona SUBIR primero."))
+        setBackupNote(L("There are no backups in Google Drive yet. Press UPLOAD first.", "No backups in Google Drive yet. Tap UPLOAD first."))
         setBackupBusy(false)
         return
       }
@@ -308,7 +308,7 @@ export function DataScreen({
       setShowDriveBackups(true)
       setBackupNote(null)
     } catch {
-      setBackupNote(L("Error connecting to Google Drive.", "Error al conectar con Google Drive."))
+      setBackupNote(L("Error connecting to Google Drive.", "Error connecting to Google Drive."))
     } finally {
       setBackupBusy(false)
     }
@@ -321,26 +321,26 @@ export function DataScreen({
     try {
       const res = await fetch(`/api/gdrive/restore?filename=${encodeURIComponent(filename)}`, { cache: "no-store" })
       if (!res.ok) {
-        setBackupNote(L("The backup could not be downloaded from Drive.", "No se pudo descargar el respaldo de Drive."))
+        setBackupNote(L("The backup could not be downloaded from Drive.", "The Drive backup could not be downloaded."))
         setBackupBusy(false)
         return
       }
       const data = (await res.json()) as { content?: string }
       if (!data.content) {
-        setBackupNote(L("The backup in Drive is empty or damaged.", "El respaldo en Drive está vacío o dañado."))
+        setBackupNote(L("The backup in Drive is empty or damaged.", "The Drive backup is empty or damaged."))
         setBackupBusy(false)
         return
       }
       const doc = parseFullBackup(data.content)
       if (!doc) {
-        setBackupNote(L("The file in Drive is not a valid Copiloto backup.", "El archivo en Drive no es un respaldo válido de Copiloto."))
+        setBackupNote(L("The file in Drive is not a valid Copiloto backup.", "The Drive file is not a valid Copiloto backup."))
         setBackupBusy(false)
         return
       }
       setBackupNote(null)
       setPendingRestore({ doc, counts: backupCounts(doc) })
     } catch {
-      setBackupNote("Error al restaurar desde Drive.")
+      setBackupNote("Error restoring from Drive.")
     } finally {
       setBackupBusy(false)
     }
@@ -751,7 +751,7 @@ export function DataScreen({
           {/* Opción 1: limpiar solo caché y pantallas (conserva los datos) */}
           <p className="mb-2 text-[10px] leading-tight text-neutral-400">
             <strong className="text-neutral-300">Cache & screens only:</strong> clears the history of
-            chat de IA, las ubicaciones GPS temporales y la week de finanzas (se recalcula sola).
+            AI chat, temporary GPS locations and the finance week (it recalculates itself).
             <strong className="text-emerald-300"> Keeps trips, expenses, ledger and code.</strong>
           </p>
           {confirmCache ? (

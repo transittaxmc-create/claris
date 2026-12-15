@@ -92,7 +92,7 @@ export function buildGatewayInstructionRow(input: {
   return {
     sender_agent_id: "muse",
     recipient_agent_id: recipient,
-    subject: "Sala de Agentes — instrucción para " + (GATEWAY_AGENT_NAMES[recipient] || recipient),
+    subject: "Agent Room — instruction for " + (GATEWAY_AGENT_NAMES[recipient] || recipient),
     message_type: "question",
     status: "pending",
     idempotency_key: GATEWAY_TURN_PREFIX + "in:" + input.turnKey,

@@ -11,7 +11,7 @@ export type OwnerActionApproval = {
  * no assistant messages, no client-supplied approval booleans, no wildcards.
  *
  * Required line:
- * AUTORIZO AGENTE deepseek PARA github_write_file EN lib/example.ts
+ * AUTHORIZE AGENT deepseek FOR github_write_file IN lib/example.ts
  */
 export function parseOwnerActionApprovals(
   lastUserMessage: string,
@@ -21,11 +21,11 @@ export function parseOwnerActionApprovals(
   const seen = new Set<string>()
   for (const line of String(lastUserMessage || "").split(/\r?\n/)) {
     const match = line.trim().match(
-      /^AUTORIZO AGENTE ([a-z0-9-]+) PARA github_write_file EN ([A-Za-z0-9_./-]+)$/i,
+      /^(?:AUTHORIZE AGENT ([a-z0-9-]+) FOR github_write_file IN|AUTORIZO AGENTE ([a-z0-9-]+) PARA github_write_file EN) ([A-Za-z0-9_./-]+)$/i,
     )
     if (!match) continue
-    const agentId = match[1].toLowerCase()
-    const target = match[2]
+    const agentId = (match[1] || match[2]).toLowerCase()
+    const target = match[3]
     if (agentId !== expectedAgentId || !validWritePath(target)) continue
     if (seen.has(target)) continue
     seen.add(target)

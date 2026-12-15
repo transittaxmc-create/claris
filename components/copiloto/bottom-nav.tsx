@@ -39,7 +39,7 @@ const ITEMS: { key: Tab; label: string; icon: typeof Home }[] = [
 // Orden de la hoja More (Miguel, 2026-12-01): arriba va lo que se usa,
 // lo importante — LIBRO primero. El resto conserva su orden.
 export const TABS_EN_MAS: { key: Tab; label: string; hint: string; icon: typeof Home }[] = [
-  { key: "LIBRO", label: "LIBRO", hint: "The book — accounts, journal, reconciliation and statements", icon: BookOpen },
+  { key: "LIBRO", label: "BOOK", hint: "The book — accounts, journal, reconciliation and statements", icon: BookOpen },
   { key: "EXPENSES", label: "EXPENSES", hint: "Bills, receipts and categories", icon: Receipt },
   { key: "CREDIT", label: "CREDIT", hint: "Cards & builders — due dates, payoff plans, scores", icon: CreditCard },
   { key: "V1DASH", label: "DASHBOARD", hint: "v1-style hourly board", icon: Gauge },
@@ -98,7 +98,7 @@ export function BottomNav({
         type="button"
         onClick={onOpenMore}
         aria-current={enMas ? "page" : undefined}
-        aria-label={txApp("MORE") === "MORE" ? "More sections" : "Más secciones"}
+        aria-label={txApp("MORE") === "MORE" ? "More sections" : "More sections"}
         className={cn(
           "flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-xl py-1 transition-colors",
           enMas ? "text-[var(--cian)]" : "text-[var(--ink)]/40",

@@ -32,9 +32,9 @@ export type CrmGroupLike = {
 export const LANE_VIEWS: { key: LaneViewKey; label: string; lane: CrmLane; fn?: CrmFn }[] = [
   { key: "sms", label: "SMS", lane: "sms_transport" },
   { key: "wab", label: "WhatsApp Business", lane: "wa_business_transport" },
-  { key: "taxes", label: "Impuestos", lane: "wa_personal", fn: "taxes" },
-  { key: "work", label: "Grupos de trabajo", lane: "wa_personal", fn: "work_groups" },
-  { key: "quar", label: "Cuarentena", lane: "wa_personal", fn: "" },
+  { key: "taxes", label: "Taxes", lane: "wa_personal", fn: "taxes" },
+  { key: "work", label: "Work groups", lane: "wa_personal", fn: "work_groups" },
+  { key: "quar", label: "Quarantine", lane: "wa_personal", fn: "" },
 ]
 
 export type InboundLike = {
@@ -101,13 +101,13 @@ export function msgViewKey(m: LaneMessageLike): LaneViewKey | null {
 export function laneShortLabel(m: LaneMessageLike): string {
   if (m.sourceType === "reservation_scan") return "AI Scanner · Transport"
   const { lane, fn } = deriveLane(m)
-  if (lane === "wa_business_transport") return "WhatsApp Business · Transporte"
+  if (lane === "wa_business_transport") return "WhatsApp Business · Transport"
   if (lane === "wa_personal") {
     return fn === "work_groups"
-      ? "WhatsApp personal · Trabajo"
+      ? "Personal WhatsApp · Work"
       : fn === ""
-        ? "WhatsApp personal · Sin etiquetar"
-        : "WhatsApp personal · Impuestos"
+        ? "Personal WhatsApp · Untagged"
+        : "Personal WhatsApp · Taxes"
   }
   return "SMS · Transporte"
 }

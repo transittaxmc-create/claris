@@ -476,7 +476,7 @@ export function TripReport({ trips }: { trips: Trip[] }) {
           {mode === "day" && (
             <>
               <br />
-              {L(`If this day is paid in a single Early Pay payment, you would receive ${money(round2(selection.total.net - EARLY_PAY_FEE))}.`, `Si este día se cobra en un solo pago Early Pay, llegarían ${money(round2(selection.total.net - EARLY_PAY_FEE))}.`)}
+              {L(`If this day is paid in a single Early Pay payment, you would receive ${money(round2(selection.total.net - EARLY_PAY_FEE))}.`, `If this day is collected in a single Early Pay payment, you would receive ${money(round2(selection.total.net - EARLY_PAY_FEE))}.`)}
             </>
           )}
         </p>

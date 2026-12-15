@@ -36,6 +36,6 @@ test("§259 el ejecutor y la ruta leen el guardado del servidor; maestro toca lo
   const ui = readFileSync(new URL("../components/copiloto/agent-workspace.tsx", import.meta.url), "utf8")
   assert.match(ui, /toggleMasterAll/)
   assert.match(ui, /agentIds: PROVIDER_IDS/)
-  assert.match(ui, /Apagar todos/)
-  assert.match(ui, /Encender todos/)
+  assert.match(ui, /Turn all off/)
+  assert.match(ui, /Turn all on/)
 })

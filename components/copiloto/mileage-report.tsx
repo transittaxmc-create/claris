@@ -90,7 +90,7 @@ export function MileageReport() {
       {/* Odómetro */}
       <div className="mb-2 grid grid-cols-2 gap-2">
         <label className="flex flex-col gap-1">
-          <span className="text-[9px] font-bold text-neutral-500">{L(`ODOMETER JAN 1 ${year}`, `ODÓMETRO 1 ENE ${year}`)}</span>
+          <span className="text-[9px] font-bold text-neutral-500">{L(`ODOMETER JAN 1 ${year}`, `ODOMETER JAN 1 ${year}`)}</span>
           <input
             type="number"
             min={0}
@@ -101,7 +101,7 @@ export function MileageReport() {
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="text-[9px] font-bold text-neutral-500">{L(`ODOMETER DEC 31 ${year}`, `ODÓMETRO 31 DIC ${year}`)}</span>
+          <span className="text-[9px] font-bold text-neutral-500">{L(`ODOMETER DEC 31 ${year}`, `ODOMETER DEC 31 ${year}`)}</span>
           <input
             type="number"
             min={0}

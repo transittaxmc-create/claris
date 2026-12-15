@@ -48,11 +48,11 @@ function ScanGuide({ onCapture }: { onCapture: (f: File) => void }) {
         const mean = sum / (d.length / 4), brightPct = bright / (d.length / 4)
         const moved = Math.abs(mean - last.current) > 6; last.current = mean
         stable.current = moved ? 0 : stable.current + 1
-        if (mean < 70) { setHint("💡 Más luz — move to better light"); setReady(false) }
-        else if (brightPct < 0.25) { setHint("🔍 Acércate — move closer, fill the frame"); setReady(false) }
-        else if (brightPct > 0.92) { setHint("↩️ Aléjate — move back, show all 4 corners"); setReady(false) }
-        else if (stable.current < 8) { setHint("🎯 Centra la página y aguanta firme…"); setReady(false) }
-        else { setHint("✅ Página completa y enfocada — listo"); setReady(true) }
+        if (mean < 70) { setHint("💡 More light — move to better light"); setReady(false) }
+        else if (brightPct < 0.25) { setHint("🔍 Move closer — fill the frame"); setReady(false) }
+        else if (brightPct > 0.92) { setHint("↩️ Move back — show all 4 corners"); setReady(false) }
+        else if (stable.current < 8) { setHint("🎯 Center the page and hold steady…"); setReady(false) }
+        else { setHint("✅ Page complete and in focus — ready"); setReady(true) }
         setTimeout(tick, 180)
       }; tick()
     } catch { setHint("Camera not allowed — use Upload PDF below") }
@@ -188,8 +188,8 @@ export default function PortalPage() {
       ))}
       {!!pages.length && (
         <div style={{ textAlign: "center", fontWeight: 800, margin: "10px 0" }}>
-          {pages.length} page{pages.length > 1 ? "s" : ""} — ¿Otra página? Add another page or send.
-          <div><button type="button" onClick={() => fileRef.current?.click()} style={{ marginTop: 8, padding: "12px 18px", borderRadius: 12, fontWeight: 800 }}>➕ Otra página / Another page</button></div>
+          {pages.length} page{pages.length > 1 ? "s" : ""} — Add another page or send.
+          <div><button type="button" onClick={() => fileRef.current?.click()} style={{ marginTop: 8, padding: "12px 18px", borderRadius: 12, fontWeight: 800 }}>➕ Another page</button></div>
         </div>
       )}
       {!!pages.length && (

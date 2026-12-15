@@ -10,10 +10,10 @@ import { money } from "./types"
 import type { ReconReport, ReconFinding } from "./reconciliation-check"
 
 const TYPE_LABEL: Record<ReconFinding["type"], string> = {
-  diferencia: "Diferencia",
+  diferencia: "Difference",
   "sin-clasificar": "Unclassified",
   "pendiente-banco": "Pending at bank",
-  duplicado: "Duplicado",
+  duplicado: "Duplicate",
   "transfer-sin-pareja": "Unmatched transfer",
 }
 
@@ -86,7 +86,7 @@ export function ReconciliationSection(props: {
           <div className="mb-2 flex items-center justify-between rounded-[14px] border border-[var(--s-neutral)] bg-[var(--n1-card-neutral)] px-3 py-2">
             <span className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--n1-ink-2)]">
               <ShieldCheck className="size-3.5 text-emerald-400" />
-              {report.summary.cuadradas}/{report.summary.total} cuentas cuadradas
+              {report.summary.cuadradas}/{report.summary.total} accounts reconciled
               {report.summary.diferenciaTotal > 0.009 && (
                 <span className="text-rose-300">· {money(report.summary.diferenciaTotal)} in differences</span>
               )}
@@ -97,7 +97,7 @@ export function ReconciliationSection(props: {
                 onClick={props.onApproveAll}
                 className="rounded-lg bg-[var(--n1-pos-2)] px-2.5 py-1 text-[10px] font-black text-[var(--n1-v-06281a)] active:scale-95"
               >
-                Aprobar todo
+                Approve all
               </button>
             )}
           </div>
@@ -107,7 +107,7 @@ export function ReconciliationSection(props: {
 
           {findings.length === 0 ? (
             <p className="rounded-[14px] border border-[color-mix(in_srgb,_var(--n1-pos-2)_50%,_transparent)] bg-[var(--n1-card-neutral)] p-3 text-[12px] font-bold text-[var(--n1-pos-2)]">
-              ✅ Todo cuadra. No findings today.
+              ✅ Everything reconciles. No findings today.
             </p>
           ) : (
             <div className="space-y-2">

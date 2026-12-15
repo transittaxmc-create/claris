@@ -27,10 +27,10 @@ test("§234 micrófono: SpeechRecognition + respaldo grabado transcrito, permiso
   assert.match(route, /gemini_key_missing_for_transcription/)
   assert.doesNotMatch(route, /console\.log.*key/)
 })
-test("§234 cuadrito por agente activo: quieto = no trabaja, segundos reales", () => {
-  assert.match(ws, /Cuadritos en vivo por agente/)
-  assert.match(ws, /no está trabajando/)
-  assert.match(ws, /quieto = no trabaja/)
+test("§234 cuadrito por agente activo: Nobody working, segundos reales", () => {
+  assert.match(ws, /Who is working/)
+  assert.match(ws, /not working/)
+  assert.match(ws, /Nobody working/)
 })
 test("§234 Search topics grande y legible", () => {
   assert.match(ws, /placeholder="Search topics"/)

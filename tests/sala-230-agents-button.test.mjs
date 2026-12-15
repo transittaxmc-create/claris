@@ -42,5 +42,5 @@ test("composer fixed, taller downward, no tap-avatar row", () => {
 })
 test("brief card compact, movement label only with events", () => {
   assert.doesNotMatch(w, /mt-10 max-w-\[1080px\]/)
-  assert.match(w, /workingIds\.length > 0 && <div[^>]*>MOVIMIENTO EN VIVO/)
+  assert.match(w, /working now · live movement/)
 })

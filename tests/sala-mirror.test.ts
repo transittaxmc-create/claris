@@ -93,7 +93,7 @@ test("§123 fila: identidad muse en ambos extremos, autoría explícita, texto c
   assert.equal(row.status, "pending")
   assert.equal(row.idempotency_key, "sala-mirror-v1:thread-123:u9")
   const body = row.body as Record<string, unknown>
-  assert.match(String(body.text), /Miguel le escribió al carril «Amani»/)
+  assert.match(String(body.text), /Miguel wrote to the Amani lane/)
   assert.match(String(body.text), /Texto completo de Miguel, sin recortar\./)
   assert.equal(body.salaThreadId, "thread-123")
   assert.equal(body.salaMessageId, "u9")
@@ -104,7 +104,7 @@ test("§123 fila: identidad muse en ambos extremos, autoría explícita, texto c
     entry: { kind: "amani", message: msg("a9", "assistant", "Respuesta del carril.", "muse") },
     mirroredAt: "2026-12-06T13:00:00.000Z",
   })
-  assert.match(String((reply.body as Record<string, unknown>).text), /el carril «Amani» de la app le respondió a Miguel/)
+  assert.match(String((reply.body as Record<string, unknown>).text), /the app Amani lane replied to Miguel/)
   assert.equal(salaMirrorIdempotencyKey("t", "m"), "sala-mirror-v1:t:m")
 })
 

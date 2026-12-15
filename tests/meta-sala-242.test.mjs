@@ -54,7 +54,7 @@ test("§242 participante, FULL, SQL y health-check configurado+activo", () => {
   assert.match(grants, /"netmind", "meta"/)
   assert.match(sql, /'meta','muse'/)
   assert.match(health, /body\.active !== true/)
-  assert.match(health, /No disponible — no probado/)
+  assert.match(health, /Not available — not tested/)
   assert.match(health, /elapsedMs/)
   assert.match(manual, /§242 META EN SALA POR AMBAS RUTAS/)
 })

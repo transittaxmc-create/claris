@@ -196,7 +196,7 @@ export function backupFileName(doc: FullBackup): string {
   const d = new Date(doc.exportedAt)
   const pad = (n: number) => String(n).padStart(2, "0")
   const fecha = Number.isNaN(d.getTime())
-    ? "sin-fecha"
+    ? "no-date"
     : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
   return `copiloto-backup-${fecha}.json`
 }
