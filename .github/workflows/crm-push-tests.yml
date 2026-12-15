@@ -105,6 +105,8 @@ jobs:
         run: npm run test:ai-team
       - name: Run AI provider non-response regression tests
         run: node --test tests/agent-provider-responses.test.mjs
+      - name: Run Sala master switch and agent probe regressions
+        run: node --test tests/sala-master-switch-regression.test.mjs
 
   source-build:
     name: Next.js source build (no production credentials)

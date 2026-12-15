@@ -97,6 +97,7 @@ function AgentAvatar({ id, size = 40, radius }: { id: ProviderId; size?: number;
   )
 }
 
+// Sala switch final verification branch — behavior unchanged.
 // §90: every agent carries ONE color of its own, by specialty — the
 // same color on its name, its avatar, its message bubble frame and
 // its row in the team list, on phone and laptop alike.
@@ -643,10 +644,15 @@ export function AgentWorkspace() {
   const probeActiveAgents = async () => {
     setProbing(true)
     try {
-      const targets = participants.length ? participants : AGENTS.filter((a) => statuses[a.id]?.configured).map((a) => a.id)
+      // Show the full 21-agent roster every time. Only ACTIVATE + configured
+      // providers are called; every other agent receives an explicit not-tested state.
+      const targets = AGENTS.map((agent) => agent.id)
+      const activeRoster = threadFilter === "all" ? participantsRef.current : (teamContextRef.current?.participants || [])
       const out: Record<string, string> = {}
       await Promise.all(targets.map(async (id) => {
-        if (id !== "muse" && !statuses[id]?.configured) { out[id] = "Not available — not tested"; return }
+        if (!activeRoster.includes(id)) { out[id] = "Not available — not tested (ACTIVATE is OFF)"; return }
+        if (id !== "muse" && !statuses[id]?.configured) { out[id] = "Not available — not tested (provider key not configured)"; return }
+        if (id === "muse") { out[id] = "Gateway — awaiting signed acknowledgement in this thread"; return }
         try {
           const r = await fetch("/api/agents/health", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: id, active: true }), signal: AbortSignal.timeout(20000) })
           const d = await r.json().catch(() => ({}))
@@ -1522,27 +1528,54 @@ export function AgentWorkspace() {
       const fullData = await full.json().catch(() => ({}))
       if (!full.ok || !fullData.permission) throw new Error("full_bulk")
       const nextRoster = (enabled ? [...PROVIDER_IDS] : []) as SpecialistId[]
+      let rosterSaved = false
       if (threadFilter === "all") {
+        rosterSaved = await saveCloud(teamId, nextRoster, messages)
+        if (!rosterSaved) throw new Error("roster_save")
         participantsRef.current = nextRoster
         setParticipants(nextRoster)
         persistLocalThread(teamId, nextRoster)
-        await saveCloud(teamId, nextRoster, messages)
       } else if (teamContextRef.current) {
-        teamContextRef.current = { ...teamContextRef.current, participants: nextRoster }
+        const previousContext = teamContextRef.current
+        rosterSaved = await saveCloud(teamId, nextRoster, previousContext.messages, previousContext.topicNotes, previousContext.mode, previousContext.coordinatorId)
+        if (!rosterSaved) throw new Error("roster_save")
+        teamContextRef.current = { ...previousContext, participants: nextRoster }
         persistLocalThread(teamId, nextRoster)
-        await saveCloud(teamId, nextRoster, teamContextRef.current.messages, teamContextRef.current.topicNotes, teamContextRef.current.mode, teamContextRef.current.coordinatorId)
+      } else {
+        throw new Error("team_context_missing")
       }
+      // Read back both server-owned switches before reporting success.
+      const [serviceCheck, permissionCheck] = await Promise.all([
+        fetch("/api/crm/settings/service-keys", { cache: "no-store", signal: AbortSignal.timeout(15000) }),
+        fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(teamId)}`, { cache: "no-store", signal: AbortSignal.timeout(15000) }),
+      ])
+      const [verifiedServices, verifiedPermissions] = await Promise.all([
+        serviceCheck.json().catch(() => null),
+        permissionCheck.json().catch(() => null),
+      ])
+      const serviceMatches = serviceCheck.ok && verifiedServices?.accessEnabled === enabled
+      const permissionRows = Array.isArray(verifiedPermissions?.permissions) ? verifiedPermissions.permissions : []
+      // The authoritative server-side FULL switch is the complete four-row
+      // bundle in salaFullSwitchRows; the executor maps that bundle to FULL.
+      const canonicalFullTools = ["github.write", "github.read", "vercel.deployments.read", "supabase.schema.read"]
+      const fullMatches = permissionCheck.ok && PROVIDER_IDS.every((id) =>
+        canonicalFullTools.every((toolKey) => permissionRows.some((row: { agent_id?: string; tool_key?: string; enabled?: boolean; approval_required?: boolean; access_level?: string }) =>
+          row.agent_id === id && row.tool_key === toolKey && row.enabled === enabled &&
+          (enabled ? (toolKey === "github.write" ? row.access_level === "write" : row.access_level === "read") && row.approval_required === false : true)
+        ))
+      )
+      if (!serviceMatches || !fullMatches || !rosterSaved) throw new Error("readback_mismatch")
+      participantsRef.current = nextRoster
+      setParticipants(nextRoster)
       setPermissions((current) => {
         const next = { ...current }
         for (const id of PROVIDER_IDS) for (const k of FULL_TOOLS) next[`${id}:${k}`] = enabled
         return next
       })
-      const check = await fetch("/api/crm/settings/service-keys", { cache: "no-store", signal: AbortSignal.timeout(15000) })
-      const verified = await check.json().catch(() => null)
-      if (check.ok && verified) setServices(verified)
+      setServices(verifiedServices)
       setNotice(enabled
-        ? "Master ON: ACTIVATE + FULL for the 21 agents ON and key access ON — saved on the server."
-        : "Master OFF: ACTIVATE + FULL for the 21 agents OFF and key access OFF — saved on the server.")
+        ? "Master ON verified: ACTIVATE roster saved, all 21 FULL grants read back, and key access confirmed ON."
+        : "Master OFF verified: ACTIVATE roster saved empty, all 21 FULL grants read back OFF, and key access confirmed OFF.");
     } catch {
       setNotice("The master could not be saved completely. Check your connection and tap it again; no switch is reported changed without saving.")
     } finally { masterBusyRef.current = false }
@@ -1606,8 +1639,12 @@ export function AgentWorkspace() {
   // Copiloto completamente. Encendido enciende las cuatro
   // herramientas a la vez; apagado, nada. Sin switches sueltos.
   const FULL_TOOLS = ["github.write", "github.read", "github.search", "github.ci", "github.merge", "vercel.deployments.read", "vercel.logs.read", "vercel.deploy", "supabase.schema.read", "supabase.query", "supabase.write"]
+  // The executor recognizes the complete canonical four-row bundle as FULL;
+  // partial legacy grants never count. Prefer all 11 explicit grants when present.
   const LEGACY_FULL_TOOLS = ["github.write", "github.read", "vercel.deployments.read", "supabase.schema.read"]
-  const fullOn = (agentId: ProviderId) => FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true) || LEGACY_FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true)
+  const fullOn = (agentId: ProviderId) =>
+    FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true) ||
+    LEGACY_FULL_TOOLS.every((k) => permissions[`${agentId}:${k}`] === true)
   const setFullAccess = async (agentId: ProviderId, enabled: boolean) => {
     if (!grantThreadId) {
       // §252: nunca silencio — si no hay tema guardado, el switch
@@ -2066,7 +2103,23 @@ export function AgentWorkspace() {
         ? await saveCloud(threadId, next, nextMessages)
         : teamContextRef.current ? await saveCloud(teamContextRef.current.id, next, nextMessages, teamContextRef.current.topicNotes, teamContextRef.current.mode, teamContextRef.current.coordinatorId) : false
     } finally { setParticipantSaving(false) }
-    if (!saved || needsKey) setNotice("ACTIVATE " + (next.includes(id) ? "ON" : "OFF") + " for " + AGENT_NAMES[id] + (saved ? "." : " on this device. The cloud did not confirm yet; it will save with the next message.") + (needsKey ? " Its key is missing: Settings → AGENTS — API KEYS; without a key it cannot reply yet." : ""))
+    if (!saved) {
+      // A failed cloud save must not leave a switch looking active only on this device.
+      if (threadFilter === "all") {
+        participantsRef.current = roster
+        setParticipants(roster)
+        setMessages(threadMessages)
+        saveLocal(threadId, threadMessages)
+        persistLocalThread(threadId, roster)
+      } else if (teamContextRef.current) {
+        teamContextRef.current = { ...teamContextRef.current, participants: roster, messages: threadMessages }
+        persistLocalThread(teamContextRef.current.id, roster)
+      }
+      if (handoffCard?.agentId === id) setHandoffCard(null)
+      setNotice("ACTIVATE " + AGENT_NAMES[id] + " was not saved to the CRM. The switch was reverted; check the connection and try again.")
+      return
+    }
+    if (needsKey) setNotice("ACTIVATE ON for " + AGENT_NAMES[id] + " was saved, but its provider key is missing: Settings → AGENTS — API KEYS; it cannot reply until configured.")
   }
 
   const stopVoice = () => { try { recognitionRef.current?.stop() } catch {}; try { recorderRef.current?.stop() } catch {} }
