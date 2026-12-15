@@ -31,6 +31,10 @@ test("request row deposits in the real Amani's Gateway inbox, authorship explici
   assert.equal(body.salaThreadId, THREAD)
   assert.match(String(body.text), /salaBridgeReply/)
   assert.match(String(body.text), /¿cómo va Copiloto\?/)
+  assert.match(String(body.text), /direct instructions have priority/i)
+  assert.match(String(body.text), /SAME Sala thread/i)
+  assert.match(String(body.text), /Gateway-only report is NOT delivered/i)
+  assert.match(String(body.text), /Keep this exact salaThreadId/i)
   assert.match(String(row.idempotency_key), /^sala-bridge-request-v1:/)
 })
 
@@ -67,6 +71,10 @@ test("import is idempotent by stable gateway id and paints Amani with her name",
 
 test("wiring: muse turn deposits to Gateway (no Gemini), workspace imports replies", () => {
   const aiChat = readFileSync(new URL("../app/api/ai-chat/route.ts", import.meta.url), "utf8")
+  assert.match(aiChat, /OWNER AUTHORITY IS ABSOLUTE/)
+  assert.match(aiChat, /REPORT DELIVERY IS TO MIGUEL/)
+  assert.match(aiChat, /complete result as an assistant reply in this exact same thread/)
+  assert.match(aiChat, /Gateway delivery is never completion/)
   const museBlock = aiChat.slice(aiChat.indexOf('if (provider === "muse")'), aiChat.indexOf('const apiKey = await getBuiltInAgentKey("gemini")'))
   assert.match(museBlock, /buildSalaBridgeRequestRow/)
   assert.match(museBlock, /bridgeNotice: true/)
@@ -75,6 +83,8 @@ test("wiring: muse turn deposits to Gateway (no Gemini), workspace imports repli
   assert.match(workspace, /\/api\/agents\/sala-bridge\?threadId=/)
   assert.match(workspace, /bridgeNotice/)
   const bridgeRoute = readFileSync(new URL("../app/api/agents/sala-bridge/route.ts", import.meta.url), "utf8")
+  assert.match(bridgeRoute, /agentReplies: signedAgentReplies/)
+  assert.match(workspace, /agentReplies/)
   assert.match(bridgeRoute, /\.eq\("sender_agent_id", "muse"\)/)
   assert.match(bridgeRoute, /\.in\("recipient_agent_id", \["chatgpt", "muse", "meta", "deepseek"/)
   const bridgeCore = readFileSync(new URL("../lib/crm/sala-bridge.ts", import.meta.url), "utf8")
