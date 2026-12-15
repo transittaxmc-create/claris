@@ -13,7 +13,7 @@ import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
 import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, mergeTollNote, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
-import { detectRouteTollsFromGeometry, placeDetectedRouteTolls, suggestRouteToll, type DetectedRouteToll } from "./toll-detect"
+import { detectRouteTollsFromGeometry, placeDetectedRouteTolls, type DetectedRouteToll } from "./toll-detect"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
 import { scanFailureMessage } from "./scan-retry"
@@ -326,6 +326,11 @@ export function ReceiptScanner({
   // Gross/Net/Displayed que siguen a las líneas — eso daba verde siempre,
   // hasta con un toll falso de $746 en un viaje de $50.
   const incomeCheck = platformIncome ? reconcilePlatformIncome({ ...platformIncome, platform: incomePlatform, documentType: incomeDocType, lineItems: incomeLines.filter((line) => !String(line.note || "").startsWith("Detected from route")) }) : null
+  // §276: la reconciliación dice la verdad completa — si hay tolls
+  // detectados sumando encima del total del documento, nunca verde
+  // «they add to» el total del documento mientras las líneas suman más.
+  const detectedTollLines = incomeLines.filter((line) => String(line.note || "").startsWith("Detected from route"))
+  const detectedTollSum = Math.round(detectedTollLines.reduce((sum, line) => sum + Number(line.amount || 0), 0) * 100) / 100
   const incomeSuspicious = suspiciousMoneyLines(incomeLines)
   // §272: borrar el toll detectado antes de guardar — la línea sale y
   // los totales siguen a las líneas que quedan.
@@ -698,20 +703,20 @@ export function ReceiptScanner({
           void (async () => {
             let detected: DetectedRouteToll[] = []
             try {
+              // §276: contexto NY si la dirección no trae estado —
+              // sin eso la geocodificación puede caer en otra ciudad
+              // y la ruta "cruza" puentes que el viaje nunca cruzó.
+              const withState = (a: string) => /,\s*(NY|NJ|CT|PA)\b|\bNew York\b|\bNew Jersey\b/i.test(a) ? a : `${a}, NY`
               const res = await fetch("/api/crm/tomtom/route", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ waypoints: [{ address: draft.pickup }, { address: draft.dropoff }] }),
+                body: JSON.stringify({ waypoints: [{ address: withState(draft.pickup || "") }, { address: withState(draft.dropoff || "") }] }),
               })
               const data = res.ok ? await res.json().catch(() => null) : null
               if (data && Array.isArray(data.geometry) && data.geometry.length > 1) {
                 detected = detectRouteTollsFromGeometry(data.geometry, when)
               }
-            } catch { /* TomTom no respondió: cae a zonas de la ruta */ }
-            if (!detected.length) {
-              const zoneToll = suggestRouteToll(draft.pickup, draft.dropoff, when)
-              if (zoneToll) detected = [{ ...zoneToll, source: "route zones pickup→drop-off + 2026 E-ZPass rate table (estimate)" }]
-            }
+            } catch { /* §276: sin geometría confirmada no se pone nada; las zonas no inventan tolls */ }
             if (incomeScanIdRef.current !== scanIdAtCheck || !reviewPendingRef.current) return
             if (!detected.length) {
               setRouteTollCheck("Route toll check: no reliable toll found for this route — nothing added.")
@@ -1480,7 +1485,7 @@ export function ReceiptScanner({
                 </div>
               )}
               {incomeListTrips.length === 0 && incomeSuspicious.length > 0 && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: "color-mix(in srgb, var(--n1-neg) 12%, transparent)", color: ERR }}>REVIEW: {incomeSuspicious.map((line) => `${line.label} $${Number(line.amount).toFixed(2)}`).join(", ")} is larger than the whole fare. Check the decimal before saving.</p>}
-              {incomeListTrips.length === 0 && incomeCheck && incomeSuspicious.length === 0 && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : incomeCheck.status === "balanced" ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : incomeCheck.status === "balanced" ? OK : SUB }}>{incomeCheck.status === "balanced" ? `✓ Line items reconcile exactly: they add to ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)}.` : incomeCheck.status === "discrepancy" ? `REVIEW: the lines above add to ${(incomeCheck.lineItemsCents / 100).toFixed(2)} but the document total is ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)} — ${incomeCheck.differenceCents! < 0 ? `missing ${Math.abs(incomeCheck.differenceCents! / 100).toFixed(2)}` : `${(incomeCheck.differenceCents! / 100).toFixed(2)} over`}. Add or fix a line in the breakdown; Save still works with the amounts shown.` : "No explicit comparable total — review source values."}</p>}
+              {incomeListTrips.length === 0 && incomeCheck && incomeSuspicious.length === 0 && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : incomeCheck.status === "balanced" && detectedTollSum > 0 ? "color-mix(in srgb, #f59e0b 16%, transparent)" : incomeCheck.status === "balanced" ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : incomeCheck.status === "balanced" && detectedTollSum > 0 ? "#f59e0b" : incomeCheck.status === "balanced" ? OK : SUB }}>{incomeCheck.status === "balanced" && detectedTollSum > 0 ? `Document lines reconcile to ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)}; detected route tolls add ${detectedTollSum.toFixed(2)} not printed on the document — lines total ${sumMoneyLines(incomeLines).toFixed(2)}. Remove a detected toll if the route did not cross it.` : incomeCheck.status === "balanced" ? `✓ Line items reconcile exactly: they add to ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)}.` : incomeCheck.status === "discrepancy" ? `REVIEW: the lines above add to ${(incomeCheck.lineItemsCents / 100).toFixed(2)} but the document total is ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)} — ${incomeCheck.differenceCents! < 0 ? `missing ${Math.abs(incomeCheck.differenceCents! / 100).toFixed(2)}` : `${(incomeCheck.differenceCents! / 100).toFixed(2)} over`}. Add or fix a line in the breakdown; Save still works with the amounts shown.` : "No explicit comparable total — review source values."}</p>}
               {incomeListTrips.length === 0 && incomeAmountDerived && <p className="mt-2 rounded-lg p-2 text-[10px] font-bold" style={{ background: SURFACE, color: ERR }}>No source total was visible. Ledger amount is calculated from the visible line items; verify it before saving.</p>}
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}

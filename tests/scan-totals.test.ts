@@ -1840,7 +1840,8 @@ test("§138 the question's YES: the toll joins the trip's TOLL line — on top o
 test("§272 wiring (supersedes §138 question): the detected route toll is placed marked only when NO toll is printed — and the descent never waits on the evidence upload", async () => {
   const fs = await import("node:fs/promises")
   const scanner = await fs.readFile(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")
-  assert.ok(scanner.includes("suggestRouteToll(draft.pickup, draft.dropoff, when)"), "the review computes the route-toll suggestion from the scanned route")
+  assert.ok(scanner.includes("detectRouteTollsFromGeometry(data.geometry, when)"), "§276: only geometry-confirmed crossings are placed; zones never invent tolls")
+  assert.ok(!scanner.includes("suggestRouteToll(draft.pickup"), "§276: no zone fallback in the scanner")
   assert.ok(scanner.includes("printedToll"), "a printed toll suppresses detection — the document toll wins, no duplicate")
   assert.ok(scanner.includes("Detected from route"), "the placed toll is visibly marked in the short review")
   assert.ok(!scanner.includes("Add the toll?"), "no yes/no question anymore — Miguel corrects or removes")

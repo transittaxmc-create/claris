@@ -223,30 +223,48 @@ function headingDeg(from: { lat: number; lng: number }, to: { lat: number; lng: 
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
 }
 
-/** Tolls que la geometría de la ruta (TomTom, ya conectado) cruza de
- *  verdad: cada punto se chequea contra las plazas conocidas con su
- *  radio y dirección; el monto es la tarifa E-ZPass 2026 declarada de
- *  la plaza para la fecha/hora del viaje. Plaza sin tarifa conocida
- *  (ticket system) NO se coloca: nunca monto inventado. */
+/** §276 (Miguel, 2026-12-15 12:19 EST «Wrong tolls»): Manhattan→
+ *  Brooklyn salió con George Washington + Henry Hudson. La detección
+ *  por ruta SOLO pone tolls que la geometría real pickup→drop-off
+ *  cruza de verdad: distancia del SEGMENTO de ruta a la plaza
+ *  ≤400 m (antes radio de punto 1000 m), dirección válida, y la
+ *  plaza dentro del corredor entre los extremos de la ruta
+ *  (bounding box + 8 km): un puente muy fuera del corredor es
+ *  geocodificación/ruta equivocada, no un cruce — no se pone.
+ *  Sin cruce confirmado por geometría no se pone nada; las zonas
+ *  ya no inventan tolls en el scanner. */
+function segmentDistanceM(a:{lat:number;lng:number},b:{lat:number;lng:number},p:{lat:number;lng:number}):number{
+  const kx=111320*Math.cos((p.lat*Math.PI)/180), ky=110540
+  const ax=(a.lng-p.lng)*kx, ay=(a.lat-p.lat)*ky, bx=(b.lng-p.lng)*kx, by=(b.lat-p.lat)*ky
+  const dx=bx-ax, dy=by-ay, len2=dx*dx+dy*dy
+  const t=len2?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/len2)):0
+  return Math.hypot(ax+t*dx, ay+t*dy)
+}
 export function detectRouteTollsFromGeometry(
   points: Array<{ lat: number; lng: number }>,
   when: Date = new Date(),
 ): DetectedRouteToll[] {
   const out: DetectedRouteToll[] = []
-  const seen = new Set<string>()
   const pts = (points || []).filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lng))
-  for (let i = 0; i < pts.length; i++) {
-    const heading = i + 1 < pts.length ? headingDeg(pts[i], pts[i + 1]) : i > 0 ? headingDeg(pts[i - 1], pts[i]) : null
-    for (const plaza of detectNewTolls(pts[i].lat, pts[i].lng, heading, seen, when)) {
-      seen.add(plaza.name)
-      const amount = rateFor(plaza, when)
-      if (amount == null || !(amount > 0)) continue
-      out.push({
-        plazaName: plaza.name,
-        amount: Math.round(amount * 100) / 100,
-        source: "TomTom route pickup→drop-off + 2026 E-ZPass rate table (estimate)",
-      })
+  if (pts.length < 2) return out
+  const latPad = 8000 / 110540
+  const lngPad = 8000 / (111320 * Math.cos((pts[0].lat * Math.PI) / 180))
+  const minLat = Math.min(pts[0].lat, pts[pts.length-1].lat) - latPad
+  const maxLat = Math.max(pts[0].lat, pts[pts.length-1].lat) + latPad
+  const minLng = Math.min(pts[0].lng, pts[pts.length-1].lng) - lngPad
+  const maxLng = Math.max(pts[0].lng, pts[pts.length-1].lng) + lngPad
+  for (const plaza of TOLL_PLAZAS_2026) {
+    if (plaza.lat < minLat || plaza.lat > maxLat || plaza.lng < minLng || plaza.lng > maxLng) continue
+    let crossed = false
+    for (let i = 0; i + 1 < pts.length && !crossed; i++) {
+      if (!headingAllows(plaza.direction, headingDeg(pts[i], pts[i+1]))) continue
+      if (segmentDistanceM(pts[i], pts[i+1], plaza) <= 400) crossed = true
     }
+    if (!crossed) continue
+    const amount = rateFor(plaza, when)
+    if (amount == null || !(amount > 0)) continue
+    out.push({ plazaName: plaza.name, amount: Math.round(amount*100)/100,
+      source: "TomTom route pickup→drop-off crossing confirmed + 2026 E-ZPass rate table (estimate)" })
   }
   return out
 }
