@@ -485,6 +485,24 @@ function EzpassSummaryCard({
         <p className="mt-1 text-center text-[8px] text-[var(--n1-violet-dim)]">{txApp("TODAY counts from the start of the shift")}</p>
       )}
 
+      {/* §280B (Miguel 2026-12-16: «No tiene el Berrazano»): la tarjeta
+          solo sumaba; el nombre de cada plaza de hoy no se veía en
+          TODAY. Lista visible plaza · hora · monto, según pasa. */}
+      {snap.diary.filter((t) => t.date === todayKey).length > 0 && (
+        <div className="mt-2 border-t border-[var(--n1-violet-bg)] pt-2 space-y-0.5">
+          {snap.diary
+            .filter((t) => t.date === todayKey)
+            .slice()
+            .sort((a, b) => (a.time || "").localeCompare(b.time || ""))
+            .map((t) => (
+              <div key={t.id} className="flex items-center justify-between text-[11px] text-[var(--n1-violet-soft)]">
+                <span>{t.plaza}{t.time ? ` · ${t.time}` : ""}</span>
+                <span className="font-mono-jet font-bold">${(Number(t.amount) || 0).toFixed(2)}</span>
+              </div>
+            ))}
+        </div>
+      )}
+
       <div className="mt-2.5 flex items-center justify-between border-t border-[var(--n1-violet-bg)] pt-2">
         <span className="text-[10px] text-[var(--n1-violet-soft)]/70">
           {txApp("Week to pay")}{data.bill ? ` · ${L("due","vence")} ${fridayLabel}` : ""}

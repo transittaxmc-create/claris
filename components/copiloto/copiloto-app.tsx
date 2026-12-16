@@ -470,7 +470,11 @@ export function CopilotoApp() {
         if (estado === "older") {
           desajustes += 1
           setVersionPrueba(null)
-          if (desajustes < 2) return
+          // §280B: banner visible desde el PRIMER veredicto (Miguel cerró
+          // y abrió y miró de inmediato: copia vieja sin aviso = «no
+          // tiene el Berrazano»). La recarga automática sigue pidiendo
+          // dos veredictos y 20 s sin tocar.
+          if (desajustes < 2) { setCopiaVieja(data.short ?? data.sha.slice(0, 7)); return }
           const key = "claris_app_reloaded_for_" + data.sha
           let already = false
           try { already = sessionStorage.getItem(key) === "1" } catch {}
@@ -659,14 +663,29 @@ export function CopilotoApp() {
   const lastTollFix = useRef<{ lat: number; lng: number; heading?: number | null } | null>(null)
   useEffect(() => {
     // §280 siembra Verrazzano ya pasado hoy + modo renta Avis de este viaje.
-    try {
-      if (!localStorage.getItem(VERRAZZANO_SEED_KEY)) {
+    // §280B (fallo en teléfono 12:24 EST «No tiene el Berrazano»): la
+    // llave única sellaba el intento aunque la entrada no quedara
+    // pintada (bundle viejo al cerrar/abrir, o la nube pisando el
+    // diario tras sembrar). Ahora se RE-VERIFICA presencia en cada
+    // apertura, al volver al frente y tras cada sync de finanzas:
+    // si falta y sigue en ventana, se siembra; si ya está, no duplica
+    // (verrazzanoSeedEntry devuelve null). Idempotente por plaza+día.
+    const ensureSeed = () => {
+      try {
         const seed = verrazzanoSeedEntry(loadShiftTolls())
         if (seed) { addShiftTolls([seed]); saveTollPaymentMode("rental") }
         localStorage.setItem(VERRAZZANO_SEED_KEY, "1")
-      }
-    } catch {}
+      } catch {}
+    }
+    ensureSeed()
+    const onVisSeed = () => { if (document.visibilityState === "visible") ensureSeed() }
+    window.addEventListener(FINANCE_SYNCED_EVENT, ensureSeed)
+    document.addEventListener("visibilitychange", onVisSeed)
     shift.ensureGpsWatch()
+    return () => {
+      window.removeEventListener(FINANCE_SYNCED_EVENT, ensureSeed)
+      document.removeEventListener("visibilitychange", onVisSeed)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {

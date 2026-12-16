@@ -93,3 +93,17 @@ test("§280 siembra Verrazzano 2026-12-16 una sola vez, sin duplicar, inerte fue
   assert.equal(verrazzanoSeedEntry([], new Date("2026-12-25T12:00:00")), null)
   assert.equal(RENTAL_PROGRAMS.avis.unlimitedDaily, 25.00)
 })
+
+test("§280B re-siembra si la nube pisó el diario; TODAY pinta plaza y banner al primer veredicto", async () => {
+  const now = new Date("2026-12-16T12:24:00")
+  const seed = verrazzanoSeedEntry([], now)!
+  // Diario pisado por sync (sin la entrada): vuelve a sembrar, una vez.
+  assert.equal(verrazzanoSeedEntry([], now)?.id, seed.id)
+  assert.equal(verrazzanoSeedEntry([seed], now), null)
+  const fs = await import("node:fs")
+  const dash = fs.readFileSync("components/copiloto/v1-dash/v1-dash-screen.tsx", "utf8")
+  assert.ok(dash.includes("snap.diary") && dash.includes("t.plaza") && dash.includes("todayKey"))
+  const app = fs.readFileSync("components/copiloto/copiloto-app.tsx", "utf8")
+  assert.ok(app.includes("ensureSeed") && app.includes("FINANCE_SYNCED_EVENT, ensureSeed"))
+  assert.ok(app.includes("desajustes < 2) { setCopiaVieja"))
+})
