@@ -21,7 +21,7 @@ import {
 } from "./geo"
 import { moneyTextFromNumber, moneyTextToNumber, normalizeMoneyText } from "@/lib/money"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
-import { detectNewTolls, rateFor, formatTollNote, appendNote } from "./toll-detect"
+import { detectCrossedTolls, rateFor, formatTollNote, appendNote } from "./toll-detect"
 import { applyDispatchToTrip, findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
 import { applyIncomeScanToOpenTrip, type PlatformIncomeDraft } from "./platform-income"
 import { checkFeeAgainstProfile } from "./fee-profiles"
@@ -378,6 +378,7 @@ export function EntryScreen({
   const [notesOpen, setNotesOpen] = useState(false)
   // E-ZPass: peajes ya cobrados en este viaje (no duplicar) + aviso visual
   const tollHit = useRef<Set<string>>(new Set())
+  const lastTollFixRef = useRef<{ lat: number; lng: number; heading?: number | null } | null>(null)
   // Indicador de MOMENTO de peaje (Miguel, 2026-11-22): los contadores de
   // peajes viven SOLO en el DASHBOARD; aquí queda una línea fina y fija
   // abajo que avisa en el momento en que la detección anota una pasada
@@ -623,7 +624,8 @@ export function EntryScreen({
   useEffect(() => {
     if (!gpsFix || !tripActive) return
     const now = new Date()
-    const fresh = detectNewTolls(gpsFix.lat, gpsFix.lng, gpsFix.heading ?? null, tollHit.current, now)
+    const fresh = detectCrossedTolls(lastTollFixRef.current, gpsFix, tollHit.current, now)
+    lastTollFixRef.current = { lat: gpsFix.lat, lng: gpsFix.lng, heading: gpsFix.heading ?? null }
     if (fresh.length === 0) return
     fresh.forEach((p) => tollHit.current.add(p.name))
     setDraft((d) => {

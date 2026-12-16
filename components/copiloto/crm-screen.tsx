@@ -54,7 +54,7 @@ import { planHistoryMerge } from "@/lib/crm/account-merge"
 import { appendStageProofs, patchReopensTrip, proofStagesForPatch, removeStageProof } from "@/lib/crm/stage-proof"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { loadHeaderPlace, refreshHeaderPlace, type HeaderPlace } from "@/components/copiloto/geo"
-import { appendNote, detectNewTolls, formatTollNote } from "@/components/copiloto/toll-detect"
+import { appendNote, detectCrossedTolls, formatTollNote } from "@/components/copiloto/toll-detect"
 import { AgendaTab, BlockFormSheet } from "./crm/agenda"
 import { SettingsSheet } from "./crm/ajustes"
 import { AmaniFloat } from "./crm/amani"
@@ -683,7 +683,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       (r) => (r.stage === "enroute" || r.stage === "arrived" || r.stage === "onboard") && r.status !== "Completed" && r.status !== "Cancelled",
     )
     if (!trip) return
-    const hits = detectNewTolls(gps.lat, gps.lng, gps.heading, new Set(trip.tollHits || []), new Date())
+    const hits = detectCrossedTolls(null, { lat: gps.lat, lng: gps.lng, heading: gps.heading }, new Set(trip.tollHits || []), new Date())
     if (!hits.length) return
     let notes = trip.notes || ""
     let tolls = Number(trip.tolls) || 0

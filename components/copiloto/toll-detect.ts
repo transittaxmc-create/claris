@@ -71,6 +71,13 @@ export function headingAllows(direction: string | undefined, heading: number | n
   const west = h >= 180 && h < 360
   const south = h >= 90 && h < 270
   const north = h >= 270 || h < 90
+  // §280: "northbound only (southbound free)" — manda el "only", no la
+  // primera palabra que aparezca en el texto.
+  const only = d.match(/(east|west|south|north)bound only/)?.[1]
+  if (only === "east") return east
+  if (only === "west") return west
+  if (only === "south") return south
+  if (only === "north") return north
   if (d.includes("eastbound")) return east
   if (d.includes("westbound")) return west
   if (d.includes("southbound")) return south
@@ -298,4 +305,61 @@ export function placeDetectedRouteTolls<L extends { id: string; label: string; k
     note: `Detected from route — ${t.source}. Not printed on the document; correct or remove before saving (§272).`,
   })) as Array<L & { note?: string }>
   return { lineItems: [...base, ...added], added }
+}
+
+/** §280 (Miguel, 2026-12-16, Verrazzano no marcado): el círculo de
+ *  400 m sobre el punto medio pierde puentes largos — su fix
+ *  40.605980,-74.046988 quedó a ~1.1 km del punto de la plaza
+ *  40.60187,-74.05912. La detección correcta es el CRUCE: el segmento
+ *  entre el fix anterior y el actual pasa a ≤400 m de la plaza, con
+ *  dirección válida. Pasar cerca sin cruzar no marca (§276/§277):
+ *  el segmento tiene que atravesar el corredor del cruce, y un
+ *  segmento demasiado largo (salto imposible / app dormida horas)
+ *  no inventa pasadas: tope 25 km entre fixes. */
+export interface GpsPoint { lat: number; lng: number; heading?: number | null; at?: number }
+export interface CrossedToll { plaza: TollPlaza; free: boolean; heading: number | null }
+/** §280 récord completo (Miguel 2026-12-16 12:16-12:18): TODOS los
+ *  tolls según pasa, ida y vuelta — también el cruce GRATIS en el
+ *  sentido sin cobro (Goethals westbound $0), registrado en la nota
+ *  con $0. El cobro sigue siendo solo en el sentido de la tarifa. */
+export function detectCrossedTollsDetailed(
+  prev: GpsPoint | null,
+  curr: GpsPoint,
+  alreadyHit: Set<string>,
+  now: Date = new Date(),
+): CrossedToll[] {
+  void now
+  const out: CrossedToll[] = []
+  const heading = curr.heading ?? (prev ? headingDeg(prev, curr) : null)
+  for (const plaza of TOLL_PLAZAS_2026) {
+    if (alreadyHit.has(plaza.name)) continue
+    const paid = headingAllows(plaza.direction, heading)
+    let crossed = haversineM(curr.lat, curr.lng, plaza.lat, plaza.lng) <= radiusM(plaza)
+    if (!crossed && prev) {
+      const jump = haversineM(prev.lat, prev.lng, curr.lat, curr.lng)
+      if (jump >= 30 && jump <= 25000 && segmentDistanceM(prev, curr, plaza) <= radiusM(plaza)) crossed = true
+    }
+    if (crossed) out.push({ plaza, free: !paid, heading })
+  }
+  return out
+}
+export function detectCrossedTolls(
+  prev: GpsPoint | null,
+  curr: GpsPoint,
+  alreadyHit: Set<string>,
+  now: Date = new Date(),
+): TollPlaza[] {
+  return detectCrossedTollsDetailed(prev, curr, alreadyHit, now).filter((c) => !c.free).map((c) => c.plaza)
+}
+
+/** Catch-up al volver a primer plano: recorre la traza guardada
+ *  (fixes consecutivos) y devuelve cada plaza cruzada una sola vez. */
+export function detectTollsInTrace(trace: GpsPoint[], alreadyHit: Set<string>): TollPlaza[] {
+  const hit = new Set(alreadyHit)
+  const out: TollPlaza[] = []
+  for (let i = 0; i < trace.length; i++) {
+    const fresh = detectCrossedTolls(i ? trace[i - 1] : null, trace[i], hit)
+    for (const p of fresh) { hit.add(p.name); out.push(p) }
+  }
+  return out
 }

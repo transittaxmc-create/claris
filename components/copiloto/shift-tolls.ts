@@ -27,6 +27,9 @@ export interface ShiftToll {
   plaza: string
   /** Monto E-ZPass 2026; null = sistema ticket ("check E-ZPass statement"). */
   amount: number | null
+  /** §280 modo de pago: ezpass | rental (TollPass) | cash. */
+  mode?: string
+  direction?: string
 }
 
 export const SHIFT_TOLLS_KEY = "claris_shift_tolls_v1"
@@ -63,4 +66,25 @@ export function addShiftTolls(entries: ShiftToll[]): void {
 /** Suma de montos conocidos (los de monto null cuentan como pasada, no como $). */
 export function sumShiftTolls(list: ShiftToll[]): number {
   return Math.round(list.reduce((s, t) => s + (Number(t.amount) || 0), 0) * 100) / 100
+}
+
+/** §280 siembra única Verrazzano 2026-12-16 (Miguel en vivo 12:18 EST:
+ *  «Tiene que poner el Verrazano que ya pasamos»). La versión vieja no
+ *  persistía fix (claris_last_toll_fix_v1 nace en §280), así que el
+ *  catch-up por traza no puede recuperar esa pasada: se siembra SOLO
+ *  esta pasada real confirmada por Miguel con ubicación reportada
+ *  40.605980,-74.046988 ~12:10 EST, una sola vez, sin duplicar si ya
+ *  existe Verrazzano ese día en el diario. Ventana corta: inerte
+ *  después del 2026-12-20. */
+export const VERRAZZANO_SEED_KEY = "claris_seed_verrazzano_20261216_v1"
+export function verrazzanoSeedEntry(existing: ShiftToll[], now: Date = new Date()): ShiftToll | null {
+  const t = now.getTime()
+  if (t < new Date("2026-12-16T12:10:00").getTime() || t > new Date("2026-12-20T23:59:59").getTime()) return null
+  if (existing.some((e) => e.date === "2026-12-16" && /verrazzano/i.test(e.plaza))) return null
+  return {
+    id: "seed-20261216-verrazzano-1210",
+    date: "2026-12-16", time: "12:10",
+    plaza: "Verrazzano-Narrows Bridge",
+    amount: 12.03, mode: "rental", direction: "westbound",
+  }
 }

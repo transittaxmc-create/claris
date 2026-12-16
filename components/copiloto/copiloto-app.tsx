@@ -21,8 +21,9 @@ import { Tax2026Screen } from "./tax-2026-screen"
 import { LibroApp } from "../libro/libro-app"
 import { pushScannedExpenseToLibroInbox } from "@/lib/libro/scan-door"
 import { syncEzpassWeekly } from "./ezpass-weekly"
-import { detectNewTolls, rateFor } from "./toll-detect"
-import { addShiftTolls, loadShiftTolls, SHIFT_TOLLS_EVENT } from "./shift-tolls"
+import { detectCrossedTollsDetailed } from "./toll-detect"
+import { loadTollPaymentMode, rateForMode, saveTollPaymentMode } from "./toll-payment"
+import { addShiftTolls, loadShiftTolls, SHIFT_TOLLS_EVENT, verrazzanoSeedEntry, VERRAZZANO_SEED_KEY } from "./shift-tolls"
 import { CURRENT_PICKUP_KEY } from "./geo"
 import { TripEditSheet } from "./trip-edit-sheet"
 import { ReceiptScanner } from "./receipt-scanner"
@@ -650,13 +651,27 @@ export function CopilotoApp() {
   // detenido junto a la plaza no cobra doble); pasada esa ventana, si la
   // cruza otra vez, cuenta otra vez.
   const shiftTollCooldown = useRef<Map<string, number>>(new Map())
+  // §280 (Miguel, 2026-12-16): «tengo Copiloto abierto porque quiero que
+  // se vaya marcando cada toll» — la vigilancia de tolls corre con
+  // Copiloto abierto, no solo con START. En iPhone PWA el GPS se pausa
+  // en segundo plano/pantalla apagada: al volver, el cruce se recupera
+  // con el segmento último-fix→fix-actual (catch-up), sin duplicar.
+  const lastTollFix = useRef<{ lat: number; lng: number; heading?: number | null } | null>(null)
   useEffect(() => {
-    if (shift.shiftActive) shift.ensureGpsWatch()
+    // §280 siembra Verrazzano ya pasado hoy + modo renta Avis de este viaje.
+    try {
+      if (!localStorage.getItem(VERRAZZANO_SEED_KEY)) {
+        const seed = verrazzanoSeedEntry(loadShiftTolls())
+        if (seed) { addShiftTolls([seed]); saveTollPaymentMode("rental") }
+        localStorage.setItem(VERRAZZANO_SEED_KEY, "1")
+      }
+    } catch {}
+    shift.ensureGpsWatch()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shift.shiftActive])
+  }, [])
   useEffect(() => {
     const fix = shift.gps
-    if (!fix || !shift.shiftActive) return
+    if (!fix) return
     try {
       if (localStorage.getItem(CURRENT_PICKUP_KEY)) return // viaje activo: lo anota el viaje
     } catch {}
@@ -677,19 +692,25 @@ export function CopilotoApp() {
       if (!m) continue
       if (nowMin - (Number(m[1]) * 60 + Number(m[2])) < 20) hit.add(t.plaza)
     }
-    const fresh = detectNewTolls(fix.lat, fix.lng, fix.heading ?? null, hit, now)
+    let prevFix = lastTollFix.current
+    if (!prevFix) { try { prevFix = JSON.parse(localStorage.getItem("claris_last_toll_fix_v1") || "null") } catch {} }
+    const fresh = detectCrossedTollsDetailed(prevFix, fix, hit, now)
+    lastTollFix.current = { lat: fix.lat, lng: fix.lng, heading: fix.heading ?? null }
+    try { localStorage.setItem("claris_last_toll_fix_v1", JSON.stringify(lastTollFix.current)) } catch {}
     if (fresh.length === 0) return
-    fresh.forEach((p) => shiftTollCooldown.current.set(p.name, nowMs))
+    fresh.forEach((c) => shiftTollCooldown.current.set(c.plaza.name, nowMs))
     addShiftTolls(
-      fresh.map((p) => ({
-        id: `st-${nowMs}-${p.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`,
+      fresh.map((c) => ({
+        id: `st-${nowMs}-${c.plaza.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`,
         date: todayKey,
         time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
-        plaza: p.name,
-        amount: rateFor(p, now),
+        plaza: c.plaza.name,
+        amount: c.free ? 0 : rateForMode(c.plaza, now, loadTollPaymentMode()),
+        mode: loadTollPaymentMode(),
+        direction: c.free ? "free direction ($0)" : undefined,
       }))
     )
-  }, [shift.gps, shift.shiftActive])
+  }, [shift.gps])
   // El bill del viernes también se actualiza cuando entra una pasada al diario.
   useEffect(() => {
     if (!hydrated) return
