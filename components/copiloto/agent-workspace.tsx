@@ -918,7 +918,7 @@ export function AgentWorkspace() {
     let mismatches = 0
     const check = async () => {
       try {
-        const res = await fetch("https://claris-lime.vercel.app/api/version", { cache: "no-store" })
+        const res = await fetch("https://claris-lime.vercel.app/api/version", { cache: "no-store", signal: AbortSignal.timeout(6000) })
         if (!res.ok) return
         const data = (await res.json()) as { sha?: string; short?: string; builtAt?: string | null }
         if (!alive || !data.sha) return
@@ -961,7 +961,7 @@ export function AgentWorkspace() {
 
   useEffect(() => {
     let alive = true
-    fetch("/api/agents/status", { cache: "no-store" })
+    fetch("/api/agents/status", { cache: "no-store", signal: AbortSignal.timeout(8000) })
       .then(async (response) => {
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || "Agent status unavailable")
@@ -992,7 +992,9 @@ export function AgentWorkspace() {
         const message = error instanceof Error ? error.message : ""
         setStatusError(message.includes("authentication_required")
           ? "Sign in to the CRM to use provider agents."
-          : "Could not verify provider configuration.")
+          : (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
+            ? "Agent status did not answer in 8 seconds. Check the connection and reopen the room."
+            : "Could not verify provider configuration.")
         setStatusLoaded(true)
       })
     return () => { alive = false }
@@ -1161,7 +1163,7 @@ export function AgentWorkspace() {
     const pullBridgeReplies = async () => {
       if (!alive) return
       try {
-        const res = await fetch("/api/agents/sala-bridge?threadId=" + encodeURIComponent(threadId), { cache: "no-store" })
+        const res = await fetch("/api/agents/sala-bridge?threadId=" + encodeURIComponent(threadId), { cache: "no-store", signal: AbortSignal.timeout(8000) })
         if (!res.ok) { setNotice("Amani bridge: error " + res.status + " while looking for her signed reply. Still retrying every 4s."); return }
         const data = await res.json()
         if (!alive) return
@@ -1406,7 +1408,7 @@ export function AgentWorkspace() {
     const tick = async () => {
       if (document.hidden || sendingRef.current) return
       try {
-        const feedResponse = await fetch("/api/agents/gateway-feed", { cache: "no-store" }).catch(() => null)
+        const feedResponse = await fetch("/api/agents/gateway-feed", { cache: "no-store", signal: AbortSignal.timeout(6000) }).catch(() => null)
         if (feedResponse && feedResponse.ok && alive) {
           const feed = await feedResponse.json().catch(() => null)
           if (feed && alive) setGatewayFeed(feed as GatewayFeed)
@@ -1465,7 +1467,7 @@ export function AgentWorkspace() {
     setResearchUntil(0)
     // §245: FULL es por agente y se queda — no se borra el estado
     // conocido al cambiar de tema mientras llega la lectura.
-    fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(grantThreadId)}`, { cache: "no-store" })
+    fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(grantThreadId)}`, { cache: "no-store", signal: AbortSignal.timeout(8000) })
       .then(async (response) => {
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || "permissions_unavailable")
@@ -1507,7 +1509,7 @@ export function AgentWorkspace() {
   useEffect(() => {
     if (!accessOpen) return
     let alive = true
-    fetch("/api/crm/agent-audit", { cache: "no-store" })
+    fetch("/api/crm/agent-audit", { cache: "no-store", signal: AbortSignal.timeout(8000) })
       .then(async (r) => { const d = await r.json(); if (alive && r.ok && Array.isArray(d.entries)) setAgentAudit(d.entries.slice(-30).reverse()) })
       .catch(() => {})
     return () => { alive = false }
@@ -1659,7 +1661,7 @@ export function AgentWorkspace() {
         // §252: repintar desde el servidor — lo que ve Miguel es
         // exactamente lo que el servidor va a aplicar al turno.
         try {
-          const check = await fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(grantThreadId)}`, { cache: "no-store" })
+          const check = await fetch(`/api/agent-tool-permissions?threadId=${encodeURIComponent(grantThreadId)}`, { cache: "no-store", signal: AbortSignal.timeout(8000) })
           const checkData = await check.json()
           if (check.ok && Array.isArray(checkData.permissions)) {
             const next: Record<string, boolean> = {}

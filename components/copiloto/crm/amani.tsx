@@ -53,6 +53,7 @@
  * El código de este panel queda intacto y cerrado; nada más se movió.
  */
 import { useEffect, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime } from "./helpers"
 import { tx } from "./i18n"
@@ -97,6 +98,13 @@ type PanelAgentStatus = {
 }
 
 export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
+  const router = useRouter()
+  // §279: estado real del botón AGENTS. Antes el click mutaba el DOM
+  // (textContent="Abriendo…") y si la navegación tardaba —bundle frío
+  // tras deployment, ~1 MB de JS de la Sala— el botón quedaba pegado
+  // en «Abriendo…» sin salida ni restauración (foto 2026-12-16).
+  const [openingAgents, setOpeningAgents] = useState(false)
+  const openingTimer = useRef(0)
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
   const [agentStatus, setAgentStatus] = useState<PanelAgentStatus | null>(null)
@@ -113,6 +121,14 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
   useEffect(() => {
     try { localStorage.setItem(CHAT_KEY, JSON.stringify(msgs)) } catch {}
   }, [msgs])
+  // §279: precargar la Sala (ruta + chunks) en reposo, para que el
+  // toque abra al instante en vez de descargar el bundle en frío.
+  useEffect(() => {
+    const t = window.setTimeout(() => { try { router.prefetch("/agents") } catch {} }, 1200)
+    const onShow = () => { window.clearTimeout(openingTimer.current); setOpeningAgents(false) }
+    window.addEventListener("pageshow", onShow)
+    return () => { window.clearTimeout(t); window.clearTimeout(openingTimer.current); window.removeEventListener("pageshow", onShow) }
+  }, [router])
   // §102 (2026-12-05): exclusión mutua de capas — al abrir el panel se
   // avisa al shell para que cierre cualquier hoja abierta (Settings y
   // demás), y cuando una hoja se abre el shell avisa y el panel se
@@ -339,12 +355,18 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
         className="amanibtn"
         aria-label={tx("Agents Room")}
         title={tx("Agents Room")}
-        onPointerDown={() => { try { const l = document.createElement("link"); l.rel = "prefetch"; l.href = "/agents"; document.head.appendChild(l) } catch {} }}
-        onClick={(e) => {
-          // §236: reacción inmediata al toque + navegación sin demora.
-          const btn = e.currentTarget as HTMLButtonElement
-          btn.style.opacity = "0.6"; btn.textContent = "Abriendo…"
-          try { window.location.assign("/agents") } catch {}
+        style={openingAgents ? { opacity: 0.6 } : undefined}
+        onPointerDown={() => { try { router.prefetch("/agents") } catch {} }}
+        onClick={() => {
+          // §236 reacción inmediata + §279: navegación cliente con la
+          // ruta precargada; si en 6 s seguimos en esta pantalla, el
+          // botón se restaura solo (nunca «Opening…» pegado) y el
+          // siguiente toque reintenta con carga completa.
+          if (openingAgents) { try { window.location.assign("/agents") } catch {}; return }
+          setOpeningAgents(true)
+          window.clearTimeout(openingTimer.current)
+          openingTimer.current = window.setTimeout(() => setOpeningAgents(false), 6000)
+          try { router.push("/agents") } catch { try { window.location.assign("/agents") } catch {} }
         }}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -360,7 +382,7 @@ export function AmaniFloat({ ctx }: { ctx: CrmCtx }) {
             solo el iconito robot sin nombre y se perdía entre los
             iconos del header. Ahora el botón dice AGENTS en letras,
             dorado, imposible de perder; mismo destino /agents. */}
-        <span className="am-agents-label">{tx("AGENTS")}</span>
+        <span className="am-agents-label">{openingAgents ? tx("Opening…") : tx("AGENTS")}</span>
       </button>
       {open && <div className="amaniback" onClick={() => setOpen(false)} />}
       {open && (

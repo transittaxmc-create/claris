@@ -48,9 +48,18 @@ export async function GET() {
   const s = await sessionClient()
   if ("error" in s) return s.error
   const { supabase, userId } = s
-  const [clientsRes, reservationsRes] = await Promise.all([
+  // §279: TODAS las lecturas del pull en UN lote paralelo. Antes
+  // clientes/reservas iban juntas pero mensajes, grupos, bloques y
+  // settings esperaban en serie: 5 viajes a Supabase encadenados en
+  // cada pull (al abrir y cada 15 s), y en el teléfono de Miguel el
+  // banner de nube y la carga larga salían de esa espera.
+  const [clientsRes, reservationsRes, messagesRes, groupsRes, blocksRes, settingsRes] = await Promise.all([
     supabase.from("crm_clients").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
     supabase.from("crm_reservations").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+    supabase.from("crm_messages").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+    supabase.from("crm_groups").select("*").eq("user_id", userId),
+    supabase.from("crm_blocks").select("*").eq("user_id", userId),
+    supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle(),
   ])
   if (clientsRes.error || reservationsRes.error) {
     return NextResponse.json({ error: "crm_read_failed" }, { status: 502 })
@@ -59,7 +68,6 @@ export async function GET() {
   // la bandeja queda local y el resto del estado baja igual que en fase 1.
   let messages: CrmMessageLike[] = []
   let messagesPending = false
-  const messagesRes = await supabase.from("crm_messages").select("*").eq("user_id", userId).order("created_at", { ascending: false })
   if (messagesRes.error) {
     messagesPending = true
   } else {
@@ -72,7 +80,6 @@ export async function GET() {
   let blocks: unknown[] | null = null
   let vehicle: Record<string, unknown> | null = null
   let messageTombstones: MessageTombstone[] = []
-  const groupsRes = await supabase.from("crm_groups").select("*").eq("user_id", userId)
   if (!groupsRes.error) {
     groups = (groupsRes.data || []).map((g) => ({
       groupId: (g as { group_key?: string }).group_key || "",
@@ -82,7 +89,6 @@ export async function GET() {
       subjectSnapshot: (g as { subject_snapshot?: string }).subject_snapshot || "",
     }))
   }
-  const blocksRes = await supabase.from("crm_blocks").select("*").eq("user_id", userId)
   if (!blocksRes.error) {
     blocks = (blocksRes.data || []).map((b) => ({
       id: (b as { block_key?: string }).block_key || "",
@@ -93,7 +99,6 @@ export async function GET() {
       note: (b as { note?: string }).note || "",
     }))
   }
-  const settingsRes = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
   if (!settingsRes.error && settingsRes.data) {
     vehicle = (settingsRes.data as { vehicle?: Record<string, unknown> }).vehicle || null
     // La llave de TomTom (Settings → TomTom, §67) vive en el campo

@@ -43,7 +43,7 @@ import { L as appL } from "@/lib/app-lang"
 import type { Session } from "@supabase/supabase-js"
 import { isConversationMsg } from "@/lib/crm/classify-inbound"
 import { mergeCloudList, nextSyncedIds, preserveExtras } from "@/lib/crm/merge"
-import { crmSyncBanner } from "@/lib/crm/sync-state"
+import { cloudPullErrorText, crmSyncBanner } from "@/lib/crm/sync-state"
 import { clientByExactName, clientForMessage, namesClearlyDifferent } from "@/lib/crm/message-info"
 import { messageToRow } from "@/lib/crm/crm-cloud"
 import { queueApproval } from "@/lib/crm/outbox"
@@ -150,6 +150,8 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const [sessionResolved, setSessionResolved] = useState(false)
   const [cloudBusy, setCloudBusy] = useState(false)
   const [cloudError, setCloudError] = useState("")
+  // §279: código exacto del último fallo (unauthorized/timeout/…)
+  const [cloudErrorKind, setCloudErrorKind] = useState("")
   const [messagesPendingFlag, setMessagesPendingFlag] = useState(false)
   const [gps, setGps] = useState<GpsState>({ status: "searching", lat: null, lng: null, heading: null, accuracy: null })
   const [place, setPlace] = useState<HeaderPlace | null>(() => loadHeaderPlace())
@@ -299,9 +301,16 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
     lastPullAt.current = Date.now()
     setCloudBusy(true)
     try {
-      const res = await fetch("/api/crm/state", { cache: "no-store" })
+      // §279: la lectura de nube tiene timeout de 12 s. Sin él, una
+      // petición colgada dejaba cloudBusy/pullInFlight pegados y el
+      // botón Refresh muerto sin causa (foto 2026-12-16 08:10 EST).
+      const res = await fetch("/api/crm/state", { cache: "no-store", signal: AbortSignal.timeout(12000) })
       const data = (await res.json().catch(() => ({}))) as CloudStateResponse
-      if (!res.ok || !data.ok) throw new Error(data.error || "cloud read failed")
+      if (!res.ok || !data.ok) {
+        const code = typeof data.error === "string" && data.error ? data.error : "cloud_read_failed"
+        setCloudErrorKind(code)
+        throw new Error(cloudPullErrorText({ status: res.status, code, timedOut: false }))
+      }
 
       const applyCollection = <T extends { id: string }>(
         kind: "clients" | "reservations" | "messages",
@@ -379,8 +388,20 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
       }
       extrasHydrated.current = true
       setCloudError("")
-    } catch {
-      setCloudError(tx("Cloud sync problem — your records are safe on this device."))
+      setCloudErrorKind("")
+    } catch (err) {
+      // §279: causa exacta, nunca el genérico. El mensaje ya viene
+      // exacto del throw de arriba; timeout/red se nombran aquí.
+      const name = err instanceof Error ? err.name : ""
+      if (name === "TimeoutError" || name === "AbortError") {
+        setCloudErrorKind("timeout")
+        setCloudError(cloudPullErrorText({ status: 0, code: "timeout", timedOut: true }))
+      } else if (err instanceof Error && err.message && !/fetch|network|load failed/i.test(err.message)) {
+        setCloudError(err.message)
+      } else {
+        setCloudErrorKind("network")
+        setCloudError(cloudPullErrorText({ status: 0, code: "network", timedOut: false }))
+      }
     } finally {
       pullInFlight.current = false
       setCloudBusy(false)
@@ -502,7 +523,8 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           setCloudError("")
         }
       } catch {
-        setCloudError(tx("Cloud sync problem — your records are safe on this device."))
+        setCloudErrorKind("push")
+        setCloudError("Your changes could not be saved to the cloud yet. They remain safe on this device and retry by themselves.")
       }
     },
     [ownerId, clients, reservations, messages],
@@ -1478,6 +1500,7 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
                   signedIn: !!session,
                   cloudError,
                   messagesPending: messagesPendingFlag,
+                  cloudErrorKind,
                 })
                 if (!banner) return null
                 return (

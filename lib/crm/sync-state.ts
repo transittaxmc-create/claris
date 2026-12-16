@@ -42,6 +42,10 @@ export function crmSyncBanner(input: {
   signedIn: boolean
   cloudError: string
   messagesPending: boolean
+  /** §279: código exacto del último fallo de lectura (unauthorized,
+   *  timeout, crm_read_failed…). Con unauthorized el banner ofrece
+   *  Sign in, no Refresh: refrescar con la sesión vencida no arregla. */
+  cloudErrorKind?: string
 }): CrmSyncBanner | null {
   if (!input.sessionResolved) return null
   if (!input.signedIn) {
@@ -51,6 +55,9 @@ export function crmSyncBanner(input: {
     }
   }
   if (input.cloudError) {
+    if (input.cloudErrorKind === "unauthorized") {
+      return { kind: "signed-out", text: input.cloudError }
+    }
     return { kind: "error", text: input.cloudError }
   }
   if (input.messagesPending) {
@@ -106,4 +113,32 @@ export function dataSyncNoteText(input: {
     return `Automatic phone-to-phone sync: not configured on the server (last try ${time}).`
   }
   return `Automatic phone-to-phone sync: last cycle failed ${time} — it retries by itself when the app comes to the front.`
+}
+
+/** §279 — Causa EXACTA del fallo de lectura de nube, en inglés para
+ *  la pantalla. Antes todo fallo caía en el genérico «Cloud sync
+ *  problem» y Miguel no sabía si era sesión vencida, red o servidor
+ *  (foto 2026-12-16 08:10 EST: banner genérico + «Abriendo…» pegado).
+ *  status 0 = la petición ni llegó (red) o venció el timeout. */
+export function cloudPullErrorText(input: {
+  status: number
+  code: string
+  timedOut: boolean
+}): string {
+  if (input.timedOut) {
+    return "The cloud did not answer in 12 seconds. Your records are safe on this device — check the connection and tap Refresh from cloud."
+  }
+  if (input.status === 401 || input.code === "unauthorized") {
+    return "Your sign-in on this phone expired — the cloud refused the read (401). Sign in again on this phone; your records are safe on this device."
+  }
+  if (input.status === 503 || input.code === "crm_cloud_not_configured") {
+    return "The CRM cloud is not configured on the server (503). Your records are safe on this device."
+  }
+  if (input.status >= 500) {
+    return `The cloud database refused the read (${input.status}). Your records are safe on this device — Refresh from cloud tries again.`
+  }
+  if (input.status > 0) {
+    return `The cloud refused the read (${input.status}). Your records are safe on this device — Refresh from cloud tries again.`
+  }
+  return "No connection to the cloud from this phone. Your records are safe on this device — Refresh from cloud tries again."
 }
