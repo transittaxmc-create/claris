@@ -25,7 +25,7 @@ import { LEDGER_KEY, sinSemillas } from "../cash-flow-store"
 import { FINANCE_SYNCED_EVENT } from "../finance-sync"
 import { buildHourBuckets, hourRangeLabel } from "../hourly-strip"
 import { perHourOf } from "../per-hour"
-import { loadShiftTolls, SHIFT_TOLLS_EVENT, type ShiftToll } from "../shift-tolls"
+import { loadShiftTolls, diaryWithSeed, addShiftTolls, verrazzanoSeedEntry, SHIFT_TOLLS_EVENT, type ShiftToll } from "../shift-tolls"
 import {
   applyAllCorrections,
   loadStatementCharges,
@@ -315,9 +315,22 @@ type EzpassSnap = {
   bills: OpenBill[]
 }
 
+// §280C (segundo fallo 12:27 EST «está vacío»): la tarjeta pinta la
+// entrada manual de hoy fusionada en la misma fuente que lee, aunque
+// la persistencia haya fallado por cuota o un sync haya pisado el
+// diario. La persistencia se intenta una vez por sesión (sin bucle
+// de eventos si el guardado sigue sin caber).
+let seedPersistTried = false
 function readEzpassSnap(): EzpassSnap {
+  const rawDiary = loadShiftTolls()
+  const diary = diaryWithSeed(rawDiary)
+  if (diary.length !== rawDiary.length && !seedPersistTried) {
+    seedPersistTried = true
+    const seed = verrazzanoSeedEntry(rawDiary)
+    if (seed) { try { addShiftTolls([seed]) } catch {} }
+  }
   return {
-    diary: loadShiftTolls(),
+    diary,
     charges: loadStatementCharges(),
     corrections: loadWeekCorrections(),
     bills: loadOpenBills(),

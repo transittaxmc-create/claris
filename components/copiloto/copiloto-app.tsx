@@ -23,7 +23,7 @@ import { pushScannedExpenseToLibroInbox } from "@/lib/libro/scan-door"
 import { syncEzpassWeekly } from "./ezpass-weekly"
 import { detectCrossedTollsDetailed } from "./toll-detect"
 import { loadTollPaymentMode, rateForMode, saveTollPaymentMode } from "./toll-payment"
-import { addShiftTolls, loadShiftTolls, SHIFT_TOLLS_EVENT, verrazzanoSeedEntry, VERRAZZANO_SEED_KEY } from "./shift-tolls"
+import { addShiftTolls, loadShiftTolls, SHIFT_TOLLS_EVENT, verrazzanoSeedEntry, VERRAZZANO_SEED_KEY, registerStorageReclaim } from "./shift-tolls"
 import { CURRENT_PICKUP_KEY } from "./geo"
 import { TripEditSheet } from "./trip-edit-sheet"
 import { ReceiptScanner } from "./receipt-scanner"
@@ -72,6 +72,8 @@ import {
   saveTrips,
   saveTripsToIndexedDB,
   stampTrip,
+  reclaimLocalStorageStage,
+  RECLAIM_STAGES,
   storageInfo,
   type StorageInfo,
 } from "./storage"
@@ -472,9 +474,16 @@ export function CopilotoApp() {
           setVersionPrueba(null)
           // §280B: banner visible desde el PRIMER veredicto (Miguel cerró
           // y abrió y miró de inmediato: copia vieja sin aviso = «no
-          // tiene el Berrazano»). La recarga automática sigue pidiendo
-          // dos veredictos y 20 s sin tocar.
-          if (desajustes < 2) { setCopiaVieja(data.short ?? data.sha.slice(0, 7)); return }
+          // tiene el Berrazano»).
+          // §280C (segundo fallo 12:27 EST «está vacío»): esperar el
+          // segundo veredicto (8 s) + 20 s sin tocar dejaba su teléfono
+          // en la copia vieja mientras él miraba TODAY manejando. Si no
+          // ha tocado en 20 s y no hay hoja/recibo abierto, la recarga
+          // va al PRIMER veredicto (una vez por sha, sin bucle); si
+          // está tocando, banner con tap-to-update como antes (§169/§198
+          // intactos: nunca encima de un toque ni de un cobro).
+          const ocupadoYa = !!document.querySelector(".sheetwrap, .rcscreen") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")
+          if (desajustes < 2 && (ocupadoYa || Date.now() - ultimoToque < 20000)) { setCopiaVieja(data.short ?? data.sha.slice(0, 7)); return }
           const key = "claris_app_reloaded_for_" + data.sha
           let already = false
           try { already = sessionStorage.getItem(key) === "1" } catch {}
@@ -670,6 +679,7 @@ export function CopilotoApp() {
     // apertura, al volver al frente y tras cada sync de finanzas:
     // si falta y sigue en ventana, se siembra; si ya está, no duplica
     // (verrazzanoSeedEntry devuelve null). Idempotente por plaza+día.
+    registerStorageReclaim(reclaimLocalStorageStage, RECLAIM_STAGES)
     const ensureSeed = () => {
       try {
         const seed = verrazzanoSeedEntry(loadShiftTolls())

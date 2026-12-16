@@ -3,7 +3,7 @@ import test from "node:test"
 import { detectCrossedTolls, detectCrossedTollsDetailed, detectTollsInTrace, detectNewTolls } from "../components/copiloto/toll-detect.ts"
 import { TOLL_PLAZAS_2026 } from "../components/copiloto/toll-plazas-2026.ts"
 import { rateForMode, njTurnpikeRate, buildTollNote, RENTAL_PROGRAMS } from "../components/copiloto/toll-payment.ts"
-import { verrazzanoSeedEntry } from "../components/copiloto/shift-tolls.ts"
+import { verrazzanoSeedEntry, diaryWithSeed } from "../components/copiloto/shift-tolls.ts"
 import { clusterOsmTollNodes, TOLL_COVERAGE_2026 } from "../components/copiloto/toll-national.ts"
 
 const plaza = (n: string) => TOLL_PLAZAS_2026.find((p) => p.name.includes(n))!
@@ -105,5 +105,26 @@ test("§280B re-siembra si la nube pisó el diario; TODAY pinta plaza y banner a
   assert.ok(dash.includes("snap.diary") && dash.includes("t.plaza") && dash.includes("todayKey"))
   const app = fs.readFileSync("components/copiloto/copiloto-app.tsx", "utf8")
   assert.ok(app.includes("ensureSeed") && app.includes("FINANCE_SYNCED_EVENT, ensureSeed"))
-  assert.ok(app.includes("desajustes < 2) { setCopiaVieja"))
+  assert.ok(app.includes("desajustes < 2 && (ocupadoYa"))
+})
+
+test("§280C estado exacto de Miguel: diario vacío hoy, sin START, TODAY pinta Verrazzano una vez y no duplica al reabrir", async () => {
+  const now = new Date("2026-12-16T12:27:00")
+  // Diario vacío (persistencia falló por cuota o sync lo pisó):
+  const painted = diaryWithSeed([], now)
+  assert.equal(painted.length, 1)
+  assert.equal(painted[0].plaza, "Verrazzano-Narrows Bridge")
+  assert.equal(painted[0].date, "2026-12-16"); assert.equal(painted[0].time, "12:10")
+  assert.equal(painted[0].amount, 12.03)
+  // Reabrir con la entrada ya en el diario: no duplica.
+  assert.equal(diaryWithSeed(painted, now).length, 1)
+  // Fuera de ventana: inerte.
+  assert.equal(diaryWithSeed([], new Date("2026-12-25T12:00:00")).length, 0)
+  const fs = await import("node:fs")
+  const dash = fs.readFileSync("components/copiloto/v1-dash/v1-dash-screen.tsx", "utf8")
+  assert.ok(dash.includes("diaryWithSeed(rawDiary)"), "TODAY pinta desde diaryWithSeed")
+  const shift = fs.readFileSync("components/copiloto/shift-tolls.ts", "utf8")
+  assert.ok(shift.includes("reclaimStage(localStorage, stage)"), "guardado libera cuota §266 y reintenta")
+  const app = fs.readFileSync("components/copiloto/copiloto-app.tsx", "utf8")
+  assert.ok(app.includes("registerStorageReclaim(reclaimLocalStorageStage, RECLAIM_STAGES)"))
 })

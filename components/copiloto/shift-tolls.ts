@@ -17,6 +17,15 @@
 // Vive en la nube (finance cloud) como el resto del dinero: la clave está
 // en FINANCE_CLOUD_KEYS.
 
+// La escalera de liberación §266 vive en storage.ts (con alias @/ que
+// Node no resuelve en tests): la raíz la registra aquí al montar.
+let reclaimStage: ((ls: Storage, stage: number) => boolean) | null = null
+let reclaimStages = 0
+export function registerStorageReclaim(fn: (ls: Storage, stage: number) => boolean, stages: number): void {
+  reclaimStage = fn
+  reclaimStages = stages
+}
+
 export interface ShiftToll {
   id: string
   /** Día local YYYY-MM-DD de la pasada. */
@@ -49,13 +58,34 @@ export function loadShiftTolls(): ShiftToll[] {
   }
 }
 
-export function saveShiftTolls(list: ShiftToll[]): void {
+export function saveShiftTolls(list: ShiftToll[]): boolean {
+  // §280C (segundo fallo en teléfono 2026-12-16 12:27 EST «está
+  // vacío»): este guardado tragaba el error en silencio. Si la cuota
+  // de localStorage está llena (la enfermedad §241/§266 de este
+  // teléfono), la siembra del Verrazzano nunca persistía y TODAY
+  // pintaba vacío sin decir por qué. Ahora: si no cabe, se libera
+  // cuota con la escalera segura §266 y se reintenta; el resultado
+  // se devuelve honesto (true = quedó guardado).
+  const raw = JSON.stringify(list)
+  let ok = false
   try {
-    localStorage.setItem(SHIFT_TOLLS_KEY, JSON.stringify(list))
-  } catch {}
+    localStorage.setItem(SHIFT_TOLLS_KEY, raw)
+    ok = true
+  } catch {
+    try {
+      for (let stage = 1; reclaimStage && stage <= reclaimStages && !ok; stage++) {
+        reclaimStage(localStorage, stage)
+        try {
+          localStorage.setItem(SHIFT_TOLLS_KEY, raw)
+          ok = true
+        } catch {}
+      }
+    } catch {}
+  }
   try {
     window.dispatchEvent(new Event(SHIFT_TOLLS_EVENT))
   } catch {}
+  return ok
 }
 
 export function addShiftTolls(entries: ShiftToll[]): void {
@@ -87,4 +117,13 @@ export function verrazzanoSeedEntry(existing: ShiftToll[], now: Date = new Date(
     plaza: "Verrazzano-Narrows Bridge",
     amount: 12.03, mode: "rental", direction: "westbound",
   }
+}
+
+/** §280C: la fuente que TODAY pinta incluye la entrada manual de hoy
+ *  AUNQUE la persistencia falle (cuota llena) o un sync pise el
+ *  diario entre la siembra y el render. Sin duplicar: si el diario
+ *  ya trae el Verrazzano de hoy, se devuelve tal cual. */
+export function diaryWithSeed(existing: ShiftToll[], now: Date = new Date()): ShiftToll[] {
+  const seed = verrazzanoSeedEntry(existing, now)
+  return seed ? [...existing, seed] : existing
 }
