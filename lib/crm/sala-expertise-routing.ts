@@ -24,6 +24,7 @@ export const DEFAULT_SPECIALTIES: ExpertiseMap = {
   "vercel-gateway": "AI gateway, model routing, Vercel deployment integration",
   netmind: "AI inference, model evaluation, performance benchmarking",
   meta: "Meta AI, Muse Ember, Muse Spark, fast execution, multimodal analysis, Meta, ejecución rápida",
+  ollama: "Ollama Cloud, open models, DeepSeek V4.1 Flash, model choice, modelos abiertos",
 }
 
 function normalize(value: string): string {

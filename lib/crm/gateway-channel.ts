@@ -55,6 +55,7 @@ export const GATEWAY_IDENTITY_BY_SALA_ID: Record<string, string> = {
   requesty: "requesty",
   "vercel-gateway": "vercel-gateway",
   netmind: "netmind",
+  ollama: "ollama",
 }
 
 export const GATEWAY_AGENT_NAMES: Record<string, string> = {
@@ -64,14 +65,14 @@ export const GATEWAY_AGENT_NAMES: Record<string, string> = {
   groq: "Groq", cloudflare: "Cloudflare", antigravity: "Antigravity",
   siliconflow: "SiliconFlow", mistral: "Mistral", cohere: "Cohere",
   pollinations: "Pollinations", scaleway: "Scaleway", alibaba: "Alibaba",
-  requesty: "Requesty", "vercel-gateway": "Vercel AI Gateway", netmind: "NetMind",
+  requesty: "Requesty", "vercel-gateway": "Vercel AI Gateway", netmind: "NetMind", ollama: "Ollama",
 }
 
 /** Las 19 identidades que §248 registra (todas menos muse/chatgpt). */
 export const GATEWAY_NEW_IDENTITIES = [
   "meta", "deepseek", "anthropic", "gemini", "xai", "openrouter", "zai",
   "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere",
-  "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind",
+  "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind", "ollama",
 ] as const
 
 export function gatewayIdentityFor(salaId: string): string | null {

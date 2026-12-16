@@ -285,7 +285,7 @@ function BuiltInKeyField(props: {
   )
 }
 
-type BuiltInId = "meta" | "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind"
+type BuiltInId = "meta" | "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind" | "ollama"
 
 type AgentsStatus = {
   muse: { configured: boolean }
@@ -308,6 +308,7 @@ type AgentsStatus = {
   vercelGateway: { configured: boolean }
   netmind: { configured: boolean }
   meta: { configured: boolean; route?: "meta-direct" | "openrouter" | null; model?: string | null }
+  ollama: { configured: boolean; model?: string }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -341,6 +342,12 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [vercelGatewayKey, setVercelGatewayKey] = useState("")
   const [netmindKey, setNetmindKey] = useState("")
   const [metaKey, setMetaKey] = useState("")
+  const [ollamaKey, setOllamaKey] = useState("")
+  // §278: selector dinámico de modelos de Ollama Cloud.
+  const [ollamaModels, setOllamaModels] = useState<string[]>([])
+  const [ollamaModel, setOllamaModel] = useState("deepseek-v4.1-flash:1214")
+  const [ollamaListError, setOllamaListError] = useState("")
+  const [ollamaListBusy, setOllamaListBusy] = useState(false)
   const [agentPick, setAgentPick] = useState<string>("gemini")
   const [cloudflareAccountId, setCloudflareAccountId] = useState("")
   const [cloudflareToken, setCloudflareToken] = useState("")
@@ -363,6 +370,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     vercelGateway: { value: vercelGatewayKey, set: setVercelGatewayKey },
     netmind: { value: netmindKey, set: setNetmindKey },
     meta: { value: metaKey, set: setMetaKey },
+    ollama: { value: ollamaKey, set: setOllamaKey },
   }
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
@@ -393,6 +401,61 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // §278: al abrir el formulario de Ollama (o tras guardar su llave)
+  // la lista de modelos baja VIVA de Ollama con la llave guardada.
+  // Si falla, el error exacto se muestra y el modelo por defecto
+  // sigue visible — nunca una lista inventada.
+  const loadOllamaModels = async () => {
+    setOllamaListBusy(true)
+    try {
+      const res = await fetch("/api/crm/settings/agents?ollamaModels=1")
+      const data = (await res.json().catch(() => ({}))) as { models?: string[]; selected?: string; error?: string }
+      if (data.selected) setOllamaModel(data.selected)
+      if (res.ok && Array.isArray(data.models)) {
+        setOllamaModels(data.models)
+        setOllamaListError("")
+      } else {
+        setOllamaModels([])
+        setOllamaListError(data.error || tx("Ollama model list could not be loaded."))
+      }
+    } catch {
+      setOllamaModels([])
+      setOllamaListError(tx("Ollama model list could not be reached."))
+    } finally {
+      setOllamaListBusy(false)
+    }
+  }
+  useEffect(() => {
+    if (agentPick === "ollama") void loadOllamaModels()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentPick, status?.ollama.configured])
+
+  const pickOllamaModel = async (model: string) => {
+    if (busy || !model) return
+    setBusy(true)
+    setMsg("")
+    try {
+      const res = await fetch("/api/crm/settings/agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ollamaModel: model }),
+      })
+      const data = (await res.json().catch(() => ({}))) as AgentsStatus & { ollamaModel?: string; error?: string }
+      if (res.ok && data.ollamaModel) {
+        setOllamaModel(data.ollamaModel)
+        setStatus(data)
+        setMsg(tx("Ollama model saved — the Sala and Test active agents now use it."))
+        ctx.toast(tx("Ollama model saved."))
+      } else {
+        setMsg(data.error || tx("The Ollama model could not be saved. Try again."))
+      }
+    } catch {
+      setMsg(tx("The Ollama model could not be saved. Try again."))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const saveBuiltIn = async (provider: BuiltInId) => {
     const key = keyFields[provider].value.trim()
@@ -581,6 +644,7 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
           <option value="vercelGateway">Vercel AI Gateway</option>
           <option value="netmind">NetMind</option>
           <option value="meta">Meta — Model API</option>
+          <option value="ollama">Ollama — Ollama Cloud</option>
         </select>
       </div>
       {agentPick === "amani" && (
@@ -851,6 +915,39 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
             onRemove={() => void removeBuiltIn("meta")}
             busy={busy}
           />
+        </>
+      )}
+      {agentPick === "ollama" && (
+        <>
+          <div className="notebox">{tx("Ollama answers in the AI Team room through Ollama Cloud, signed Ollama + the model you pick below. Default model: DeepSeek V4.1 Flash 1214. If you already saved an Ollama key as a custom agent named Ollama, it is used automatically — no need to paste it again. Ollama Cloud models are pay-per-token (running Ollama on your own computer is free, but Copiloto uses Ollama Cloud): without usage credits or a subscription Ollama replies HTTP 402, and the room shows that exact error.")}</div>
+          <BuiltInKeyField
+            label={tx("Ollama API key — Ollama Cloud")}
+            keyUrl="https://ollama.com/settings/keys"
+            configured={status ? status.ollama.configured : loadFailed ? "failed" : null}
+            activeText={tx("Ollama key active — Ollama answers in the AI Team room with the model picked below.")}
+            waitingText={tx("No Ollama key yet — Ollama is waiting for it.")}
+            value={ollamaKey}
+            onChange={setOllamaKey}
+            onSave={() => void saveBuiltIn("ollama")}
+            onRemove={() => void removeBuiltIn("ollama")}
+            busy={busy}
+          />
+          <div className="fld">
+            <label>{tx("Ollama model — live list from Ollama Cloud")}</label>
+            <select value={ollamaModel} disabled={busy || ollamaListBusy || !ollamaModels.length} onChange={(e) => void pickOllamaModel(e.target.value)}>
+              {!ollamaModels.includes(ollamaModel) ? <option value={ollamaModel}>{ollamaModel}</option> : null}
+              {ollamaModels.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          </div>
+          <div className="notebox">
+            {ollamaListBusy
+              ? tx("Loading the Ollama model list…")
+              : ollamaListError
+                ? ollamaListError
+                : tx("Pick any model Ollama lists for your key. Your choice is saved in your account and the Sala and Test active agents use it.")}
+          </div>
         </>
       )}
       {agentPick === "cloudflare" && (

@@ -5,7 +5,7 @@ import { anthropicDeltaFromChunk, cohereDeltaFromChunk, encodeSalaStreamEvent, g
 import { gatewayIdentityFor, recordGatewayTurn } from "@/lib/crm/gateway-channel"
 import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
-import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
+import { customNameAliasId, getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, getOllamaModel, OLLAMA_DEFAULT_MODEL, OLLAMA_DEFAULT_MODEL_NAME, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
 import { AUDIT_REPORT_ORDER, auditReplyProblems, auditReportMissing, extractFullToolCalls, forcedRepoSearchQuery, isAuditInstruction, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath, resolveAuditTarget } from "@/lib/crm/agent-full-tools"
 import { executeFullTool, preloadAuditTarget, verifyFullGate } from "@/lib/crm/full-tool-executor"
@@ -140,6 +140,13 @@ const NETMIND_SYSTEM_PROMPT =
   "You are one of the models in Miguel's NetMind package, answering inside Copiloto V7, Island City Transit's operations app. You run on NetMind AI — one key for 100+ models — spending the one-time 1,000 free credits his account received at signup, not a permanent free tier. " +
   "Answer directly and briefly, in Miguel's language, and stay within the conversation you are given. " +
   "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
+  "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
+
+const OLLAMA_SYSTEM_PROMPT =
+  "You are Ollama, answering through Ollama Cloud inside Copiloto V7, Island City Transit's operations app. " +
+  "The model serving you is the one Miguel selected in Settings (default DeepSeek V4.1 Flash 1214); even when it is a DeepSeek model, you are Ollama in this room, never DeepSeek the agent and never any other agent. " +
+  "Answer Miguel's questions directly and briefly, in his language. " +
+  "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
 
 const META_SYSTEM_PROMPT =
@@ -382,7 +389,7 @@ async function answerWithOpenRouter(opts: {
       clearTimeout(timer)
       lastStatus = response.status
       const errText = await response.text()
-      causes.push(model.name + ': HTTP ' + response.status)
+      causes.push(model.name + ': HTTP ' + response.status + (response.status === 402 ? ' — needs usage credits or a subscription (the key itself is valid)' : ''))
       continue
     }
     const emitPkg = streamEmit()
@@ -471,7 +478,7 @@ async function answerWithFreePackage(opts: {
       clearTimeout(timer)
       lastStatus = response.status
       const errText = await response.text()
-      causes.push(model.name + ': HTTP ' + response.status)
+      causes.push(model.name + ': HTTP ' + response.status + (response.status === 402 ? ' — needs usage credits or a subscription (the key itself is valid)' : ''))
       continue
     }
     const emitPkg = streamEmit()
@@ -557,7 +564,7 @@ async function answerWithCohere(opts: {
       clearTimeout(timer)
       lastStatus = response.status
       const errText = await response.text()
-      causes.push(model.name + ': HTTP ' + response.status)
+      causes.push(model.name + ': HTTP ' + response.status + (response.status === 402 ? ' — needs usage credits or a subscription (the key itself is valid)' : ''))
       continue
     }
     const emitCohere = streamEmit()
@@ -881,7 +888,7 @@ async function handlePost(req: Request) {
     let topicMemoryText = ""
     let messages: Array<{ role: string; content: string }> = Array.isArray(rawMessages) ? rawMessages : []
     if (provider !== undefined && provider !== null) {
-      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "muse", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind", "meta"]
+      const allowedProviders = ["deepseek", "openai", "xai", "anthropic", "custom", "gemini", "muse", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind", "meta", "ollama"]
       if (typeof provider !== "string" || !allowedProviders.includes(provider)) {
         return NextResponse.json({ error: "Unsupported AI provider" }, { status: 400 })
       }
@@ -982,6 +989,7 @@ async function handlePost(req: Request) {
       provider === "vercel-gateway" ||
       provider === "netmind" ||
       provider === "meta" ||
+      provider === "ollama" ||
       provider === "custom"
     ) {
       if (typeof image === "string" && image.startsWith("data:image/")) {
@@ -1041,6 +1049,7 @@ async function handlePost(req: Request) {
         "vercel-gateway": "SPECIALTY: general reasoning, drafting and analysis with the $0 models on Vercel AI Gateway — Nemotron 3.5 Lightning Free first, Flint v1.1 for code, Beam 1.0 Contributor as the fallback. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         netmind: "SPECIALTY: general reasoning, drafting and analysis with the models on NetMind, spending the one-time 1,000 free signup credits — DeepSeek V4 Pro first, DeepSeek V4.1 Flash next, Qwen3.8 Max as the fallback. Distinguish verified facts from estimates and say plainly when a model in the package could not answer.",
         meta: "SPECIALTY: fast execution, multimodal analysis, drafting and independent second opinions with Meta Muse models. State the declared route when asked; never claim direct Meta access on the OpenRouter route.",
+        ollama: "SPECIALTY: general reasoning, drafting, code and analysis with the Ollama Cloud model Miguel selected in Settings (default DeepSeek V4.1 Flash 1214). You are Ollama, not DeepSeek the agent, even when the model is a DeepSeek model served by Ollama. Distinguish verified facts from estimates.",
         antigravity: "SPECIALTY: autonomous execution. Take the ONE complete task in this brief and carry it out end to end in your own sandbox — research, code, files, web — then report the finished result with the evidence you gathered. You cannot ask questions back; state your assumptions and deliver."
       } as Record<string, string>)[String(provider)] || "" : ""
       if (provider === "meta") {
@@ -1315,6 +1324,32 @@ async function handlePost(req: Request) {
           activity: workspaceActivity,
         })
       }
+      if (provider === "ollama") {
+        // §278: Ollama Cloud directo (ollama.com/v1). UN solo modelo:
+        // el elegido por Miguel en Settings — nunca caída silenciosa
+        // a otro modelo. La llave puede ser la del campo Ollama o la
+        // del personalizado «Ollama» que Miguel ya guardó (§117).
+        const olKey = await getBuiltInAgentKey("ollama")
+        if (!olKey) {
+          return NextResponse.json(
+            { error: "Ollama is not configured — add the Ollama key in Settings → AGENTS — API KEYS" },
+            { status: 503 },
+          )
+        }
+        const olModel = await getOllamaModel()
+        return await answerWithFreePackage({
+          label: "Ollama",
+          providerTag: "ollama",
+          signSuffix: "Ollama",
+          pkg: [{ id: olModel, name: olModel === OLLAMA_DEFAULT_MODEL ? OLLAMA_DEFAULT_MODEL_NAME : olModel }],
+          endpointFor: () => "https://ollama.com/v1/chat/completions",
+          apiKey: olKey,
+          systemPrompt: brief + "\n\n" + OLLAMA_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + FAST_RESPONSE_FORM + identityPrompt + svcCtx,
+          messages,
+          start,
+          activity: workspaceActivity,
+        })
+      }
       if (provider === "antigravity") {
         // §84: Antigravity NO tiene llave propia — corre con la
         // llave de Gemini ya guardada; sin ella, el "Needs key"
@@ -1403,11 +1438,16 @@ async function handlePost(req: Request) {
           { status: 503 },
         )
       }
+      // §278: un personalizado llamado «Ollama» ES Ollama — su llave
+      // guardada se usa contra ollama.com con el modelo elegido en
+      // Settings, aunque el formulario quedara sin endpoint/modelo
+      // (antes caía a api.openai.com + gpt-4o-mini y fallaba).
+      const isOllamaCustom = customNameAliasId(agent.name) === "ollama"
       return await answerWithOpenAICompatible({
-        label: agent.name,
+        label: isOllamaCustom ? "Ollama" : agent.name,
         providerTag: `custom:${agent.id}`,
-        endpoint: (agent.endpoint || "https://api.openai.com/v1").replace(/\/+$/, ""),
-        model: agent.model || "gpt-4o-mini",
+        endpoint: isOllamaCustom ? "https://ollama.com/v1" : (agent.endpoint || "https://api.openai.com/v1").replace(/\/+$/, ""),
+        model: isOllamaCustom ? await getOllamaModel() : agent.model || "gpt-4o-mini",
         apiKey: agent.apiKey,
         systemPrompt:
           brief +

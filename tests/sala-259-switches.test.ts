@@ -10,7 +10,7 @@ const PROD_TABLE_AGENTS = ["muse","openai","anthropic","gemini","deepseek","xai"
 const ALL = [...GRANT_AGENTS]
 
 test("§259 los 21 agentes existen y el FULL de Meta prende sin filas en la tabla", () => {
-  assert.equal(ALL.length, 21)
+  assert.equal(ALL.length, 22) // §278 Ollama
   assert.ok(!PROD_TABLE_AGENTS.includes("meta"))
   const vehicle = JSON.parse(JSON.stringify({ salaFullSwitches: { meta: { enabled: true, at: "2026-12-14T12:15:00Z" } } }))
   const rows = salaFullSwitchRows(vehicle.salaFullSwitches) // persistencia cerrar/reabrir = releer el JSON guardado

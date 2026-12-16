@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { BUILT_IN_AGENT_IDS, customNameAliasId, getAgentsStatus, getEnvAgentKey, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
+import { BUILT_IN_AGENT_IDS, customAliasAgent, customNameAliasId, getAgentsStatus, getEnvAgentKey, OLLAMA_DEFAULT_MODEL, type AgentConfig, type BuiltInAgentId, type CustomAgent } from "@/lib/crm/agent-keys"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -56,6 +56,9 @@ async function writeConfig(
     custom: cfg.custom,
     ...(cfg.cloudflareAccountId ? { cloudflareAccountId: cfg.cloudflareAccountId } : {}),
     ...(cfg.keyWarnings && Object.keys(cfg.keyWarnings).length ? { keyWarnings: cfg.keyWarnings } : {}),
+    // §278: el modelo de Ollama elegido viaja siempre — reescribir el
+    // agentConfig sin él lo borraría al guardar cualquier otra llave.
+    ...(cfg.ollamaModel ? { ollamaModel: cfg.ollamaModel } : {}),
   }
   const { error } = await supabase!.from("crm_settings").upsert(
     { user_id: userId, vehicle, updated_at: new Date().toISOString() },
@@ -65,7 +68,7 @@ async function writeConfig(
 }
 
 function readConfig(vehicle: Record<string, unknown>): AgentConfig {
-  const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown; cloudflareAccountId?: unknown; keyWarnings?: unknown }
+  const raw = (vehicle.agentConfig || {}) as { keys?: Record<string, unknown>; custom?: unknown; cloudflareAccountId?: unknown; keyWarnings?: unknown; ollamaModel?: unknown }
   const keys: AgentConfig["keys"] = {}
   if (raw.keys && typeof raw.keys === "object") {
     for (const id of BUILT_IN_AGENT_IDS) {
@@ -104,6 +107,9 @@ function readConfig(vehicle: Record<string, unknown>): AgentConfig {
       ? { cloudflareAccountId: raw.cloudflareAccountId.trim() }
       : {}),
     ...(Object.keys(keyWarnings).length ? { keyWarnings } : {}),
+    ...(typeof raw.ollamaModel === "string" && raw.ollamaModel.trim() && raw.ollamaModel.trim().length <= 80 && !/\s/.test(raw.ollamaModel.trim())
+      ? { ollamaModel: raw.ollamaModel.trim() }
+      : {}),
   }
 }
 
@@ -234,6 +240,39 @@ const KEY_PROBES: Record<BuiltInAgentId, (key: string) => Promise<Response>> = {
       headers: { Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(8000),
     }),
+  // §278: Ollama Cloud — la sonda es la lista oficial de modelos
+  // (GET /api/tags con Bearer, docs.ollama.com/cloud/api): prueba la
+  // llave sin gastar inferencia. Sin créditos la lista responde 200
+  // igual (verificado 2026-12-16); el 402 de créditos sale en el
+  // chat/health, nunca como «llave inválida» aquí.
+  ollama: (key) =>
+    fetch("https://ollama.com/api/tags", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(8000),
+    }),
+}
+
+/** §278: lista VIVA de modelos de Ollama Cloud con la llave guardada
+ *  (campo propio o personalizado «Ollama» §117). Devuelve los nombres
+ *  exactos de /api/tags o el error exacto; nunca inventa modelos. */
+async function ollamaModels(cfg: AgentConfig): Promise<{ models: string[] } | { error: string; status: number }> {
+  const key = cfg.keys.ollama || customAliasAgent(cfg, "ollama")?.apiKey || getEnvAgentKey("ollama")
+  if (!key) return { error: "Ollama is not configured — paste the Ollama key first, then the model list loads from Ollama.", status: 503 }
+  try {
+    const res = await fetch("https://ollama.com/api/tags", {
+      headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!res.ok) return { error: `Ollama model list failed (HTTP ${res.status}) — the saved key was not accepted for the model list.`, status: 502 }
+    const data = (await res.json().catch(() => null)) as { models?: Array<{ name?: unknown }> } | null
+    const models = Array.isArray(data?.models)
+      ? data.models.map((m) => (typeof m?.name === "string" ? m.name.trim() : "")).filter(Boolean)
+      : []
+    if (!models.length) return { error: "Ollama returned an empty model list.", status: 502 }
+    return { models }
+  } catch {
+    return { error: "Ollama model list could not be reached (network or timeout).", status: 502 }
+  }
 }
 
 async function verifyBuiltInKey(id: BuiltInAgentId, key: string): Promise<"ok" | "rejected" | "unknown"> {
@@ -338,11 +377,21 @@ async function seedFromEnv(
   return seeded
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const s = await session()
   if ("error" in s) return s.error
   const seeded = await seedFromEnv(s.supabase, s.userId)
   const vehicle = await readVehicle(s.supabase, s.userId)
+  // §278: ?ollamaModels=1 — selector dinámico de Settings.
+  if (new URL(request.url).searchParams.get("ollamaModels") === "1") {
+    const cfg = readConfig(vehicle)
+    const list = await ollamaModels(cfg)
+    const selected = cfg.ollamaModel || OLLAMA_DEFAULT_MODEL
+    if ("error" in list) {
+      return NextResponse.json({ models: [], selected, defaultModel: OLLAMA_DEFAULT_MODEL, error: list.error }, { status: list.status })
+    }
+    return NextResponse.json({ models: list.models, selected, defaultModel: OLLAMA_DEFAULT_MODEL })
+  }
   const rawBrief = vehicle.agentBrief as { text?: unknown; updatedAt?: unknown } | undefined
   const brief =
     rawBrief && typeof rawBrief.text === "string" && rawBrief.text.trim()
@@ -358,7 +407,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const s = await session()
   if ("error" in s) return s.error
-  let body: { provider?: unknown; key?: unknown; accountId?: unknown; custom?: Record<string, unknown>; seed?: unknown; brief?: unknown } = {}
+  let body: { provider?: unknown; key?: unknown; accountId?: unknown; custom?: Record<string, unknown>; seed?: unknown; brief?: unknown; ollamaModel?: unknown } = {}
   try {
     body = await request.json()
   } catch {
@@ -371,6 +420,24 @@ export async function POST(request: Request) {
   }
   const vehicle = await readVehicle(s.supabase, s.userId)
   const cfg = readConfig(vehicle)
+  // §278: elección de modelo de Ollama — se valida contra la lista
+  // VIVA de Ollama con la llave guardada; si la lista no carga, no se
+  // guarda nada y el error exacto vuelve a la pantalla.
+  if (typeof body.ollamaModel === "string") {
+    const model = body.ollamaModel.trim()
+    if (!model || model.length > 80 || /\s/.test(model)) {
+      return NextResponse.json({ error: "That is not a valid Ollama model name." }, { status: 400 })
+    }
+    const list = await ollamaModels(cfg)
+    if ("error" in list) return NextResponse.json({ error: list.error }, { status: list.status })
+    if (!list.models.includes(model)) {
+      return NextResponse.json({ error: `Ollama does not list "${model}" for this key — pick a model from the list.` }, { status: 422 })
+    }
+    cfg.ollamaModel = model
+    const error = await writeConfig(s.supabase, s.userId, vehicle, cfg)
+    if (error) return NextResponse.json({ error: "save_failed" }, { status: 502 })
+    return NextResponse.json({ ...(await getAgentsStatus()), ollamaModel: model })
+  }
   // El BRIEF del proyecto (§78): documento editable que Amani
   // mantiene al día sin redesplegar; /api/ai-chat lo inyecta a los
   // agentes del panel. Vive en el campo reservado agentBrief.

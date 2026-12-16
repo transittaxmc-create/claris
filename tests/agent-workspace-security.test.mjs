@@ -145,7 +145,7 @@ test("workspace shows a live activity panel and refreshes the open thread every 
 
 test("openrouter is a built-in provider with a Settings key, env fallback and public status", () => {
   assert.match(agentKeys, /"gemini" \| "deepseek" \| "anthropic" \| "openai" \| "xai" \| "openrouter" \| "zai" \| "groq" \| "cloudflare" \| "siliconflow" \| "mistral" \| "cohere" \| "pollinations" \| "scaleway" \| "alibaba" \| "requesty" \| "vercelGateway" \| "netmind" \| "meta"/)
-  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind", "meta"\]/)
+  assert.match(agentKeys, /BUILT_IN_AGENT_IDS: BuiltInAgentId\[\] = \["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind", "meta", "ollama"\]/)
   assert.match(agentKeys, /openrouter: \(\) => \(process\.env\.OPENROUTER_API_KEY \|\| ""\)\.trim\(\)/)
   assert.match(agentKeys, /openrouter: st\("openrouter"\)/)
   assert.match(settingsAgents, /openrouter: \(key\) =>\s*fetch\("https:\/\/openrouter\.ai\/api\/v1\/auth\/key"/)
@@ -765,7 +765,7 @@ test("settings key checks never park on Checking… — a failed load lands on a
   assert.ok((ajustes.match(/setLoadFailed\(true\)/g) || []).length >= 5)
   assert.ok((ajustes.match(/setLoadFailed\(false\)/g) || []).length >= 3)
   // Every key field receives the definite "failed" state instead of eternal null (18 provider fields + 3 service fields)
-  assert.equal((ajustes.match(/loadFailed \? "failed" : null/g) || []).length, 21)
+  assert.equal((ajustes.match(/loadFailed \? "failed" : null/g) || []).length, 22) // §278 Ollama
   // The field renders the failure honestly, and Remove appears only for a CONFIRMED active key
   assert.match(ajustes, /props\.configured === "failed" \? tx\("Could not check this key — close and reopen Settings to try again\."\)/)
   assert.match(ajustes, /props\.configured === true/)

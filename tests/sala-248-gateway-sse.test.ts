@@ -27,7 +27,7 @@ const SALA_IDS = ["meta","muse","deepseek","openai","anthropic","gemini","xai","
 test("§248 los 21 agentes tienen identidad Gateway; 19 nuevas", () => {
   for (const id of SALA_IDS) assert.ok(gatewayIdentityFor(id), id)
   assert.equal(gatewayIdentityFor("openai"), "chatgpt")
-  assert.equal(GATEWAY_NEW_IDENTITIES.length, 19)
+  assert.equal(GATEWAY_NEW_IDENTITIES.length, 20) // §278 Ollama
   assert.ok(!GATEWAY_NEW_IDENTITIES.includes("muse" as never))
 })
 
@@ -62,7 +62,8 @@ test("§248 instrucción/buzón/acuse/respuesta por agente", async () => {
 
 test("§248 migración registra 19 identidades con llave en Vault, sin valores", () => {
   const sql = readFileSync(new URL("../supabase/migrations/20261213200000_sala248_gateway_todos_sse.sql", import.meta.url), "utf8")
-  for (const id of GATEWAY_NEW_IDENTITIES) assert.ok(sql.includes("'" + id + "'"), id)
+  const sql278 = readFileSync(new URL("../supabase/migrations/20261216073000_sala278_ollama.sql", import.meta.url), "utf8")
+  for (const id of GATEWAY_NEW_IDENTITIES) assert.ok(sql.includes("'" + id + "'") || sql278.includes("'" + id + "'"), id)
   assert.ok(sql.includes("vault.create_secret"))
   assert.ok(sql.includes("gen_random_bytes"))
   assert.ok(!/copiloto_v7_\w+_agent_key'\s*,\s*'[0-9a-f]{32,}'/.test(sql))

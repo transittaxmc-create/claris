@@ -10,7 +10,7 @@ import { SALA_AGENT_IDENTITIES, salaIdentityPrompt, identityPromptFor } from "..
 
 test("§268 los 21 agentes tienen identidad propia nombre+proveedor", () => {
   const ids = Object.keys(SALA_AGENT_IDENTITIES)
-  assert.equal(ids.length, 21)
+  assert.equal(ids.length, 22) // §278 Ollama
   assert.equal(SALA_AGENT_IDENTITIES.groq.name, "Groq")
   assert.equal(SALA_AGENT_IDENTITIES.cohere.name, "Cohere")
   assert.equal(SALA_AGENT_IDENTITIES.anthropic.name, "Claude")

@@ -50,7 +50,7 @@ test("§242 Settings llave directa solo servidor + probe oficial", () => {
 
 test("§242 participante, FULL, SQL y health-check configurado+activo", () => {
   assert.match(threads, /"meta"/)
-  assert.match(threads, /participantIds\.length > 21/)
+  assert.match(threads, /participantIds\.length > 22/)
   assert.match(grants, /"netmind", "meta"/)
   assert.match(sql, /'meta','muse'/)
   assert.match(health, /body\.active !== true/)

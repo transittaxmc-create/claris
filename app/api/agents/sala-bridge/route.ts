@@ -34,7 +34,7 @@ export async function GET(req: Request) {
     .from("agent_messages")
     .select("id, sender_agent_id, recipient_agent_id, body, sent_at")
     .eq("sender_agent_id", "muse")
-    .in("recipient_agent_id", ["chatgpt", "muse", "meta", "deepseek", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]) // §248: instrucción Amani→cualquier agente visible en el hilo
+    .in("recipient_agent_id", ["chatgpt", "muse", "meta", "deepseek", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind", "ollama"]) // §248: instrucción Amani→cualquier agente visible en el hilo
     .order("sent_at", { ascending: false })
     .limit(100)
   if (readError) {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getBuiltInAgentKey, getCloudflareCredentials, resolveMetaRoutes, CLOUDFLARE_FREE_PACKAGE, COHERE_PACKAGE, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, type BuiltInAgentId } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCloudflareCredentials, getOllamaModel, resolveMetaRoutes, CLOUDFLARE_FREE_PACKAGE, COHERE_PACKAGE, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, type BuiltInAgentId } from "@/lib/crm/agent-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { executeFullTool } from "@/lib/crm/full-tool-executor"
 
@@ -98,6 +98,8 @@ export async function POST(req: Request) {
       const payload = await specialResult.clone().json().catch(() => ({}))
       return NextResponse.json({ ...payload, fullProof: proof }, { status: specialResult.status })
     }
+    // §278: Ollama prueba el modelo ELEGIDO por Miguel, no uno fijo.
+    if (provider === "ollama") ROUTES.ollama = { keyId: "ollama", endpoint: "https://ollama.com/v1", model: await getOllamaModel() }
     const route = ROUTES[provider]
     if (!route || !route.model) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "unsupported_provider", elapsedMs: 0 })
     const apiKey = await getBuiltInAgentKey(route.keyId)
@@ -110,7 +112,7 @@ export async function POST(req: Request) {
         body: JSON.stringify({ model: route.model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
       })
       const d: any = await r.json().catch(() => null)
-      return NextResponse.json({ provider, tested: true, ok: r.ok, route: provider, requestedModel: route.model, responseModel: typeof d?.model === "string" ? d.model : null, elapsedMs: Date.now() - started, fullProof: await fullProof(provider, body), ...(r.ok ? {} : { error: "HTTP " + r.status }) }, { status: r.ok ? 200 : 502 })
+      return NextResponse.json({ provider, tested: true, ok: r.ok, route: provider, requestedModel: route.model, responseModel: typeof d?.model === "string" ? d.model : null, elapsedMs: Date.now() - started, fullProof: await fullProof(provider, body), ...(r.ok ? {} : { error: r.status === 402 ? "HTTP 402 — Ollama needs usage credits or a subscription (the key itself is valid)" : "HTTP " + r.status }) }, { status: r.ok ? 200 : 502 })
     } catch {
       return NextResponse.json({ provider, tested: true, ok: false, route: provider, requestedModel: route.model, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 })
     }

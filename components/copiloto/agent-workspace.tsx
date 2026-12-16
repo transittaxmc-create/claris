@@ -15,7 +15,7 @@ import { buildHandoffPacket, buildSalaContextBlock, buildSalaMemo, handoffCardLi
 import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } from "@/lib/crm/sala-switches"
 import { filterHistorical, historicalRow, shouldBlankMain } from "@/lib/crm/sala-historical"
 
-type ProviderId = "meta" | "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind"
+type ProviderId = "meta" | "muse" | "deepseek" | "openai" | "anthropic" | "gemini" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "antigravity" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercel-gateway" | "netmind" | "ollama"
 type SpecialistId = ProviderId
 type AgentProvenance = { provider: string; modelName: string; issuedAt: number; signature: string }
 type ChatMessage = { id: string; role: "user" | "assistant" | "event"; content: string; time: string; channelAgentId?: ProviderId; agentId?: ProviderId; agentName?: string; provenance?: AgentProvenance; provenanceVerified?: boolean; eventStatus?: "started" | "completed" | "failed" | "info"; eventSource?: string; eventVerified?: boolean; at?: number; eventAgentId?: ProviderId; attachment?: { name: string; type: string; dataUrl: string } }
@@ -55,6 +55,7 @@ const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "requesty", name: "Requesty", description: "Free tier, 200 requests/day — Nemotron 3 Ultra, Gemma 4 31B and Nemotron 3.5 Lightning" },
   { id: "vercel-gateway", name: "Vercel AI Gateway", description: "$0 catalog models — Nemotron 3.5 Lightning Free, Flint v1.1 and Beam 1.0 Contributor" },
   { id: "netmind", name: "NetMind", description: "1,000 free signup credits — DeepSeek V4 Pro, DeepSeek V4.1 Flash and Qwen3.8 Max" },
+  { id: "ollama", name: "Ollama", description: "Ollama Cloud — DeepSeek V4.1 Flash 1214 by default; pick any Ollama model in Settings" },
 ]
 const AGENT_NAMES: Record<ProviderId, string> = {
   meta: "Meta",
@@ -78,6 +79,7 @@ const AGENT_NAMES: Record<ProviderId, string> = {
   requesty: "Requesty",
   "vercel-gateway": "Vercel AI Gateway",
   netmind: "NetMind",
+  ollama: "Ollama",
 }
 const LOCAL_ACTIVE_THREAD = "copiloto_agent_active_thread_v1"
 
@@ -123,6 +125,7 @@ const AGENT_COLORS: Record<ProviderId, string> = {
   requesty: "#FB7185",
   "vercel-gateway": "#FAFAFA",
   netmind: "#0EA5E9",
+  ollama: "#FFFFFF",
 }
 
 // §90: quota lights. A rule exists ONLY where a manual section
@@ -186,6 +189,7 @@ export const AGENT_KEY_LINKS: Record<ProviderId, string> = {
   requesty: "https://app.requesty.ai",
   "vercel-gateway": "https://vercel.com/dashboard",
   netmind: "https://power.netmind.ai",
+  ollama: "https://ollama.com/settings/keys",
 }
 const USAGE_KEY = "copiloto_agent_usage_v1"
 function usagePeriodKey(period: "day" | "month") {
@@ -345,7 +349,7 @@ function readLocalParticipants(id: string): SpecialistId[] {
     const parsed = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter((value): value is SpecialistId =>
-      value === "meta" || value === "muse" || value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity" || value === "siliconflow" || value === "mistral" || value === "cohere" || value === "pollinations" || value === "scaleway" || value === "alibaba" || value === "requesty" || value === "vercel-gateway" || value === "netmind"
+      value === "meta" || value === "muse" || value === "deepseek" || value === "openai" || value === "anthropic" || value === "gemini" || value === "xai" || value === "openrouter" || value === "zai" || value === "groq" || value === "cloudflare" || value === "antigravity" || value === "siliconflow" || value === "mistral" || value === "cohere" || value === "pollinations" || value === "scaleway" || value === "alibaba" || value === "requesty" || value === "vercel-gateway" || value === "netmind" || value === "ollama"
     )
   } catch { return [] }
 }
@@ -479,7 +483,7 @@ type SalaState = {
   autoSummary?: string
   autoSummaryAt?: string
 }
-const PROVIDER_IDS: ProviderId[] = ["meta", "muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind"]
+const PROVIDER_IDS: ProviderId[] = ["meta", "muse", "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "zai", "groq", "cloudflare", "antigravity", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercel-gateway", "netmind", "ollama"]
 function readSala(value: unknown): SalaState | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   const raw = value as Record<string, unknown>

@@ -100,9 +100,17 @@ import { crmSupabaseServer } from "@/lib/crm/supabase-server"
  * alias solo cubre el hueco, nunca lo pisa.
  */
 
-export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind" | "meta"
+export type BuiltInAgentId = "gemini" | "deepseek" | "anthropic" | "openai" | "xai" | "openrouter" | "zai" | "groq" | "cloudflare" | "siliconflow" | "mistral" | "cohere" | "pollinations" | "scaleway" | "alibaba" | "requesty" | "vercelGateway" | "netmind" | "meta" | "ollama"
 
-export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind", "meta"]
+export const BUILT_IN_AGENT_IDS: BuiltInAgentId[] = ["gemini", "deepseek", "anthropic", "openai", "xai", "openrouter", "zai", "groq", "cloudflare", "siliconflow", "mistral", "cohere", "pollinations", "scaleway", "alibaba", "requesty", "vercelGateway", "netmind", "meta", "ollama"]
+
+/** §278 Ollama Cloud (Miguel, 2026-12-16): modelo por defecto, el
+ *  nuevo DeepSeek V4.1 Flash 1214. Nombre DIRECTO de ollama.com
+ *  (verificado en docs.ollama.com/cloud/models y en la lista viva
+ *  /api/tags con la llave de Miguel: 28 modelos); el sufijo -cloud
+ *  es solo para la app/CLI local, nunca para la API directa. */
+export const OLLAMA_DEFAULT_MODEL = "deepseek-v4.1-flash:1214"
+export const OLLAMA_DEFAULT_MODEL_NAME = "DeepSeek V4.1 Flash 1214"
 
 /** §242 Meta en Sala por DOS rutas, un solo agente visible `meta`:
  * directo Meta Model API manda si hay llave Meta; si no, la llave
@@ -385,13 +393,17 @@ export type AgentConfig = {
    *  la llave se quita. La falta de fondos se MUESTRA, nunca bloquea
    *  el guardado de una llave válida. */
   keyWarnings?: Partial<Record<BuiltInAgentId, "no_credits">>
+  /** §278: modelo de Ollama Cloud elegido por Miguel en Settings;
+   *  persiste en su cuenta como las demás preferencias de agente.
+   *  Ausente = OLLAMA_DEFAULT_MODEL. */
+  ollamaModel?: string
 }
 
 const EMPTY: AgentConfig = { keys: {}, custom: [] }
 
 function sanitize(raw: unknown): AgentConfig {
   if (!raw || typeof raw !== "object") return EMPTY
-  const cfg = raw as { keys?: unknown; custom?: unknown; cloudflareAccountId?: unknown; keyWarnings?: unknown }
+  const cfg = raw as { keys?: unknown; custom?: unknown; cloudflareAccountId?: unknown; keyWarnings?: unknown; ollamaModel?: unknown }
   const keys: AgentConfig["keys"] = {}
   if (cfg.keys && typeof cfg.keys === "object") {
     for (const id of BUILT_IN_AGENT_IDS) {
@@ -432,6 +444,9 @@ function sanitize(raw: unknown): AgentConfig {
       ? { cloudflareAccountId: cfg.cloudflareAccountId.trim() }
       : {}),
     ...(Object.keys(keyWarnings).length ? { keyWarnings } : {}),
+    ...(typeof cfg.ollamaModel === "string" && cfg.ollamaModel.trim() && cfg.ollamaModel.trim().length <= 80 && !/\s/.test(cfg.ollamaModel.trim())
+      ? { ollamaModel: cfg.ollamaModel.trim() }
+      : {}),
   }
 }
 
@@ -470,6 +485,7 @@ export const CUSTOM_NAME_ALIASES: Record<string, BuiltInAgentId> = {
   vercelgateway: "vercelGateway",
   netmind: "netmind",
   meta: "meta",
+  ollama: "ollama",
 }
 
 /** El proveedor integrado al que apunta el nombre de un agente
@@ -528,6 +544,7 @@ const ENV_FALLBACK: Record<BuiltInAgentId, () => string> = {
   vercelGateway: () => (process.env.VERCEL_AI_GATEWAY_API_KEY || "").trim(),
   netmind: () => (process.env.NETMIND_API_KEY || "").trim(),
   meta: () => (process.env.MODEL_API_KEY || process.env.META_API_KEY || "").trim(),
+  ollama: () => (process.env.OLLAMA_API_KEY || "").trim(),
 }
 
 /** La llave vigente de un agente integrado: el campo propio de
@@ -638,6 +655,13 @@ export async function readAgentBrief(): Promise<AgentBrief> {
   }
 }
 
+/** §278: modelo de Ollama vigente (el elegido por Miguel o el
+ *  defecto). La Sala y Test active agents leen SOLO de aquí. */
+export async function getOllamaModel(): Promise<string> {
+  const cfg = await readAgentConfig()
+  return cfg.ollamaModel || OLLAMA_DEFAULT_MODEL
+}
+
 export async function getCustomAgent(id: string): Promise<CustomAgent | null> {
   const cfg = await readAgentConfig()
   return cfg.custom.find((a) => a.id === id) || null
@@ -674,6 +698,8 @@ export type AgentsStatus = {
   vercelGateway: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
   netmind: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits" }
   meta: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits"; route: MetaRoute | null; model: string | null }
+  /** §278: Ollama + el modelo elegido (o el defecto) para Settings. */
+  ollama: { configured: boolean; source: "settings" | "env" | null; warning?: "no_credits"; model: string }
   custom: Array<{ id: string; name: string; model?: string; endpoint?: string; configured: boolean }>
 }
 
@@ -740,6 +766,7 @@ export async function getAgentsStatus(): Promise<AgentsStatus> {
     vercelGateway: st("vercelGateway"),
     netmind: st("netmind"),
     meta,
+    ollama: { ...st("ollama"), model: cfg.ollamaModel || OLLAMA_DEFAULT_MODEL },
     custom: cfg.custom.map((a) => ({
       id: a.id,
       name: a.name,

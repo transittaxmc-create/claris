@@ -34,10 +34,11 @@ export const SALA_AGENT_IDENTITIES: Record<string, { name: string; provider: str
   "vercel-gateway": { name: "Vercel AI Gateway", provider: "Vercel AI Gateway" },
   netmind: { name: "NetMind", provider: "NetMind" },
   meta: { name: "Meta", provider: "Meta" },
+  ollama: { name: "Ollama", provider: "Ollama Cloud" },
 }
 
 const OTHER_AGENTS =
-  "Amani, DeepSeek, ChatGPT, Claude, Gemini, Grok, OpenRouter, Z.AI, Groq, Cloudflare, Antigravity, SiliconFlow, Mistral, Cohere, Pollinations, Scaleway, Alibaba, Requesty, Vercel AI Gateway, NetMind or Meta"
+  "Amani, DeepSeek, ChatGPT, Claude, Gemini, Grok, OpenRouter, Z.AI, Groq, Cloudflare, Antigravity, SiliconFlow, Mistral, Cohere, Pollinations, Scaleway, Alibaba, Requesty, Vercel AI Gateway, NetMind, Meta or Ollama"
 
 /** Bloque de identidad que se adjunta al system prompt de CADA agente. */
 export function identityPromptFor(name: string, provider: string): string {
