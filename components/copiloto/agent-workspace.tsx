@@ -125,7 +125,7 @@ const AGENT_COLORS: Record<ProviderId, string> = {
   requesty: "#FB7185",
   "vercel-gateway": "#FAFAFA",
   netmind: "#0EA5E9",
-  ollama: "#FFFFFF",
+  ollama: "#334155", // §278B: visible como los demás (antes blanco sobre blanco)
 }
 
 // §90: quota lights. A rule exists ONLY where a manual section
@@ -1514,7 +1514,7 @@ export function AgentWorkspace() {
   }, [accessOpen])
   const masterBusyRef = useRef(false)
   // §259 (Miguel 2026-12-14 07:14 EST): el maestro de arriba apaga o
-  // enciende TODOS los switches de una vez — ACTIVATE y FULL de los 21
+  // enciende TODOS los switches de una vez — ACTIVATE y FULL de todos
   // agentes + acceso a llaves — para no ir uno a uno. Antes solo tocaba
   // el acceso a llaves y por eso «no estaba trabajando» como maestro.
   const toggleMasterAll = async () => {
@@ -1525,7 +1525,7 @@ export function AgentWorkspace() {
     const rosterNow = threadFilter === "all" ? participantsRef.current : (teamContextRef.current?.participants || [])
     const allOn = services?.accessEnabled === true && PROVIDER_IDS.every((id) => rosterNow.includes(id)) && PROVIDER_IDS.every((id) => fullOn(id))
     const enabled = !allOn
-    setNotice("Master " + (enabled ? "TURNING ON" : "TURNING OFF") + " all: ACTIVATE + FULL for the 21 agents…")
+    setNotice("Master " + (enabled ? "TURNING ON" : "TURNING OFF") + " all: ACTIVATE + FULL for the " + PROVIDER_IDS.length + " agents…")
     try {
       const svc = await fetch("/api/crm/settings/service-keys", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ access: enabled }), signal: AbortSignal.timeout(15000) })
       if (!svc.ok) throw new Error("service_keys")
@@ -1552,8 +1552,8 @@ export function AgentWorkspace() {
       const verified = await check.json().catch(() => null)
       if (check.ok && verified) setServices(verified)
       setNotice(enabled
-        ? "Master ON: ACTIVATE + FULL for the 21 agents ON and key access ON — saved on the server."
-        : "Master OFF: ACTIVATE + FULL for the 21 agents OFF and key access OFF — saved on the server.")
+        ? "Master ON: ACTIVATE + FULL for the " + PROVIDER_IDS.length + " agents ON and key access ON — saved on the server."
+        : "Master OFF: ACTIVATE + FULL for the " + PROVIDER_IDS.length + " agents OFF and key access OFF — saved on the server.")
     } catch {
       setNotice("The master could not be saved completely. Check your connection and tap it again; no switch is reported changed without saving.")
     } finally { masterBusyRef.current = false }
@@ -3070,7 +3070,7 @@ export function AgentWorkspace() {
               </div>
               <p className="px-2 pb-2 text-[14px] leading-4 text-slate-500"><strong>Turn on 1, 2 or 3 agents</strong> with ACTIVATE and they talk in this same chat, each with its own box and signed reply. <strong>ACTIVATE</strong> = participates and gives its opinion. <strong>PERMISSIONS FULL</strong> = real server tools under your instruction: registry, search/read repo, modify files (branch+PR, or direct to main), compile via CI, push to main/deploy only when you authorize publishing, Vercel/Supabase operative. Opinion only without FULL: it does not touch code. Tap a name (Chat) to open its own conversation.</p>
               <div className={"mb-2 flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 " + (services?.accessEnabled ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900")}>
-                <span className="text-[15px] font-bold">Master — all switches: {services?.accessEnabled ? "key access ON" : "key access OFF"}. Turning off switches off ACTIVATE + FULL for all 21; turning on opens them all.</span>
+                <span className="text-[15px] font-bold">Master — all switches: {services?.accessEnabled ? "key access ON" : "key access OFF"}. Turning off switches off ACTIVATE + FULL for all {PROVIDER_IDS.length}; turning on opens them all.</span>
                 <button type="button" onClick={() => void toggleMasterAll()} className="min-h-10 shrink-0 rounded-full bg-[#173B63] px-4 text-[15px] font-bold text-white">{services?.accessEnabled ? "Turn all off" : "Turn all on"}</button>
               </div>
               <button type="button" onClick={() => void probeActiveAgents()} disabled={probing} className="mb-2 min-h-10 w-full rounded-full border border-slate-300 px-4 text-[15px] font-bold text-slate-700 disabled:opacity-50">{probing ? "Testing active agents…" : "Test active agents (real ms + model)"}</button>

@@ -89,6 +89,19 @@ export async function POST(req: Request) {
     if (!saved) return NextResponse.json({ error: "permission_save_failed" }, { status: 503 })
     return NextResponse.json({ permission: { agent_id: agentIds[0], enabled: body.enabled }, permissions: salaFullSwitchRows(Object.fromEntries(agentIds.map((id) => [id, { enabled: body.enabled, at: new Date().toISOString() }]))), bulk: agentIds.length })
   }
+  // §278B (Miguel 2026-12-16 08:03 EST: «make sure the switch work
+  // properly»): el toque FULL se guarda PRIMERO en el servidor
+  // (vehicle.salaFullSwitches, §259). Antes, si el agente no era
+  // participante del hilo (Ollama, agente 22, sin el SQL corrido),
+  // el update de participant_ids moría en el check viejo y el
+  // switch se revertía sin guardar nada. Ahora el check viejo
+  // nunca bloquea el switch: la decisión de Miguel ya quedó
+  // guardada y el ejecutor FULL la respeta igual que la tabla.
+  const vehicleSaved = toolKey === "full.access" ? await writeFullSwitches({ [agentId]: body.enabled as boolean }) : false
+  const serverSavedReply = () => {
+    const rows = salaFullSwitchRows({ [agentId]: { enabled: body.enabled, at: new Date().toISOString() } })
+    return NextResponse.json({ permission: rows[0], permissions: rows, legacyFallback: true, serverSaved: true })
+  }
   let { data: thread } = await auth.supabase.from("agent_threads")
     .select("id,participant_ids,topic_memory").eq("id", threadId).eq("user_id", auth.userId).maybeSingle()
   const parentId = (thread?.topic_memory as Record<string, unknown> | null)?.parentThreadId
@@ -108,6 +121,7 @@ export async function POST(req: Request) {
       messages: [],
     }).select("id,participant_ids,topic_memory").single()
     if (createError || !created) {
+      if (vehicleSaved) return serverSavedReply()
       console.error("[agent-tool-permissions] topic bootstrap failed:", createError?.code || createError?.message)
       return sqlPending(createError) || NextResponse.json({ error: "topic_not_available" }, { status: 503 })
     }
@@ -120,6 +134,7 @@ export async function POST(req: Request) {
       .eq("id", grantThreadId).eq("user_id", auth.userId)
       .select("id,participant_ids,topic_memory").single()
     if (updateThreadError || !updatedThread) {
+      if (vehicleSaved) return serverSavedReply()
       return sqlPending(updateThreadError) || NextResponse.json({ error: "agent_not_a_thread_participant" }, { status: 403 })
     }
     thread = updatedThread
@@ -139,7 +154,6 @@ export async function POST(req: Request) {
     })),
     { onConflict: "thread_id,agent_id,tool_key" },
   ).select("agent_id,tool_key,access_level,enabled,approval_required")
-  const vehicleSaved = toolKey === "full.access" ? await writeFullSwitches({ [agentId]: body.enabled as boolean }) : false
   let { data, error } = await writeGrants(toolKeys)
   let legacyFallback = false
   if (error) {
@@ -157,8 +171,7 @@ export async function POST(req: Request) {
   if ((error || !data || data.length !== expected) && vehicleSaved) {
     // §259: la tabla rechazó (check viejo de producción) pero el toque
     // quedó guardado en el servidor y el ejecutor lo respeta: FULL real.
-    const rows = salaFullSwitchRows({ [agentId]: { enabled: body.enabled, at: new Date().toISOString() } })
-    return NextResponse.json({ permission: rows[0], permissions: rows, legacyFallback: true, serverSaved: true })
+    return serverSavedReply()
   }
   if (error || !data || data.length !== expected) {
     console.error("[agent-tool-permissions] write failed:", error?.code || error?.message || "no row returned")
