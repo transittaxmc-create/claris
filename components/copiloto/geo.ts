@@ -166,10 +166,37 @@ function getPosition(): Promise<GeolocationPosition> {
 }
 
 async function reverseGeocode(lat: number, lng: number): Promise<any> {
-  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&addressdetails=1&namedetails=1`
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&addressdetails=1&namedetails=1&zoom=18`
   const res = await fetch(url, { headers: { Accept: "application/json" } })
   if (!res.ok) throw new Error("Couldn't resolve the address")
   return res.json()
+}
+
+// §285 (Miguel, 2026-12-16 22:25 EST): on an Interstate outside city
+// limits Nominatim often returns only county+state (Henderson/Middleburg
+// NC: "Vance County, NC", no town) and TODAY printed just "NC". The
+// municipality/locality for that exact point comes from a second
+// reverse-geocode (BigDataCloud client API, no key); it is accepted only
+// when its state code agrees with Nominatim's, so a town is never
+// invented or borrowed from across a state line. Works in every state;
+// rural points with no locality keep the state-only label.
+export async function localityFallback(
+  lat: number,
+  lng: number,
+  expectedStateCode: string,
+): Promise<string> {
+  try {
+    const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`
+    const res = await fetch(url, { headers: { Accept: "application/json" } })
+    if (!res.ok) return ""
+    const data: any = await res.json()
+    const code = String(data?.principalSubdivisionCode ?? "").match(/^US-([A-Z]{2})$/i)?.[1]?.toUpperCase() ?? ""
+    if (!code || (expectedStateCode && code !== expectedStateCode)) return ""
+    if (String(data?.countryCode ?? "").toUpperCase() !== "US") return ""
+    return String(data?.city ?? data?.locality ?? "").trim()
+  } catch {
+    return ""
+  }
 }
 
 // Se exporta con nombre de test para poder cubrir all sus ramas en
@@ -282,7 +309,9 @@ function unavailableHeaderPlace(accuracy: number, stale: boolean): HeaderPlace {
   }
 }
 
-const HEADER_PLACE_KEY = "claris_header_place"
+// §285: key bumped so a pre-fix cached label (e.g. "I-185 South · NC")
+// can never paint again; only labels built by current code are read.
+const HEADER_PLACE_KEY = "claris_header_place_v285"
 // §281 (Miguel, 2026-12-16): while driving, a ten-minute-old header can name
 // the wrong highway/town. Two minutes is only an instant-open cache; the
 // live poll below replaces it with a fresh GPS fix every 20 seconds.
@@ -415,6 +444,26 @@ export function formatHeaderPlace(
   const stateCode = stateCodeOf(a)
   const neighborhood = String(a.neighbourhood ?? a.city_district ?? a.suburb ?? "")
   const route = routeLabelOf(data, road)
+  // §285 (Miguel, 2026-12-16 22:28 EST: "otra vez dice I-185 South en
+  // North Carolina"): a 3-digit auxiliary Interstate (I-185) is never
+  // printed when the road itself names its 2-digit parent (Interstate
+  // 85) or when the state is not the auxiliary's state. I-185 exists
+  // only in Georgia; in NC the road is I-85. General rule, every state:
+  // parent named in the road wins; known aux/state mismatch falls back
+  // to the parent route instead of painting an impossible highway.
+  const AUX_INTERSTATE_STATE: Record<string, string> = { "I-185": "GA" }
+  if (route.label && !route.concurrency) {
+    const aux = route.label.match(/^I-(\d)(\d{2})$/)
+    if (aux) {
+      const parent = `I-${Number(aux[2])}`
+      const roadNamesParent = new RegExp(`\\b(?:Interstate|I)[\\s-]?${Number(aux[2])}\\b`, "i").test(road)
+      const wrongState = AUX_INTERSTATE_STATE[route.label] && stateCode && AUX_INTERSTATE_STATE[route.label] !== stateCode
+      if (roadNamesParent || wrongState) {
+        route.label = parent
+        route.routeNumber = Number(aux[2])
+      }
+    }
+  }
   const place = [town, stateCode].filter(Boolean).join(", ")
 
   let label: string
@@ -496,7 +545,18 @@ export async function refreshHeaderPlace(opts?: { fresh?: boolean }): Promise<He
     }
 
     const { icon } = classify(data)
-    const formatted = formatHeaderPlace(data, heading, speed)
+    let formatted = formatHeaderPlace(data, heading, speed)
+    // §285: no town from Nominatim (county+state only) => confirmed
+    // locality for this exact point, same-state validated. The 20 s
+    // fresh poll re-runs this, so crossing into a new town updates the
+    // label automatically; the old town is never kept.
+    if (!formatted.town && formatted.stateCode) {
+      const locality = await localityFallback(lat, lng, formatted.stateCode)
+      if (locality && headerFixIsTrustworthy(pos.timestamp, accuracy)) {
+        data.address = { ...(data.address ?? {}), town: locality }
+        formatted = formatHeaderPlace(data, heading, speed)
+      }
+    }
     if (!formatted.label) return unavailableHeaderPlace(accuracy ?? 0, false)
 
     const place: HeaderPlace = {

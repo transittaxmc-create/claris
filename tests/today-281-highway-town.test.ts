@@ -143,3 +143,37 @@ test("§283 accurate: fix viejo/impreciso no nombra pueblo; concurrencia sin dir
   assert.ok(geo.includes("GPS stale · location unavailable"))
   assert.ok(geo.includes("savedAt: new Date(pos.timestamp).toISOString()"))
 })
+
+test("§285 ciudad en todos los estados y rural sin ciudad; I-185 nunca en NC", () => {
+  for (const [town, state, iso, expected] of [
+    ["South Hill", "Virginia", "US-VA", "I-85 South · South Hill, VA"],
+    ["Middleburg", "North Carolina", "US-NC", "I-85 South · Middleburg, NC"],
+    ["Greenville", "South Carolina", "US-SC", "I-85 South · Greenville, SC"],
+    ["Columbus", "Georgia", "US-GA", "I-185 South · Columbus, GA"],
+  ] as const) {
+    const ref = iso === "US-GA" ? "I 185" : "I 85"
+    const p = formatHeaderPlace({ namedetails: { ref }, address: { road: `Interstate ${ref.slice(2)}`, town, state, "ISO3166-2-lvl4": iso } }, 225, 30)
+    assert.equal(p.label, expected)
+  }
+  // Defecto vivo 22:28 EST: ref I-185 con estado NC => I-85 + ciudad + NC
+  const wrong = formatHeaderPlace(
+    { namedetails: { ref: "I 185" }, address: { road: "Interstate 85", town: "Middleburg", state: "North Carolina", "ISO3166-2-lvl4": "US-NC" } },
+    225, 30,
+  )
+  assert.equal(wrong.label, "I-85 South · Middleburg, NC")
+  const wrong2 = formatHeaderPlace(
+    { namedetails: { ref: "I 185" }, address: { town: "Henderson", state: "North Carolina", "ISO3166-2-lvl4": "US-NC" } },
+    225, 30,
+  )
+  assert.equal(wrong2.label, "I-85 South · Henderson, NC")
+  // Rural sin localidad confirmada: solo estado, nada inventado
+  const rural = formatHeaderPlace(
+    { namedetails: { ref: "I 85" }, address: { road: "Interstate 85", county: "Vance County", state: "North Carolina", "ISO3166-2-lvl4": "US-NC" } },
+    225, 30,
+  )
+  assert.equal(rural.label, "I-85 South · NC")
+  const geo = read("../components/copiloto/geo.ts")
+  assert.ok(geo.includes("localityFallback"), "ciudad confirmada cuando Nominatim solo da condado")
+  assert.ok(geo.includes("claris_header_place_v285"), "caché vieja I-185 no se pinta")
+  assert.ok(geo.includes("code !== expectedStateCode"), "localidad solo si el estado coincide")
+})
