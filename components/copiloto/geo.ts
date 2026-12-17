@@ -249,22 +249,54 @@ export type HeaderPlace = {
   icon: string
   accuracy: number
   savedAt: string // ISO
+  /** §283: true when the fix is too old/imprecise to name a town. */
+  stale?: boolean
+}
+
+// §283 (Miguel, 2026-12-16 22:09 EST, "hay que hacerlo bien accurate"):
+// a fix older than 10 s or worse than ±100 m never names a highway, town
+// or state. At highway speed 10 s is already ~300 m; ±100 m can put the
+// phone on the wrong carriageway or across a town/state line.
+export const HEADER_GPS_MAX_AGE_MS = 10_000
+export const HEADER_GPS_MAX_ACCURACY_M = 100
+
+export function headerFixIsTrustworthy(
+  fixTimestampMs: number,
+  accuracyM: number | null | undefined,
+  nowMs: number = Date.now(),
+): boolean {
+  if (!Number.isFinite(fixTimestampMs) || fixTimestampMs <= 0) return false
+  const age = nowMs - fixTimestampMs
+  if (age < -5_000 || age > HEADER_GPS_MAX_AGE_MS) return false
+  if (accuracyM == null || !Number.isFinite(accuracyM) || accuracyM > HEADER_GPS_MAX_ACCURACY_M) return false
+  return true
+}
+
+function unavailableHeaderPlace(accuracy: number, stale: boolean): HeaderPlace {
+  return {
+    street: "", city: "", town: "", stateCode: "",
+    label: stale ? "GPS stale · location unavailable" : "Location unavailable",
+    neighborhood: "", address: "", icon: "🛣️",
+    accuracy: Math.round((accuracy ?? 0) * 10) / 10,
+    savedAt: new Date().toISOString(), stale,
+  }
 }
 
 const HEADER_PLACE_KEY = "claris_header_place"
 // §281 (Miguel, 2026-12-16): while driving, a ten-minute-old header can name
 // the wrong highway/town. Two minutes is only an instant-open cache; the
 // live poll below replaces it with a fresh GPS fix every 20 seconds.
-const HEADER_PLACE_TTL_MS = 2 * 60 * 1000
+const HEADER_PLACE_TTL_MS = 30 * 1000
 
-// Lee el último lugar cacheado. Caduca a los 2 minutos. Old cache entries
+// Lee el último lugar cacheado. Caduca a los 30 segundos (§283: a 70 mph
+// dos minutos son casi 4 km, otro pueblo). Old cache entries
 // without the §281 label are ignored instead of painting an ambiguous road.
 export function loadHeaderPlace(): HeaderPlace | null {
   try {
     const raw = localStorage.getItem(HEADER_PLACE_KEY)
     if (!raw) return null
     const p = JSON.parse(raw) as HeaderPlace
-    if (!p || !p.label || (!p.street && !p.city)) return null
+    if (!p || !p.label || p.stale || (!p.street && !p.city)) return null
     const saved = new Date(p.savedAt).getTime()
     if (!Number.isFinite(saved) || Date.now() - saved > HEADER_PLACE_TTL_MS) return null
     return p
@@ -307,14 +339,16 @@ function normalizeRouteRef(raw: string): string {
   return ""
 }
 
-function routeLabelOf(data: any, road: string): { label: string; routeNumber: number | null; explicitDirection: string } {
+function routeLabelOf(data: any, road: string): { label: string; routeNumber: number | null; explicitDirection: string; concurrency: boolean } {
   const named = data?.namedetails ?? {}
   const refs = [named.ref, data?.extratags?.ref]
     .flatMap((value) => String(value ?? "").split(";"))
     .map(normalizeRouteRef)
     .filter(Boolean)
-  // On a concurrency, the Interstate is the road Miguel needs to recognize.
-  const ref = refs.find((value) => value.startsWith("I-")) ?? refs[0] ?? ""
+  // §283: on a concurrency (I-85/I-40 at Greensboro, I-85/I-75 at Atlanta)
+  // print every Interstate ref instead of silently picking one road.
+  const interstates = [...new Set(refs.filter((value) => value.startsWith("I-")))]
+  const ref = interstates.length ? interstates.join("/") : (refs[0] ?? "")
   const roadText = `${road} ${String(data?.name ?? "")}`.trim()
   const explicitDirection = /\bsouthbound\b/i.test(roadText)
     ? "South"
@@ -332,7 +366,8 @@ function routeLabelOf(data: any, road: string): { label: string; routeNumber: nu
   )
   const label = ref || fromRoad
   const number = label.match(/-(\d+)/)?.[1]
-  return { label, routeNumber: number ? Number(number) : null, explicitDirection }
+  // Signed direction is only unambiguous on a single route.
+  return { label, routeNumber: interstates.length === 1 && number ? Number(number) : null, explicitDirection, concurrency: interstates.length > 1 }
 }
 
 function directionOf(routeNumber: number | null, heading: number | null, speed: number | null): string {
@@ -384,7 +419,9 @@ export function formatHeaderPlace(
 
   let label: string
   if (route.label) {
-    const direction = route.explicitDirection || directionOf(route.routeNumber, heading, speed)
+    // §283: real heading while moving wins over the matched segment's
+    // "southbound" name (Nominatim can match the opposite carriageway).
+    const direction = route.concurrency ? "" : directionOf(route.routeNumber, heading, speed) || route.explicitDirection
     label = [`${route.label}${direction ? ` ${direction}` : ""}`, place].filter(Boolean).join(" · ")
   } else {
     const local = neighborhood && neighborhood !== street && neighborhood !== town ? neighborhood : street
@@ -440,23 +477,36 @@ export async function refreshHeaderPlace(opts?: { fresh?: boolean }): Promise<He
     const pos = opts?.fresh ? await getPositionFresh() : await getPositionCached()
     const { latitude: lat, longitude: lng, accuracy = 0, heading = null, speed = null } = pos.coords
 
+    // §283 accuracy guard: old/imprecise fix => mark stale, hide town/state.
+    if (!headerFixIsTrustworthy(pos.timestamp, accuracy)) {
+      return unavailableHeaderPlace(accuracy ?? 0, true)
+    }
+
     let data: any = {}
     try {
       data = await reverseGeocode(lat, lng)
     } catch {
-      data = {}
+      // Lookup failed: never keep painting the previous town.
+      return unavailableHeaderPlace(accuracy ?? 0, false)
+    }
+    // The reverse lookup itself can take seconds at highway speed; if the
+    // fix aged past the guard while waiting, do not name that town now.
+    if (!headerFixIsTrustworthy(pos.timestamp, accuracy)) {
+      return unavailableHeaderPlace(accuracy ?? 0, true)
     }
 
     const { icon } = classify(data)
     const formatted = formatHeaderPlace(data, heading, speed)
-    if (!formatted.label) return null
+    if (!formatted.label) return unavailableHeaderPlace(accuracy ?? 0, false)
 
     const place: HeaderPlace = {
       ...formatted,
       address: data?.display_name ?? formatted.label,
       icon,
       accuracy: Math.round((accuracy ?? 0) * 10) / 10,
-      savedAt: new Date().toISOString(),
+      // §283: savedAt is the FIX time, not "now" — staleness math in the
+      // header must measure the age of the position, not of the paint.
+      savedAt: new Date(pos.timestamp).toISOString(),
     }
     try {
       localStorage.setItem(HEADER_PLACE_KEY, JSON.stringify(place))
@@ -465,6 +515,6 @@ export async function refreshHeaderPlace(opts?: { fresh?: boolean }): Promise<He
     }
     return place
   } catch {
-    return null
+    return unavailableHeaderPlace(0, true)
   }
 }

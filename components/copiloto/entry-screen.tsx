@@ -675,7 +675,9 @@ export function EntryScreen({
       try {
         const p = await refreshHeaderPlace({ fresh: true })
         if (alive && p) {
-          setPlace((prev) => (prev && prev.label === p.label ? prev : p))
+          // §283: always take the new fix (its savedAt is the fix time);
+          // keeping the previous object froze the staleness clock.
+          setPlace(p)
         } else if (alive) {
           // §281: never keep naming a highway/town from an old fix. If the
           // live GPS/reverse lookup fails for over 90 seconds, clear it.

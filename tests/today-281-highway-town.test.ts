@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { readFileSync } from "node:fs"
-import { formatHeaderPlace } from "../components/copiloto/geo.ts"
+import { formatHeaderPlace, headerFixIsTrustworthy } from "../components/copiloto/geo.ts"
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8")
 
@@ -112,10 +112,34 @@ test("§281 TODAY se actualiza solo, limpia fijadas viejas y letra un poco más 
 
   const geo = read("../components/copiloto/geo.ts")
   assert.ok(geo.includes("heading = null, speed = null"), "dirección desde GPS real")
-  assert.ok(geo.includes("HEADER_PLACE_TTL_MS = 2 * 60 * 1000"))
+  assert.ok(geo.includes("HEADER_PLACE_TTL_MS = 30 * 1000"))
   assert.ok(geo.includes("!p.label"), "caché viejo ambiguo no se pinta")
 
   const css = read("../app/globals.css")
   assert.ok(css.includes(".today-fit { zoom: 1.03; }"))
   assert.ok(css.includes(".today-fit { zoom: 0.94; }"))
+})
+
+test("§283 accurate: fix viejo/impreciso no nombra pueblo; concurrencia sin dirección inventada", () => {
+  const now = 1_800_000_000_000
+  assert.equal(headerFixIsTrustworthy(now - 2_000, 12, now), true)
+  assert.equal(headerFixIsTrustworthy(now - 11_000, 12, now), false)
+  assert.equal(headerFixIsTrustworthy(now - 1_000, 150, now), false)
+  assert.equal(headerFixIsTrustworthy(now - 1_000, null, now), false)
+
+  const greensboro = formatHeaderPlace(
+    { namedetails: { ref: "I 85;I 40" }, address: { town: "Greensboro", state: "North Carolina", "ISO3166-2-lvl4": "US-NC" } },
+    90, 30,
+  )
+  assert.equal(greensboro.label, "I-85/I-40 · Greensboro, NC")
+
+  const columbus = formatHeaderPlace(
+    { namedetails: { ref: "I 185" }, address: { town: "Columbus", state: "Georgia", "ISO3166-2-lvl4": "US-GA" } },
+    180, 30,
+  )
+  assert.equal(columbus.label, "I-185 South · Columbus, GA")
+
+  const geo = read("../components/copiloto/geo.ts")
+  assert.ok(geo.includes("GPS stale · location unavailable"))
+  assert.ok(geo.includes("savedAt: new Date(pos.timestamp).toISOString()"))
 })
