@@ -564,8 +564,11 @@ body {
    455px de contenido) y la hoja de Settings enseñaba 630px vs
    792px. MISMO diseño, mismos elementos y orden: en pantallas
    bajas TODAY se escala un pelo para caber entero sin scroll y
-   las hojas usan el alto completo. En el iPhone (956px) esta
-   regla no se activa: se ve exactamente como antes. */
+   las hojas usan el alto completo.
+   §281 (Miguel, 2026-12-16 21:45 EST): la letra de TODAY un poquito
+   más grande. Solo escala: 1.03 en pantallas altas y 0.94 (antes
+   0.92) en pantallas bajas; ningún elemento cambia de sitio. */
+.today-fit { zoom: 1.03; }
 @media (max-height: 850px) and (max-width: 480px) {
-  .today-fit { zoom: 0.92; }
+  .today-fit { zoom: 0.94; }
 }

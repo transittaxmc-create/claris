@@ -1,0 +1,121 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { readFileSync } from "node:fs"
+import { formatHeaderPlace } from "../components/copiloto/geo.ts"
+
+const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8")
+
+test("§281 Miguel en Virginia: I-85 South con town y estado abreviado, nunca I-185", () => {
+  const place = formatHeaderPlace(
+    {
+      class: "highway",
+      type: "motorway",
+      name: "Interstate 85",
+      namedetails: { name: "Interstate 85", ref: "I 85" },
+      address: {
+        road: "Interstate 85",
+        town: "South Hill",
+        county: "Mecklenburg County",
+        state: "Virginia",
+        "ISO3166-2-lvl4": "US-VA",
+        country_code: "us",
+      },
+    },
+    225, // suroeste, el rumbo real de I-85 South
+    30,
+  )
+  assert.equal(place.label, "I-85 South · South Hill, VA")
+  assert.equal(place.town, "South Hill")
+  assert.equal(place.stateCode, "VA")
+})
+
+test("§281 estados de la ruta abreviados: NC, SC y GA", () => {
+  for (const [town, state, iso, expected] of [
+    ["Mebane", "North Carolina", "US-NC", "I-85 South · Mebane, NC"],
+    ["Fair Play", "South Carolina", "US-SC", "I-85 South · Fair Play, SC"],
+    ["Hogansville", "Georgia", "US-GA", "I-85 South · Hogansville, GA"],
+  ] as const) {
+    const place = formatHeaderPlace(
+      {
+        namedetails: { ref: "I 85" },
+        address: { road: "Interstate 85", town, state, "ISO3166-2-lvl4": iso },
+      },
+      225,
+      30,
+    )
+    assert.equal(place.label, expected)
+  }
+})
+
+test("§281 sin town confirmado no inventa pueblo; sin movimiento no inventa dirección", () => {
+  const rural = formatHeaderPlace(
+    {
+      namedetails: { ref: "I 85" },
+      address: {
+        road: "Interstate 85",
+        county: "Brunswick County",
+        state: "Virginia",
+        "ISO3166-2-lvl4": "US-VA",
+      },
+    },
+    225,
+    30,
+  )
+  assert.equal(rural.label, "I-85 South · VA")
+  assert.equal(rural.town, "")
+
+  const stopped = formatHeaderPlace(
+    {
+      namedetails: { ref: "I 85" },
+      address: { road: "Interstate 85", town: "Alberta", state: "Virginia", "ISO3166-2-lvl4": "US-VA" },
+    },
+    225,
+    0,
+  )
+  assert.equal(stopped.label, "I-85 · Alberta, VA")
+})
+
+test("§281 concurrencia prefiere Interstate y calle normal conserva town, ST", () => {
+  const concurrent = formatHeaderPlace(
+    {
+      namedetails: { ref: "US 58;I 85" },
+      address: { road: "Interstate 85", town: "South Hill", state: "Virginia", "ISO3166-2-lvl4": "US-VA" },
+    },
+    225,
+    30,
+  )
+  assert.equal(concurrent.label, "I-85 South · South Hill, VA")
+
+  const street = formatHeaderPlace(
+    {
+      address: {
+        house_number: "116",
+        road: "West Granada Avenue",
+        town: "Lindenhurst",
+        state: "New York",
+        "ISO3166-2-lvl4": "US-NY",
+      },
+    },
+    90,
+    10,
+  )
+  assert.equal(street.label, "116 West Granada Avenue · Lindenhurst, NY")
+})
+
+test("§281 TODAY se actualiza solo, limpia fijadas viejas y letra un poco más grande", () => {
+  const entry = read("../components/copiloto/entry-screen.tsx")
+  assert.ok(entry.includes("refreshHeaderPlace({ fresh: true })"))
+  assert.ok(entry.includes("window.setInterval(poll, 20_000)"))
+  assert.ok(entry.includes("90_000"), "una fijada vieja no sigue nombrando carretera/pueblo")
+  assert.ok(entry.includes("{place.label}"))
+  assert.ok(entry.includes("text-[15px] font-bold"), "línea highway/town visible de lejos manejando")
+
+  const geo = read("../components/copiloto/geo.ts")
+  assert.ok(geo.includes("heading = null, speed = null"), "dirección desde GPS real")
+  assert.ok(geo.includes("HEADER_PLACE_TTL_MS = 2 * 60 * 1000"))
+  assert.ok(geo.includes("!p.label"), "caché viejo ambiguo no se pinta")
+
+  const css = read("../app/globals.css")
+  assert.ok(css.includes(".today-fit { zoom: 1.03; }"))
+  assert.ok(css.includes(".today-fit { zoom: 0.94; }"))
+})

@@ -237,6 +237,12 @@ export async function captureLocation(): Promise<LocationPoint> {
 export type HeaderPlace = {
   street: string
   city: string
+  /** Town/city only when Nominatim names one; never the nearest town guessed. */
+  town: string
+  /** Abbreviated state from Nominatim's ISO code (VA, NC, SC, GA...). */
+  stateCode: string
+  /** Exact TODAY line, e.g. "I-85 South · South Hill, VA". */
+  label: string
   /** Barrio/distrito (Nominatim: neighbourhood/suburb/city_district). Ej: "Midtown". */
   neighborhood: string
   address: string
@@ -246,20 +252,153 @@ export type HeaderPlace = {
 }
 
 const HEADER_PLACE_KEY = "claris_header_place"
-const HEADER_PLACE_TTL_MS = 10 * 60 * 1000
+// §281 (Miguel, 2026-12-16): while driving, a ten-minute-old header can name
+// the wrong highway/town. Two minutes is only an instant-open cache; the
+// live poll below replaces it with a fresh GPS fix every 20 seconds.
+const HEADER_PLACE_TTL_MS = 2 * 60 * 1000
 
-// Lee el último lugar cacheado. Caduca a los 10 minutos.
+// Lee el último lugar cacheado. Caduca a los 2 minutos. Old cache entries
+// without the §281 label are ignored instead of painting an ambiguous road.
 export function loadHeaderPlace(): HeaderPlace | null {
   try {
     const raw = localStorage.getItem(HEADER_PLACE_KEY)
     if (!raw) return null
     const p = JSON.parse(raw) as HeaderPlace
-    if (!p || (!p.street && !p.city)) return null
+    if (!p || !p.label || (!p.street && !p.city)) return null
     const saved = new Date(p.savedAt).getTime()
     if (!Number.isFinite(saved) || Date.now() - saved > HEADER_PLACE_TTL_MS) return null
     return p
   } catch {
     return null
+  }
+}
+
+const US_STATE_CODES: Record<string, string> = {
+  Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA",
+  Colorado: "CO", Connecticut: "CT", Delaware: "DE", "District of Columbia": "DC",
+  Florida: "FL", Georgia: "GA", Hawaii: "HI", Idaho: "ID", Illinois: "IL",
+  Indiana: "IN", Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA",
+  Maine: "ME", Maryland: "MD", Massachusetts: "MA", Michigan: "MI",
+  Minnesota: "MN", Mississippi: "MS", Missouri: "MO", Montana: "MT",
+  Nebraska: "NE", Nevada: "NV", "New Hampshire": "NH", "New Jersey": "NJ",
+  "New Mexico": "NM", "New York": "NY", "North Carolina": "NC",
+  "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK", Oregon: "OR",
+  Pennsylvania: "PA", "Rhode Island": "RI", "South Carolina": "SC",
+  "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT",
+  Vermont: "VT", Virginia: "VA", Washington: "WA", "West Virginia": "WV",
+  Wisconsin: "WI", Wyoming: "WY", "Puerto Rico": "PR",
+}
+
+function stateCodeOf(address: any): string {
+  const iso = String(address?.["ISO3166-2-lvl4"] ?? "")
+  const fromIso = iso.match(/^US-([A-Z]{2})$/i)?.[1]
+  if (fromIso) return fromIso.toUpperCase()
+  return US_STATE_CODES[String(address?.state ?? "")] ?? ""
+}
+
+function normalizeRouteRef(raw: string): string {
+  const ref = raw.trim().replace(/\s+/g, " ")
+  const interstate = ref.match(/^(?:I|Interstate)[\s-]?(\d{1,3}[A-Z]?)$/i)
+  if (interstate) return `I-${interstate[1].toUpperCase()}`
+  const us = ref.match(/^(?:US|U\.S\.)[\s-]?(\d{1,3}[A-Z]?)$/i)
+  if (us) return `US-${us[1].toUpperCase()}`
+  const stateRoute = ref.match(/^([A-Z]{2})[\s-]?(\d{1,4}[A-Z]?)$/i)
+  if (stateRoute) return `${stateRoute[1].toUpperCase()}-${stateRoute[2].toUpperCase()}`
+  return ""
+}
+
+function routeLabelOf(data: any, road: string): { label: string; routeNumber: number | null; explicitDirection: string } {
+  const named = data?.namedetails ?? {}
+  const refs = [named.ref, data?.extratags?.ref]
+    .flatMap((value) => String(value ?? "").split(";"))
+    .map(normalizeRouteRef)
+    .filter(Boolean)
+  // On a concurrency, the Interstate is the road Miguel needs to recognize.
+  const ref = refs.find((value) => value.startsWith("I-")) ?? refs[0] ?? ""
+  const roadText = `${road} ${String(data?.name ?? "")}`.trim()
+  const explicitDirection = /\bsouthbound\b/i.test(roadText)
+    ? "South"
+    : /\bnorthbound\b/i.test(roadText)
+      ? "North"
+      : /\beastbound\b/i.test(roadText)
+        ? "East"
+        : /\bwestbound\b/i.test(roadText)
+          ? "West"
+          : ""
+  const fromRoad = normalizeRouteRef(
+    roadText.match(/\b(?:Interstate|I)[\s-]?\d{1,3}[A-Z]?\b/i)?.[0] ??
+      roadText.match(/\b(?:US|U\.S\.)[\s-]?\d{1,3}[A-Z]?\b/i)?.[0] ??
+      "",
+  )
+  const label = ref || fromRoad
+  const number = label.match(/-(\d+)/)?.[1]
+  return { label, routeNumber: number ? Number(number) : null, explicitDirection }
+}
+
+function directionOf(routeNumber: number | null, heading: number | null, speed: number | null): string {
+  // Heading is only trusted while actually moving. Stopped or missing GPS
+  // heading means no direction is printed; it is never guessed.
+  if (heading == null || !Number.isFinite(heading) || speed == null || !Number.isFinite(speed) || speed < 3) return ""
+  const h = ((heading % 360) + 360) % 360
+  if (routeNumber != null) {
+    // Odd Interstates/US routes are signed north-south and even ones
+    // east-west. Near the perpendicular (a ramp/crossing), omit direction.
+    if (routeNumber % 2 === 1) {
+      if (h > 105 && h < 255) return "South"
+      if (h > 285 || h < 75) return "North"
+      return ""
+    }
+    if (h > 15 && h < 165) return "East"
+    if (h > 195 && h < 345) return "West"
+    return ""
+  }
+  if (h >= 315 || h < 45) return "North"
+  if (h < 135) return "East"
+  if (h < 225) return "South"
+  return "West"
+}
+
+/**
+ * §281: build the TODAY location line from one Nominatim result plus the
+ * phone's real heading/speed. The road ref comes from namedetails (I 85),
+ * never from a corridor table; town/state are printed only when Nominatim
+ * actually returns them.
+ */
+export function formatHeaderPlace(
+  data: any,
+  heading: number | null = null,
+  speed: number | null = null,
+): { street: string; city: string; town: string; stateCode: string; label: string; neighborhood: string } {
+  const a = data?.address ?? {}
+  const houseNumber = String(a.house_number ?? "")
+  const road = String(a.road ?? a.pedestrian ?? a.footway ?? "")
+  const street = [houseNumber, road].filter(Boolean).join(" ")
+  const town = String(a.city ?? a.town ?? a.village ?? a.hamlet ?? a.municipality ?? "")
+  // city keeps its old meaning for CRM neighbours; suburb is not promoted to
+  // "town" in the TODAY line because that would claim more than we know.
+  const city = String(a.city ?? a.town ?? a.village ?? a.suburb ?? a.hamlet ?? "")
+  const stateCode = stateCodeOf(a)
+  const neighborhood = String(a.neighbourhood ?? a.city_district ?? a.suburb ?? "")
+  const route = routeLabelOf(data, road)
+  const place = [town, stateCode].filter(Boolean).join(", ")
+
+  let label: string
+  if (route.label) {
+    const direction = route.explicitDirection || directionOf(route.routeNumber, heading, speed)
+    label = [`${route.label}${direction ? ` ${direction}` : ""}`, place].filter(Boolean).join(" · ")
+  } else {
+    const local = neighborhood && neighborhood !== street && neighborhood !== town ? neighborhood : street
+    label = [local, place].filter(Boolean).join(" · ") || place || street || town
+  }
+
+  return {
+    street,
+    city,
+    town,
+    stateCode,
+    label,
+    neighborhood:
+      neighborhood && neighborhood !== street && neighborhood !== city ? neighborhood : "",
   }
 }
 
@@ -269,12 +408,12 @@ function getPositionCached(): Promise<GeolocationPosition> {
       reject(new Error("Geolocation unavailable"))
       return
     }
-    // maximumAge: reutiliza una fijada hace ≤5 min → más rápido y con menos
-    // batería; el header solo necesita "más o menos dónde estoy".
+    // maximumAge: solo una fijada de ≤30 s. §281: una posición de minutos
+    // atrás puede nombrar otra carretera/pueblo mientras Miguel maneja.
     navigator.geolocation.getCurrentPosition(resolve, reject, {
       enableHighAccuracy: true,
       timeout: 8000,
-      maximumAge: 300_000,
+      maximumAge: 30_000,
     })
   })
 }
@@ -299,7 +438,7 @@ function getPositionFresh(): Promise<GeolocationPosition> {
 export async function refreshHeaderPlace(opts?: { fresh?: boolean }): Promise<HeaderPlace | null> {
   try {
     const pos = opts?.fresh ? await getPositionFresh() : await getPositionCached()
-    const { latitude: lat, longitude: lng, accuracy = 0 } = pos.coords
+    const { latitude: lat, longitude: lng, accuracy = 0, heading = null, speed = null } = pos.coords
 
     let data: any = {}
     try {
@@ -309,25 +448,12 @@ export async function refreshHeaderPlace(opts?: { fresh?: boolean }): Promise<He
     }
 
     const { icon } = classify(data)
-    const a = data?.address ?? {}
-    const houseNumber = a.house_number ?? ""
-    const road = a.road ?? a.pedestrian ?? a.footway ?? a.neighbourhood ?? ""
-    const street = [houseNumber, road].filter(Boolean).join(" ")
-    const city = a.city ?? a.town ?? a.village ?? a.suburb ?? a.hamlet ?? ""
-    const neighborhood = String(
-      a.neighbourhood ?? a.city_district ?? a.suburb ?? ""
-    )
-    if (!street && !city) return null
+    const formatted = formatHeaderPlace(data, heading, speed)
+    if (!formatted.label) return null
 
     const place: HeaderPlace = {
-      street,
-      city,
-      // No mostrar el barrio si es igual a la calle o la ciudad.
-      neighborhood:
-        neighborhood && neighborhood !== street && neighborhood !== city
-          ? neighborhood
-          : "",
-      address: data?.display_name ?? [street, city].filter(Boolean).join(", "),
+      ...formatted,
+      address: data?.display_name ?? formatted.label,
       icon,
       accuracy: Math.round((accuracy ?? 0) * 10) / 10,
       savedAt: new Date().toISOString(),

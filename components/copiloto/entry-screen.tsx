@@ -675,7 +675,13 @@ export function EntryScreen({
       try {
         const p = await refreshHeaderPlace({ fresh: true })
         if (alive && p) {
-          setPlace((prev) => (prev && prev.street === p.street && prev.city === p.city ? prev : p))
+          setPlace((prev) => (prev && prev.label === p.label ? prev : p))
+        } else if (alive) {
+          // §281: never keep naming a highway/town from an old fix. If the
+          // live GPS/reverse lookup fails for over 90 seconds, clear it.
+          setPlace((prev) =>
+            prev && Date.now() - new Date(prev.savedAt).getTime() > 90_000 ? null : prev,
+          )
         }
       } catch {
         // sin GPS en este ciclo: se reintenta en el siguiente
@@ -891,16 +897,13 @@ export function EntryScreen({
         <p className="mt-1 text-lg font-bold leading-tight text-white">{greeting}</p>
         <p className="text-sm text-neutral-500">Drive safe. Earn smart.</p>
         <p
-          className="mt-0.5 flex items-center gap-1 text-xs text-neutral-400"
+          className="mt-0.5 flex min-w-0 items-center gap-1 text-[15px] font-bold leading-tight text-neutral-200"
           title={place?.address || undefined}
           suppressHydrationWarning
         >
-          <MapPin className="size-3 shrink-0 text-[var(--n1-pos)]" />
+          <MapPin className="size-4 shrink-0 text-[var(--n1-pos)]" />
           {place ? (
-            <span className="truncate">
-              {place.neighborhood || place.street || place.city}
-              {place.city && place.street ? `, ${place.city}` : ""}
-            </span>
+            <span className="min-w-0 truncate">{place.label}</span>
           ) : (
             <span>Looking up location…</span>
           )}
