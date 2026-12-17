@@ -36,7 +36,7 @@ type GatewayFeed = { available: boolean; reason?: string; items: GatewayFeedItem
 const AGENTS: Array<{ id: SpecialistId; name: string; description: string }> = [
   { id: "meta", name: "Meta", description: "Muse Ember 1.1 fast — Meta direct if its key is saved; otherwise declared Meta via OpenRouter" },
   { id: "muse", name: "Amani", description: "Miguel's own assistant (Muse) — coordination, synthesis and verification; connected through the Agent Gateway (identity “muse”), no pasted key" },
-  { id: "deepseek", name: "DeepSeek", description: "Engineering, debugging and tests" },
+  { id: "deepseek", name: "DeepSeek", description: "DeepSeek V4.1 Flash 1214 — code and logic, complete projects and screen design with fewer instructions, parallel tools, long agent work" },
   { id: "openai", name: "ChatGPT", description: "Coordination, synthesis and the shared record" },
   { id: "anthropic", name: "Claude", description: "Product design, UI/UX and visual quality" },
   { id: "gemini", name: "Gemini", description: "Accounting, finance and research" },

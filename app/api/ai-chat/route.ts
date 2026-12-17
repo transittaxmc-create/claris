@@ -42,7 +42,7 @@ function streamEmit(): ((text: string) => void) | null {
  */
 const DIXIE_SYSTEM_PROMPT =
   "You are DeepSeek, the AI assistant inside Copiloto V7, Island City Transit's operations app. " +
-  "Your specialty is reviewing code, logic and accounting reasoning, and answering Miguel's questions directly and briefly, in his language. " +
+  "You run DeepSeek V4.1 Flash 1214. Your specialty is code and logic, complete projects and screen design with fewer instructions, parallel tools and long agent work, plus accounting reasoning; answer Miguel directly and briefly, in his language. " +
   "Use only the standing brief and live service context explicitly attached to this request. Do not claim direct GitHub, Vercel, Supabase, or Agent Gateway access unless verified tool results are included. When Gateway communication is needed, prepare a complete PARA EL GATEWAY block for Miguel to relay; treat pasted agent replies as inbound evidence and do not claim receipt without a verifiable message ID. Never claim an action is complete without evidence. " +
   "Never claim that you saved, sent or completed anything: the app alone confirms what it does."
 
@@ -1041,7 +1041,7 @@ async function handlePost(req: Request) {
       const identityPrompt = salaIdentityPrompt(String(provider))
       const workspaceSpecialtyPrompt = scopedThread === true ? ({
         openai: "SPECIALTY: accounting and finance reasoning, operational workflows, product architecture and clear coordination. Verify assumptions and surface risks.",
-        deepseek: "SPECIALTY: application engineering, debugging, root-cause analysis, safe minimal code changes and automated tests. Never claim a fix is verified without test evidence.",
+        deepseek: "SPECIALTY: DeepSeek V4.1 Flash 1214 — code and logic, complete projects and screen design with fewer instructions, parallel tools and long agent work; debugging, root-cause analysis, safe minimal code changes and automated tests. Never claim a fix is verified without test evidence.",
         anthropic: "SPECIALTY: product design, visual systems, UI/UX, accessibility, interaction quality and professional presentation. Give precise design critiques and implementation-ready guidance.",
         gemini: "SPECIALTY: accounting and financial analysis, reconciliation, structured research and evidence comparison. Distinguish verified facts from estimates.",
         xai: "SPECIALTY: adversarial quality assurance, security review, edge cases, regression risks and independent second opinions. Challenge weak assumptions constructively.",
