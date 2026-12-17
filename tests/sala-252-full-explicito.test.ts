@@ -70,7 +70,7 @@ import { activeRosterFromTopicMemory, agentCanToggleActivate, toggleRoster } fro
 
 test("§252 switch por switch: ACTIVATE y FULL de CADA agente prenden, persisten y el servidor los respeta", () => {
   const agents = [...GRANT_AGENTS]
-  assert.equal(agents.length, 21)
+  assert.equal(agents.length, 22) // §278 Ollama
   for (const agentId of agents) {
     // ACTIVATE: tocar enciende, tocar apaga, y el roster guardado
     // en topic_memory se restaura igual al reabrir (persistencia).

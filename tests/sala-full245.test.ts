@@ -215,7 +215,7 @@ test("§247 FULL ACCESS duro: leer/modificar/compilar/subir a main/deploy por ag
   assert.match(exec, /direct main is repo_write_main/)
   // Los 21 agentes: FULL propio enciende, el de otro no presta, revocado apaga.
   const { GRANT_AGENTS } = await import("../lib/crm/agent-grants.ts")
-  assert.equal(GRANT_AGENTS.size, 21)
+  assert.equal(GRANT_AGENTS.size, 22) // §278 Ollama
   for (const agent of GRANT_AGENTS) {
     assert.equal(fullAccessOn(rows(FULL_ACCESS_TOOLS, agent), agent), true, agent)
     assert.equal(fullAccessOn(rows(FULL_ACCESS_TOOLS, agent, false), agent), false, agent)

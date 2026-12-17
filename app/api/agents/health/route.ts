@@ -64,29 +64,36 @@ export async function POST(req: Request) {
     // missing from the test — configured and active, they now answer
     // the real ping on their own API, signed by model + ms.
     const special = async (): Promise<Response | null> => {
-      const done = (ok: boolean, model: string, error?: string) => NextResponse.json({ provider, tested: true, ok, route: provider, requestedModel: model, responseModel: ok ? model : null, elapsedMs: Date.now() - started, fullProof: undefined, ...(error ? { error } : {}) }, { status: ok ? 200 : 502 })
+      // §284: responseModel is the model the API actually returned,
+      // never the requested one copied over.
+      const done = (ok: boolean, model: string, error?: string, responseModel: string | null = null) => NextResponse.json({ provider, tested: true, ok, route: provider, requestedModel: model, responseModel: ok ? responseModel : null, elapsedMs: Date.now() - started, fullProof: undefined, ...(error ? { error } : {}) }, { status: ok ? 200 : 502 })
+      const returnedModel = async (r: Response): Promise<string | null> => {
+        const d: any = await r.clone().json().catch(() => null)
+        const m = d?.model ?? d?.modelVersion ?? d?.result?.model
+        return typeof m === "string" && m ? m : null
+      }
       try {
         if (provider === "anthropic") {
           const key = await getBuiltInAgentKey("anthropic"); if (!key) return null
           const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(12000), body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 1, messages: [{ role: "user", content: "ping" }] }) })
-          return done(r.ok, "claude-sonnet-5-5", r.ok ? undefined : "HTTP " + r.status)
+          return done(r.ok, "claude-sonnet-5-5", r.ok ? undefined : "HTTP " + r.status, await returnedModel(r))
         }
         if (provider === "gemini" || provider === "antigravity") {
           const key = await getBuiltInAgentKey("gemini"); if (!key) return null
           const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent", { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, signal: AbortSignal.timeout(12000), body: JSON.stringify({ contents: [{ parts: [{ text: "ping" }] }], generationConfig: { maxOutputTokens: 1 } }) })
-          return done(r.ok, "gemini-3.5-flash-lite", r.ok ? undefined : "HTTP " + r.status)
+          return done(r.ok, "gemini-3.5-flash-lite", r.ok ? undefined : "HTTP " + r.status, await returnedModel(r))
         }
         if (provider === "cohere") {
           const key = await getBuiltInAgentKey("cohere"); if (!key) return null
           const model = COHERE_PACKAGE[0]?.id || "command-a-03-2025"
           const r = await fetch("https://api.cohere.com/v2/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, signal: AbortSignal.timeout(12000), body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }) })
-          return done(r.ok, model, r.ok ? undefined : "HTTP " + r.status)
+          return done(r.ok, model, r.ok ? undefined : "HTTP " + r.status, await returnedModel(r))
         }
         if (provider === "cloudflare") {
           const cf = await getCloudflareCredentials(); if (!cf.accountId || !cf.apiToken) return null
           const model = CLOUDFLARE_FREE_PACKAGE[0]?.id || ""
           const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${cf.accountId}/ai/v1/chat/completions`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + cf.apiToken }, signal: AbortSignal.timeout(12000), body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }) })
-          return done(r.ok, model, r.ok ? undefined : "HTTP " + r.status)
+          return done(r.ok, model, r.ok ? undefined : "HTTP " + r.status, await returnedModel(r))
         }
       } catch { return done(false, provider, "timeout_or_unreachable") }
       return null
