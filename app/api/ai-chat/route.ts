@@ -258,6 +258,8 @@ async function answerWithOpenAICompatible(opts: {
   providerTag: string
   endpoint: string
   model: string
+  // §282: sign with the model that actually answered (DeepSeek direct).
+  signWithModel?: boolean
   apiKey: string
   systemPrompt: string
   messages: Array<{ role?: string; content?: unknown }>
@@ -331,7 +333,15 @@ async function answerWithOpenAICompatible(opts: {
     return NextResponse.json({ error: `${opts.label} returned an empty response` }, { status: 502 })
   }
   console.log(`[ai-chat] ${opts.label} response generated in ${Date.now() - opts.start}ms`)
-  return NextResponse.json({ success: true, provider: opts.providerTag, reply, activity: opts.activity || [] })
+  // §282: DeepSeek direct signs with the REAL model that answered
+  // (stream chunk model or JSON model), never a retired alias.
+  const returnedModel = streamedOai?.model || (typeof data?.model === "string" ? data.model : "") || opts.model
+  const modelName = opts.signWithModel
+    ? returnedModel === "deepseek-flash"
+      ? "DeepSeek-V4.1-Flash-1214 (DeepSeek)"
+      : `${returnedModel} (${opts.label})`
+    : undefined
+  return NextResponse.json({ success: true, provider: opts.providerTag, ...(opts.signWithModel ? { model: returnedModel, modelName } : {}), reply, activity: opts.activity || [] })
 }
 
 /**
@@ -1391,7 +1401,8 @@ async function handlePost(req: Request) {
             keyId: "deepseek" as const,
             label: "DeepSeek",
             endpoint: "https://api.deepseek.com",
-            model: "deepseek-chat",
+            model: "deepseek-flash",
+            signWithModel: true,
             systemPrompt: DIXIE_SYSTEM_PROMPT,
             notConfigured: "DeepSeek is not configured — add the DeepSeek key in Settings → AGENTS — API KEYS",
           },
@@ -1400,6 +1411,7 @@ async function handlePost(req: Request) {
             label: "OpenAI",
             endpoint: "https://api.openai.com/v1",
             model: "gpt-4o-mini",
+            signWithModel: false,
             systemPrompt: CHATGPT_SYSTEM_PROMPT,
             notConfigured: "ChatGPT (OpenAI) is not configured — add the OpenAI key in Settings → AGENTS — API KEYS",
           },
@@ -1408,6 +1420,7 @@ async function handlePost(req: Request) {
             label: "xAI",
             endpoint: "https://api.x.ai/v1",
             model: "grok-4",
+            signWithModel: false,
             systemPrompt: GROK_SYSTEM_PROMPT,
             notConfigured: "Grok (xAI) is not configured — add the xAI key in Settings → AGENTS — API KEYS",
           },
@@ -1421,6 +1434,7 @@ async function handlePost(req: Request) {
           providerTag: provider,
           endpoint: cfg.endpoint,
           model: cfg.model,
+          signWithModel: cfg.signWithModel,
           apiKey: pKey,
           systemPrompt: brief + "\n\n" + cfg.systemPrompt + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + FAST_RESPONSE_FORM + identityPrompt + svcCtx,
           messages,

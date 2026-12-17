@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     if (body.active !== true) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "not_active", elapsedMs: 0 })
     if (provider === "muse") return NextResponse.json({ provider, tested: false, state: "Gateway — tested by signed acknowledgement in the thread", elapsedMs: 0 })
     const ROUTES: Record<string, { keyId: BuiltInAgentId; endpoint: string; model: string }> = {
-      deepseek: { keyId: "deepseek", endpoint: "https://api.deepseek.com", model: "deepseek-chat" },
+      deepseek: { keyId: "deepseek", endpoint: "https://api.deepseek.com", model: "deepseek-flash" },
       openai: { keyId: "openai", endpoint: "https://api.openai.com/v1", model: "gpt-4o-mini" },
       xai: { keyId: "xai", endpoint: "https://api.x.ai/v1", model: "grok-4" },
       openrouter: { keyId: "openrouter", endpoint: "https://openrouter.ai/api/v1", model: OPENROUTER_FREE_PACKAGE[0]?.id || "" },
