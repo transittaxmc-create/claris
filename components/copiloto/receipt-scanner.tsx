@@ -63,39 +63,48 @@ const money = (n: number) =>
   "$" +
   Math.abs(Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-function reducir(file: File, maxDim = 1600): Promise<{ image: string; mimeType: string }> {
+// §285 (Miguel, 2026-12-16 22:22 EST): precisión primero, velocidad
+// quitando redundancia — la foto se lee y se decodifica UNA sola vez y
+// de esa misma imagen salen la copia de archivo y la del lector
+// (1600px, JPEG 0.82, sin bajar calidad). Antes cada tamaño releía el
+// archivo y re-decodificaba la foto entera en serie.
+function leerDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = (e) => {
-      const img = new Image()
-      img.onload = () => {
-        let { width, height } = img
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width)
-            width = maxDim
-          } else {
-            width = Math.round((width * maxDim) / height)
-            height = maxDim
-          }
-        }
-        const c = document.createElement("canvas")
-        c.width = width
-        c.height = height
-        const ctx = c.getContext("2d")
-        if (!ctx) {
-          reject(new Error("Could not prepare image"))
-          return
-        }
-        ctx.drawImage(img, 0, 0, width, height)
-        resolve({ image: c.toDataURL("image/jpeg", 0.82), mimeType: "image/jpeg" })
-      }
-      img.onerror = () => reject(new Error("Could not read photo"))
-      img.src = e.target?.result as string
-    }
+    reader.onload = () => resolve(String(reader.result || ""))
     reader.onerror = () => reject(new Error("Could not open file"))
     reader.readAsDataURL(file)
   })
+}
+function decodificar(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error("Could not read photo"))
+    img.src = dataUrl
+  })
+}
+function reducirDesde(img: HTMLImageElement, maxDim = 1600): { image: string; mimeType: string } {
+  let { width, height } = img
+  if (width > maxDim || height > maxDim) {
+    if (width > height) {
+      height = Math.round((height * maxDim) / width)
+      width = maxDim
+    } else {
+      width = Math.round((width * maxDim) / height)
+      height = maxDim
+    }
+  }
+  const c = document.createElement("canvas")
+  c.width = width
+  c.height = height
+  const ctx = c.getContext("2d")
+  if (!ctx) throw new Error("Could not prepare image")
+  ctx.drawImage(img, 0, 0, width, height)
+  return { image: c.toDataURL("image/jpeg", 0.82), mimeType: "image/jpeg" }
+}
+async function reducir(file: File, maxDim = 1600): Promise<{ image: string; mimeType: string }> {
+  return reducirDesde(await decodificar(await leerDataUrl(file)), maxDim)
 }
 
 function aplicarTecla(actual: string, tecla: string): string {
@@ -437,6 +446,14 @@ export function ReceiptScanner({
     const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
     setAviso({ tipo: "info", texto: isPdf ? "Processing PDF…" : "Processing image…" })
     try {
+      // §285: una sola lectura del archivo y una sola decodificación.
+      // De ahí salen original, copia de archivo y copia del lector;
+      // guardar la captura en el teléfono y el hash corren EN PARALELO
+      // con la lectura del AI (la captura arranca antes del fetch,
+      // §130, y Save sigue bloqueado hasta que termina de guardarse).
+      let image: string
+      let mimeType: string
+      let storePromise: Promise<void> | null = null
       if (direccion === "ingreso") {
         const extension = file.name.split(".").pop()?.toLowerCase()
         const originalMime = file.type || (isPdf || extension === "pdf" ? "application/pdf" : extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : extension === "heic" ? "image/heic" : "image/jpeg")
@@ -444,63 +461,54 @@ export function ReceiptScanner({
         if (!["image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"].includes(originalMime) || file.size > maxOriginalBytes) {
           throw new Error("Choose a JPEG, PNG, WebP, HEIC or PDF under the private archive size limit.")
         }
-        const originalDataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result || ""))
-          reader.onerror = () => reject(new Error("Could not read original evidence file"))
-          reader.readAsDataURL(file)
-        })
-        // §129: la puerta de la plataforma (Vercel rechaza cuerpos de
-        // ~4.5 MB antes de ejecutar la ruta, sin JSON) mataba el archivo
-        // de la foto original en base64 — el «archive failed» del 7-dic
-        // y del 8-dic en vivo. Si el original no cabe con margen, se
-        // archiva la copia legible más grande que sí cabe (2048 → 1600
-        // → 1280 → 1024 px): la captura queda guardada SIEMPRE. Un PDF
-        // no se reduce en el teléfono: viaja como está.
+        const originalDataUrl = await leerDataUrl(file)
         let archiveDataUrl = originalDataUrl
         let archiveMime = originalMime
-        if (originalMime.startsWith("image/") && evidenceArchiveTooLarge(originalDataUrl)) {
-          try {
-            for (const maxDim of [2048, 1600, 1280, 1024]) {
-              const copy = await reducir(file, maxDim)
-              archiveDataUrl = copy.image
-              archiveMime = copy.mimeType
-              if (!evidenceArchiveTooLarge(archiveDataUrl)) break
+        if (isPdf) {
+          image = originalDataUrl
+          mimeType = "application/pdf"
+          rawFileRef.current = { dataUrl: image, mimeType }
+          setFoto(null)
+        } else {
+          const img = await decodificar(originalDataUrl)
+          // §129: si el original no cabe en la puerta de la plataforma,
+          // se archiva la copia legible más grande que sí cabe
+          // (2048 → 1600 → 1280 → 1024 px), de la MISMA decodificación.
+          if (originalMime.startsWith("image/") && evidenceArchiveTooLarge(originalDataUrl)) {
+            try {
+              for (const maxDim of [2048, 1600, 1280, 1024]) {
+                const copy = reducirDesde(img, maxDim)
+                archiveDataUrl = copy.image
+                archiveMime = copy.mimeType
+                if (!evidenceArchiveTooLarge(archiveDataUrl)) break
+              }
+            } catch {
+              archiveDataUrl = originalDataUrl
+              archiveMime = originalMime
             }
-          } catch {
-            archiveDataUrl = originalDataUrl
-            archiveMime = originalMime
           }
+          const reduced = reducirDesde(img)
+          image = reduced.image
+          mimeType = reduced.mimeType
+          rawFileRef.current = { dataUrl: image, mimeType }
+          setFoto(image)
         }
         incomeCaptureRef.current = { originalDataUrl, originalMimeType: originalMime, originalByteSize: file.size, archiveDataUrl, archiveMimeType: archiveMime }
-        // §130 (Miguel, 2026-12-08): EL ORIGINAL QUEDA EN EL TELÉFONO EN
-        // EL ACTO — antes de leer el documento y sin depender de ninguna
-        // subida. Si el almacén del aparato no responde, el escaneo
-        // sigue con la copia en memoria: jamás se cae por esto.
+        // §130: la captura arranca en el acto, antes del fetch, sin
+        // depender de la red; §285 solo deja de bloquear la lectura
+        // mientras se guarda — evidenceReady sigue mandando en Save.
         incomeScanIdRef.current = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `income-${Date.now()}`
-        try {
-          const now = new Date()
-          await storeLocalIncomeCapture(newIncomeCapture(
-            { entryId: incomeScanIdRef.current, originalDataUrl: "", originalMimeType: originalMime, originalByteSize: file.size, archiveDataUrl, archiveMimeType: archiveMime },
-            now.toISOString(),
-            incomeCaptureDueAt(now),
-          ))
-        } catch {}
-        setIncomeEvidenceReady(true)
-      }
-      let image: string
-      let mimeType: string
-      if (isPdf) {
-        // PDF: leer como base64 y enviar directo (el API ya sabe tratar statements de bill)
-        image = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result || ""))
-          reader.onerror = () => reject(new Error("Could not read PDF"))
-          reader.readAsDataURL(file)
-        })
+        const now = new Date()
+        storePromise = storeLocalIncomeCapture(newIncomeCapture(
+          { entryId: incomeScanIdRef.current, originalDataUrl: "", originalMimeType: originalMime, originalByteSize: file.size, archiveDataUrl, archiveMimeType: archiveMime },
+          now.toISOString(),
+          incomeCaptureDueAt(now),
+        )).catch(() => {}).then(() => setIncomeEvidenceReady(true))
+      } else if (isPdf) {
+        image = await leerDataUrl(file)
         mimeType = "application/pdf"
         rawFileRef.current = { dataUrl: image, mimeType }
-        setFoto(null) // no preview de imagen para PDF
+        setFoto(null)
       } else {
         const reduced = await reducir(file)
         image = reduced.image
@@ -508,7 +516,9 @@ export function ReceiptScanner({
         rawFileRef.current = { dataUrl: image, mimeType }
         setFoto(image)
       }
-      fotoHashRef.current = !isPdf ? await hashImage(image) : ""
+      // §285: el hash es para el anti-duplicado al guardar, no para
+      // leer: corre en paralelo con el fetch y se espera al final.
+      const hashPromise = !isPdf ? hashImage(image) : Promise.resolve("")
       setDocTipo("")
       setAviso({ tipo: "info", texto: "Reading document with AI…" })
       // Reintento (Miguel, 2026-10-29): una caída de conexión o un 5xx
@@ -542,6 +552,8 @@ export function ReceiptScanner({
         const readerName = readerProvider === "meta" ? "Meta" : readerProvider === "openai" ? "ChatGPT" : readerProvider === "anthropic" ? "Claude" : "Gemini"
         throw new Error(scanFailureMessage({ readerName, status: res?.status ?? null, serverError: typeof json?.error === "string" ? json.error : null, fetchFailed }))
       }
+      fotoHashRef.current = await hashPromise
+      void storePromise // Save espera evidenceReady, no el formulario
       const r = json.result || {}
       const readerLabel = r.readerProvider === "meta" ? "Meta" : r.readerProvider === "openai" ? "ChatGPT" : r.readerProvider === "anthropic" ? "Claude" : "Gemini"
       const readerSuffix = r.readerNote ? " " + r.readerNote : ""

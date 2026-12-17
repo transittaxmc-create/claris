@@ -107,12 +107,18 @@ export async function POST(req: Request) {
     if (!supabase) {
       return NextResponse.json({ error: "crm_auth_not_configured" }, { status: 503 })
     }
-    const { data: authData, error: authError } = await supabase.auth.getClaims()
+    // §285: auth y lectura del cuerpo (la foto en base64) en paralelo;
+    // la respuesta sigue saliendo solo con sesión válida y ningún
+    // lector se gasta antes de autenticar.
+    const [authResult, body] = await Promise.all([
+      supabase.auth.getClaims(),
+      req.json() as Promise<Record<string, unknown>>,
+    ])
+    const { data: authData, error: authError } = authResult
     const userId = (authData?.claims as { sub?: string } | undefined)?.sub
     if (authError || !userId) {
       return NextResponse.json({ error: "authentication_required" }, { status: 401 })
     }
-    const body = await req.json() as Record<string, unknown>
     const image = typeof body.image === "string" ? body.image : ""
     const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg"
     const kind = typeof body.kind === "string" ? body.kind : ""
@@ -291,7 +297,17 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: resolvedMime, data: cleanBase64 } }] }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.1,
+            // §285 (Miguel: really accurate leyendo): platform-income
+            // es el documento complejo (líneas, tolls, reconciliación)
+            // y el default minimal de flash-lite marcó mal un toll en
+            // la prueba sintética 2026-12-16; low leyó exacto en el
+            // mismo tiempo (~1.7-1.9 s). Recibo/bill/despacho quedan
+            // en el default rápido.
+            ...(esPlatformIncome ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
+          },
         }),
         model, route: "gemini-direct",
       })
