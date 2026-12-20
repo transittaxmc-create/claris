@@ -9,6 +9,7 @@ import { MoneyInput } from "./money-input"
 import { SelectorLogo } from "./selector-logo"
 import { PlatformBadge } from "./platform-avatar"
 import { isVoucherPlatform } from "./platform-meta"
+import { normalizeIncomeCurrency, type PlatformIncomeDraft } from "./platform-income"
 import { diffOf, expectedOf, receivedOf, reconStateOf, applyDifferenceToTrip, round2, type ReconState } from "./reconciliation"
 
 // Tono por estado, con el mismo criterio que en REGISTER para no confundir.
@@ -73,6 +74,14 @@ export function TripEditSheet({
       if (o === "noshow") return { ...d, outcome: o, earnings: 5, extraCash: 0, tips: 0, toll: 0, platformFee: 0 }
       return { ...d, outcome: o, earnings: 0, extraCash: 0, tips: 0, toll: 0, platformFee: 0 }
     })
+
+  // §286: la evidencia del escaneo vive en el viaje, no en un cuadro
+  // inferior de Earnings. Solo lectura: no toca dinero ni borrado.
+  const scanEvidence = (() => {
+    const raw = draft.raw as Record<string, unknown> | undefined
+    const value = raw?.platformIncome
+    return value && typeof value === "object" ? (value as PlatformIncomeDraft) : undefined
+  })()
 
   const receivedLabel = (() => {
     if (!draft.createdAt) return null
@@ -287,6 +296,38 @@ export function TripEditSheet({
               className="w-full resize-none rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-2 text-sm text-white outline-none placeholder:text-neutral-600"
             />
           </label>
+
+          {scanEvidence && (
+            <section className="rounded-2xl border border-[var(--n1-border)] bg-black/20 p-3">
+              <p className="text-[10px] font-bold tracking-wide text-neutral-300">SCAN EVIDENCE</p>
+              <p className="mt-1 text-[10px] text-neutral-500">
+                {scanEvidence.platform || "Unknown platform"} · {(scanEvidence.documentType || "income document").replaceAll("_", " ")} · {scanEvidence.date || "Date not shown"}
+              </p>
+              {scanEvidence.evidence ? (
+                <p className="mt-1 text-[10px] text-neutral-500">☁ Capture archived</p>
+              ) : scanEvidence.localEvidence?.onDevice ? (
+                <p className="mt-1 text-[10px] font-semibold text-amber-300/90">📱 Capture on this phone · cloud copy pending</p>
+              ) : null}
+              {!!scanEvidence.lineItems?.length && (
+                <div className="mt-2 border-t border-[var(--n1-border)] pt-2">
+                  {scanEvidence.lineItems.map((line) => (
+                    <div key={line.id} className="flex justify-between gap-2 py-0.5 text-[10px]">
+                      <span className="min-w-0 truncate text-neutral-400">{line.label}</span>
+                      <span className="shrink-0 font-semibold text-neutral-200">
+                        {(Number(line.amount) || 0).toFixed(2)} {normalizeIncomeCurrency(line.currency) || normalizeIncomeCurrency(scanEvidence.currency) || ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {scanEvidence.sourceText && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-[10px] font-semibold text-neutral-400">View source transcription</summary>
+                  <p className="mt-1 whitespace-pre-wrap text-[10px] text-neutral-500">{scanEvidence.sourceText}</p>
+                </details>
+              )}
+            </section>
+          )}
 
           {/* Reconciliación: qué se esperaba cobrar contra qué llegó de verdad */}
           <section className={cn("rounded-2xl border p-3", tone.border, tone.bg)}>

@@ -292,18 +292,53 @@ export async function flushIncomeEvidence(deps: IncomeEvidenceFlushDeps): Promis
 }
 
 // ---------------------------------------------------------------------------
-// Cableado real de la app: IndexedDB + la ruta de evidencia + el inbox.
+// Cableado real de la app: IndexedDB + ruta de evidencia + dueño §286.
+// El dueño de una captura ya no es un inbox visible: es el viaje en
+// Earnings (raw.platformIncome) o el archivo interno recuperable. La
+// clave legacy solo se mira mientras la migración §286 la resuelve.
 // ---------------------------------------------------------------------------
 
 export const PLATFORM_INCOME_INBOX_KEY = "claris_platform_income_inbox_v1"
+export const PLATFORM_INCOME_ARCHIVE_KEY = "claris_platform_income_archive_v1"
 export const PLATFORM_INCOME_INBOX_EVENT = "claris:platform-income-inbox-updated"
+
+function readRecordList(key: string): any[] {
+  try {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function tripEntries(): any[] {
+  try {
+    const raw = localStorage.getItem("ic_tip_tracker")
+    const parsed = raw ? JSON.parse(raw) : null
+    return Array.isArray(parsed?.entries) ? parsed.entries : []
+  } catch {
+    return []
+  }
+}
+
+function entryIdsOfTripEntry(entry: any): string[] {
+  const ids = Array.isArray(entry?.platformIncomeEntryIds)
+    ? entry.platformIncomeEntryIds.filter((x: unknown) => typeof x === "string" && Boolean(x))
+    : []
+  if (typeof entry?.platformIncomeId === "string" && entry.platformIncomeId && !ids.includes(entry.platformIncomeId)) {
+    ids.push(entry.platformIncomeId)
+  }
+  return ids
+}
 
 function incomeEntryExists(entryId: string): boolean {
   try {
     if (typeof localStorage === "undefined") return false
-    const raw = localStorage.getItem(PLATFORM_INCOME_INBOX_KEY)
-    const entries = raw ? JSON.parse(raw) : []
-    return Array.isArray(entries) && entries.some((item: any) => item && item.id === entryId)
+    if (tripEntries().some((entry) => entryIdsOfTripEntry(entry).includes(entryId))) return true
+    return [PLATFORM_INCOME_ARCHIVE_KEY, PLATFORM_INCOME_INBOX_KEY].some((key) =>
+      readRecordList(key).some((item) => item && item.id === entryId),
+    )
   } catch {
     return false
   }
@@ -312,24 +347,66 @@ function incomeEntryExists(entryId: string): boolean {
 function markIncomeEntryUploaded(entryId: string, evidence: NonNullable<PlatformIncomeDraft["evidence"]>): boolean {
   try {
     if (typeof localStorage === "undefined") return false
-    const raw = localStorage.getItem(PLATFORM_INCOME_INBOX_KEY)
-    const entries = raw ? JSON.parse(raw) : []
-    if (!Array.isArray(entries)) return false
     let changed = false
-    const next = entries.map((item: any) => {
-      if (!item || item.id !== entryId || !item.platformIncome) return item
-      changed = true
-      return {
-        ...item,
-        platformIncome: {
-          ...item.platformIncome,
-          evidence,
-          localEvidence: { ...(item.platformIncome.localEvidence ?? { onDevice: true }), onDevice: true, cloudUploaded: true },
-        },
+
+    // Viaje dueño en Earnings.
+    try {
+      const raw = localStorage.getItem("ic_tip_tracker")
+      const parsed = raw ? JSON.parse(raw) : null
+      if (parsed && Array.isArray(parsed.entries)) {
+        let tripChanged = false
+        const entries = parsed.entries.map((entry: any) => {
+          if (!entry?.platformIncome || !entryIdsOfTripEntry(entry).includes(entryId)) return entry
+          tripChanged = true
+          return {
+            ...entry,
+            platformIncome: {
+              ...entry.platformIncome,
+              evidence,
+              localEvidence: {
+                ...(entry.platformIncome.localEvidence ?? { onDevice: true }),
+                onDevice: true,
+                cloudUploaded: true,
+              },
+            },
+          }
+        })
+        if (tripChanged) {
+          localStorage.setItem("ic_tip_tracker", JSON.stringify({ ...parsed, entries }))
+          changed = true
+        }
       }
-    })
+    } catch {}
+
+    // Archivo interno / legacy en migración.
+    for (const key of [PLATFORM_INCOME_ARCHIVE_KEY, PLATFORM_INCOME_INBOX_KEY]) {
+      const entries = readRecordList(key)
+      let recordChanged = false
+      const next = entries.map((item: any) => {
+        if (!item || item.id !== entryId || !item.platformIncome) return item
+        recordChanged = true
+        return {
+          ...item,
+          platformIncome: {
+            ...item.platformIncome,
+            evidence,
+            localEvidence: {
+              ...(item.platformIncome.localEvidence ?? { onDevice: true }),
+              onDevice: true,
+              cloudUploaded: true,
+            },
+          },
+        }
+      })
+      if (recordChanged) {
+        try {
+          localStorage.setItem(key, JSON.stringify(next))
+          changed = true
+        } catch {}
+      }
+    }
+
     if (!changed) return false
-    localStorage.setItem(PLATFORM_INCOME_INBOX_KEY, JSON.stringify(next))
     try { window.dispatchEvent(new Event(PLATFORM_INCOME_INBOX_EVENT)) } catch {}
     return true
   } catch {
@@ -339,7 +416,7 @@ function markIncomeEntryUploaded(entryId: string, evidence: NonNullable<Platform
 
 /**
  * La pasada de subida diferida de la app: sube la copia de cada captura
- * pendiente ya vencida y marca su ítem del inbox. Corre al abrir la app,
+ * pendiente ya vencida y marca su viaje/archivo dueño. Corre al abrir la app,
  * al volver a ella y en intervalo — el fin del día llega solo, porque
  * cada captura vence a las 23:59 de su día. Nunca lanza.
  */

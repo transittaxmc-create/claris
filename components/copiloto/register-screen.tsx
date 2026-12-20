@@ -23,7 +23,6 @@ import { reconciliarCobrosAlLibro } from "./cash-flow-store"
 import { PlatformAvatar, PlatformBadge } from "./platform-avatar"
 import { SelectorLogo } from "./selector-logo"
 import { isVoucherPlatform } from "./platform-meta"
-import { normalizeIncomeCurrency, type PlatformIncomeDraft } from "./platform-income"
 import {
   diffOf,
   expectedOf,
@@ -41,9 +40,6 @@ import {
 } from "./reconciliation"
 
 type Filter = "ALL" | "PENDING" | "MATCHED" | "DIFF"
-type PlatformIncomeInboxRecord = { id: string; status: "pending_review" | "reviewed"; description: string; category: string; amount: number; date: string; notes?: string; platformIncome?: PlatformIncomeDraft; capturedAt: string }
-const PLATFORM_INCOME_INBOX_KEY = "claris_platform_income_inbox_v1"
-const PLATFORM_INCOME_INBOX_EVENT = "claris:platform-income-inbox-updated"
 
 const RECON_TONE: Record<ReconState, { text: string; border: string; label: string }> = {
   pending: { text: "text-neutral-400", border: "border-neutral-700", label: "Unpaid" },
@@ -367,7 +363,7 @@ export function RegisterScreen({
   onImport,
   onResetStorage,
   onApplyReconciliation,
-  onInboxDescent,
+  onIncomeMigration,
 }: {
   trips: Trip[]
   onEdit: (t: Trip) => void
@@ -379,11 +375,11 @@ export function RegisterScreen({
   onResetStorage: () => void
   onApplyReconciliation: (t: Trip) => void
   /**
-   * §133: la bajada del Platform Income Inbox corre cuando Miguel
-   * ENTRA a esta pantalla (y cuando el inbox cambia), no solo al
-   * arrancar la app — esta es la pantalla donde él mira si bajó.
+   * §286: al entrar a Earnings corre la migración legacy una vez por
+   * entrada. No hay cuadro inferior: el escaneo válido ya es el viaje
+   * de arriba, en su fecha y grupo de plataforma.
    */
-  onInboxDescent?: () => void
+  onIncomeMigration?: () => void
 }) {
   const [filter, setFilter] = useState<Filter>("ALL")
   const [sortKey, setSortKey] = useState<SortKey>("platform")
@@ -391,35 +387,11 @@ export function RegisterScreen({
   const [showDetail, setShowDetail] = useState(false)
   const [showActions, setShowActions] = useState(false)
   const [tollBills, setTollBills] = useState<TollBill[]>([])
-  const [platformIncomeInbox, setPlatformIncomeInbox] = useState<PlatformIncomeInboxRecord[]>([])
-
+  const incomeMigrationRef = useRef(onIncomeMigration)
+  incomeMigrationRef.current = onIncomeMigration
   useEffect(() => {
-    const loadInbox = () => {
-      try {
-        const raw = localStorage.getItem(PLATFORM_INCOME_INBOX_KEY)
-        const parsed = raw ? JSON.parse(raw) : []
-        setPlatformIncomeInbox(Array.isArray(parsed) ? parsed : [])
-      } catch { setPlatformIncomeInbox([]) }
-    }
-    loadInbox()
-    window.addEventListener(PLATFORM_INCOME_INBOX_EVENT, loadInbox)
-    window.addEventListener("storage", loadInbox)
-    return () => {
-      window.removeEventListener(PLATFORM_INCOME_INBOX_EVENT, loadInbox)
-      window.removeEventListener("storage", loadInbox)
-    }
+    try { incomeMigrationRef.current?.() } catch {}
   }, [])
-
-  // §133: al entrar a REGISTER/EARNINGS y cada vez que el inbox en
-  // pantalla cambia, la raíz corre la bajada — ningún ítem de viaje
-  // (incluidos los «Pending review») se queda arriba sin su viaje.
-  // La bajada es idempotente y no despacha el evento del inbox, así
-  // que esto no entra en bucle: sin candidatos, no hace nada.
-  const inboxDescentRef = useRef(onInboxDescent)
-  inboxDescentRef.current = onInboxDescent
-  useEffect(() => {
-    try { inboxDescentRef.current?.() } catch {}
-  }, [platformIncomeInbox])
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -656,23 +628,6 @@ export function RegisterScreen({
             ))
           )}
         </div>
-        {/* §135: el cuadro del escáner (PLATFORM INCOME INBOX) va ABAJO de la página — arriba quedan solo los viajes agrupados por plataforma (orden de Miguel, 2026-12-09). El bloque se movió tal cual, sin tocar su contenido ni su comportamiento. */}
-        {platformIncomeInbox.length > 0 && (
-          <section className="rounded-2xl border border-amber-500/30 bg-[var(--s1)] p-3">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <div><p className="text-[11px] font-extrabold tracking-wide text-[var(--ink)]">PLATFORM INCOME INBOX</p><p className="text-[10px] text-neutral-500">Captured from TODAY · awaiting review and reconciliation</p></div>
-              <span className="rounded-full border border-amber-500/40 px-2 py-1 text-[10px] font-bold text-amber-300">{platformIncomeInbox.filter((x) => x.status === "pending_review").length} PENDING</span>
-            </div>
-            <div className="space-y-2">{platformIncomeInbox.map((item) => (
-              <article key={item.id} className="rounded-xl border border-[var(--n1-border)] bg-black/10 p-2.5">
-                <div className="flex items-start justify-between gap-2"><div className="min-w-0"><p className="truncate text-xs font-bold text-white">{item.description}</p><p className="text-[10px] text-neutral-400">{item.platformIncome?.platform || "Unknown platform"} · {item.platformIncome?.documentType?.replaceAll("_", " ") || "income document"} · {item.date || "Date not shown"}</p><p className="mt-0.5 text-[10px] text-neutral-500">{item.category} · {item.status === "pending_review" ? "Pending review" : "Reviewed"}</p>{/* §130: indicador discreto de la captura — archivada en la nube, o guardada en este teléfono con la subida pendiente. */}
-                {item.platformIncome?.evidence ? <p className="mt-0.5 text-[10px] text-neutral-500">☁ Capture archived</p> : item.platformIncome?.localEvidence?.onDevice ? <p className="mt-0.5 text-[10px] font-semibold text-amber-300/90">📱 Capture on this phone · cloud copy pending</p> : null}</div><p className="shrink-0 text-sm font-extrabold text-emerald-400">{new Intl.NumberFormat("en-US", { style: "currency", currency: normalizeIncomeCurrency(item.platformIncome?.currency) || "USD" }).format(item.amount)}</p></div>
-                {!!item.platformIncome?.lineItems?.length && <div className="mt-2 border-t border-[var(--n1-border)] pt-2">{item.platformIncome.lineItems.map((line) => <div key={line.id} className="flex justify-between gap-2 py-0.5 text-[10px]"><span className="min-w-0 truncate text-neutral-400">{line.label}</span><span className="shrink-0 font-semibold text-neutral-200">{(Number(line.amount) || 0).toFixed(2)} {normalizeIncomeCurrency(line.currency) || normalizeIncomeCurrency(item.platformIncome?.currency) || ""}</span></div>)}</div>}
-                {item.platformIncome?.sourceText && <details className="mt-2"><summary className="cursor-pointer text-[10px] font-semibold text-neutral-400">View source transcription</summary><p className="mt-1 whitespace-pre-wrap text-[10px] text-neutral-500">{item.platformIncome.sourceText}</p></details>}
-              </article>
-            ))}</div>
-          </section>
-        )}
       </div>
 
       {showActions && (

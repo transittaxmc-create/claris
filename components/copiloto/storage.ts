@@ -82,21 +82,21 @@ function isQuotaError(err: unknown): boolean {
 //  2. Copias locales de fotos CRM que YA están en la nube (path en el
 //     récord): la foto sigue viva en el bucket privado con URL firmada.
 //     Una foto solo-local (path vacío) no se toca jamás.
-//  3. Transcripciones largas de ítems VIEJOS del Platform Income Inbox
+//  3. Transcripciones largas de ítems VIEJOS del archivo interno de ingreso (§286; legacy inbox mientras migra)
 //     (datos, desglose, notas de tolls e ítems quedan enteros; §262 ya
 //     compactaba así al guardar income, pero el guardado de TODAY no).
 //  4. Espejos locales de Sala (copia temporal §90; el hilo vive en la
 //     nube): se recorta lo viejo y queda la cola reciente. Igual el
 //     chat local de Amani y el historial local de AI (cola reciente).
-//  5. Transcripciones del inbox fuera (salvo el ítem más nuevo) y las
+//  5. Transcripciones del archivo interno/legacy fuera (salvo el ítem más nuevo) y las
 //     transacciones de la caché del banco (las cuentas quedan; el feed
 //     la vuelve a bajar).
 //  6. Último recurso seguro: espejos de Sala a la cola mínima, caché
 //     del banco e historial AI fuera (todo re-descargable / en nube).
 // NUNCA se tocan: viajes/gastos principales, clientes, reservaciones,
 // mensajes, finanzas (ledger/schedules/registers/crédito), recibos,
-// impuestos, ítems del inbox, fotos solo-locales, tombstones, llaves de
-// sync ni el respaldo de un inbox ilegible. Si ni así cabe, el error
+// impuestos, ítems del archivo interno/legacy, fotos solo-locales, tombstones, llaves de
+// sync ni el respaldo ilegible. Si ni así cabe, el error
 // sigue siendo honesto ("Browser storage is full") y la copia
 // IndexedDB salva — como último recurso, no como estado normal.
 // ---------------------------------------------------------------------
@@ -169,26 +169,29 @@ function freeCloudBackedCrmPhotos(ls: Storage): boolean {
   return rewriteSmaller(ls, "claris_crm_photos_v1", JSON.stringify(next), true)
 }
 
-// Escalones 3 y 5: transcripción del inbox (nunca el ítem ni sus datos).
+// Escalones 3 y 5: transcripción del archivo interno de ingreso §286
+// (y del legacy mientras migra); nunca el ítem ni sus datos.
 function compactInboxSourceText(ls: Storage, mode: "slice" | "drop"): boolean {
-  const key = "claris_platform_income_inbox_v1"
-  const entries = tryParse(ls.getItem(key))
-  if (!Array.isArray(entries) || entries.length < 2) return false
-  let changed = false
-  const next = entries.map((item: any, i: number) => {
-    const source = item?.platformIncome?.sourceText
-    if (i === 0 || typeof source !== "string" || !source) return item
-    changed = true
-    return {
-      ...item,
-      platformIncome: {
-        ...item.platformIncome,
-        sourceText: mode === "slice" ? source.slice(0, 1200) : undefined,
-      },
-    }
-  })
-  if (!changed) return false
-  return rewriteSmaller(ls, key, JSON.stringify(next))
+  let freed = false
+  for (const key of ["claris_platform_income_archive_v1", "claris_platform_income_inbox_v1"]) {
+    const entries = tryParse(ls.getItem(key))
+    if (!Array.isArray(entries) || entries.length < 2) continue
+    let changed = false
+    const next = entries.map((item: any, i: number) => {
+      const source = item?.platformIncome?.sourceText
+      if (i === 0 || typeof source !== "string" || !source) return item
+      changed = true
+      return {
+        ...item,
+        platformIncome: {
+          ...item.platformIncome,
+          sourceText: mode === "slice" ? source.slice(0, 1200) : undefined,
+        },
+      }
+    })
+    if (changed && rewriteSmaller(ls, key, JSON.stringify(next))) freed = true
+  }
+  return freed
 }
 
 // Escalones 4 y 6: espejos locales de chat (la nube es la copia buena).

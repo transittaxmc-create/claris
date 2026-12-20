@@ -777,6 +777,10 @@ export function applyIncomeScanToOpenTrip(
     ...(openTrip.raw ?? {}),
     source: "today-open-trip+platform-income-scan",
     platformIncomeId: input.entryId,
+    platformIncomeEntryIds: [input.entryId],
+    // §286: la evidencia/transcripción vive EN el viaje, no en un cuadro
+    // inferior permanente. Edit trip la muestra desde aquí.
+    platformIncome: draft,
     ...(draft.duplicateKey ? { incomeDuplicateKey: draft.duplicateKey } : {}),
     // §131: los números del voucher y el pasajero también son datos de
     // ESTE registro cuando el documento los trae.
@@ -1034,6 +1038,9 @@ export function buildTripFromPlatformIncome(input: {
     raw: {
       source: "platform-income-scan",
       platformIncomeId: input.entryId,
+      platformIncomeEntryIds: [input.entryId],
+      // §286: evidencia/transcripción enlazada al viaje (sin inbox visible).
+      platformIncome: draft,
       ...(draft.duplicateKey ? { incomeDuplicateKey: draft.duplicateKey } : {}),
       ...(date ? { datetime: `${date}T${time}` } : {}),
       // §131 (añadido de Miguel, 2026-12-08 16:06 EST): los números de
@@ -1444,6 +1451,17 @@ export function mergeIncomeDraftEnrichment(
     Array.from(new Set([...(a ?? []), ...(b ?? [])]))
   merged.uncertainFields = unionStrings(existing.uncertainFields, incoming.uncertainFields)
   merged.unrecognizedFields = unionStrings(existing.unrecognizedFields, incoming.unrecognizedFields)
+  // §286: la evidencia de la captura se conserva al fundir escaneos del
+  // mismo viaje; la copia de nube más reciente manda y cloudUploaded es OR.
+  if (incoming.evidence) merged.evidence = incoming.evidence
+  if (existing.localEvidence || incoming.localEvidence) {
+    merged.localEvidence = {
+      onDevice: Boolean(existing.localEvidence?.onDevice || incoming.localEvidence?.onDevice),
+      cloudUploaded: Boolean(existing.localEvidence?.cloudUploaded || incoming.localEvidence?.cloudUploaded || merged.evidence),
+      originalMimeType: incoming.localEvidence?.originalMimeType || existing.localEvidence?.originalMimeType,
+      originalByteSize: incoming.localEvidence?.originalByteSize || existing.localEvidence?.originalByteSize,
+    }
+  }
   // La identidad guardada del registro existente manda.
   merged.duplicateKey = existing.duplicateKey || incoming.duplicateKey
   // §262: las notas de ambos escaneos se conservan y el segmento de
@@ -1545,5 +1563,337 @@ export function applyRouteTollAddition(
     netAmount: drop(input.netAmount),
     displayedTotal: drop(input.displayedTotal),
     amountDelta: -amount,
+  }
+}
+
+// ---------------------------------------------------------------------
+// §286 (Miguel, 2026-12-19): NO hay cuadro PLATFORM INCOME INBOX.
+// Al guardar, un escaneo de ingreso válido ES el viaje de arriba en
+// Earnings, en su fecha y grupo de plataforma, contado una sola vez.
+// La evidencia/transcripción vive en raw.platformIncome del viaje y se
+// ve en Edit trip. Solo lo que NO puede ser un viaje sin inventar datos
+// (documento de período/lista colapsada, dato esencial ausente, viaje
+// borrado a propósito) queda en un archivo interno recuperable, fuera
+// de Earnings, sin Pending review y sin contar dinero.
+// ---------------------------------------------------------------------
+
+export interface PlatformIncomeRecord {
+  id: string
+  status?: string
+  description?: string
+  category?: string
+  amount?: number
+  date?: string
+  notes?: string
+  platformIncome?: PlatformIncomeDraft
+  capturedAt?: string
+  tripBackfilledAt?: string
+  tripBackfilledTripId?: string
+  archiveReason?: string
+  archivedAt?: string
+  deletedTripId?: string
+  [key: string]: unknown
+}
+
+export interface PlatformIncomeMigrationResult {
+  trips: Trip[]
+  archive: PlatformIncomeRecord[]
+  /** Ítems que deben quedarse en la clave legacy (solo el fill vivo §128). */
+  remaining: PlatformIncomeRecord[]
+  createdTripIds: string[]
+  changedTripIds: string[]
+  linkedEntryIds: string[]
+  archivedEntryIds: string[]
+  archiveReasons: Record<string, string>
+}
+
+function entryIdsOfTrip(trip: Trip): string[] {
+  const raw = (trip.raw ?? {}) as Record<string, unknown>
+  const ids = Array.isArray(raw.platformIncomeEntryIds)
+    ? raw.platformIncomeEntryIds.filter((x): x is string => typeof x === "string" && Boolean(x))
+    : []
+  if (typeof raw.platformIncomeId === "string" && raw.platformIncomeId && !ids.includes(raw.platformIncomeId)) {
+    ids.push(raw.platformIncomeId)
+  }
+  return ids
+}
+
+function draftOfTrip(trip: Trip): PlatformIncomeDraft | undefined {
+  const raw = (trip.raw ?? {}) as Record<string, unknown>
+  const draft = raw.platformIncome
+  return draft && typeof draft === "object" ? (draft as PlatformIncomeDraft) : undefined
+}
+
+function duplicateKeyOfTrip(trip: Trip): string | undefined {
+  const raw = (trip.raw ?? {}) as Record<string, unknown>
+  if (typeof raw.incomeDuplicateKey === "string" && raw.incomeDuplicateKey) return raw.incomeDuplicateKey
+  return draftOfTrip(trip)?.duplicateKey
+}
+
+function platformCompatible(trip: Trip, draft: PlatformIncomeDraft): boolean {
+  if (!draft.platform || draft.platform === "unknown") return true
+  const mapped = registerPlatformForIncome(draft.platform)
+  return !mapped || mapped === trip.platform || trip.platform === "Other"
+}
+
+/**
+ * Busca el viaje que YA representa este escaneo por identidad estable:
+ * id de captura, duplicateKey (hash/número), job/Conf, o número de
+ * voucher/confirmación/referencia/invoice guardado en el viaje. Nunca
+ * por parecido (plataforma+fecha+monto): dos vouchers parecidos con
+ * número distinto son dos viajes (§132).
+ */
+export function findTripForPlatformIncome(
+  trips: Trip[],
+  entryId: string,
+  draft: PlatformIncomeDraft,
+): Trip | undefined {
+  const byEntry = trips.find((t) => entryIdsOfTrip(t).includes(entryId) || t.id === `platform-income-${entryId}`)
+  if (byEntry) return byEntry
+  if (draft.duplicateKey) {
+    const byKey = trips.find((t) => duplicateKeyOfTrip(t) === draft.duplicateKey && platformCompatible(t, draft))
+    if (byKey) return byKey
+  }
+  const byIdentity = trips.find((t) => {
+    const existing = draftOfTrip(t)
+    return Boolean(existing && incomeDraftsSameTrip(existing, draft))
+  })
+  if (byIdentity) return byIdentity
+  const identityValues = [draft.tripId, draft.confirmationNo, draft.voucherNo, draft.referenceId, draft.invoiceNo]
+    .map((v) => (typeof v === "string" ? v.trim() : ""))
+    .filter(Boolean)
+  if (identityValues.length === 0) return undefined
+  return trips.find((t) => {
+    if (!platformCompatible(t, draft)) return false
+    const raw = (t.raw ?? {}) as Record<string, unknown>
+    const stored = [t.ref, raw.voucherNo, raw.confirmationNo, raw.referenceId, raw.invoiceNo]
+      .map((v) => (typeof v === "string" ? v.trim() : ""))
+      .filter(Boolean)
+    return identityValues.some((v) => stored.includes(v))
+  })
+}
+
+/**
+ * Enlaza la evidencia/transcripción de un escaneo a su viaje. No toca el
+ * dinero de un viaje que ya existía (pudo ser editado a mano); solo un
+ * viaje creado en esta misma migración/save se actualiza con el borrador
+ * fundido, para que despacho + lista sean UN viaje completo.
+ */
+export function attachPlatformIncomeEvidence(
+  trip: Trip,
+  entryId: string,
+  draft: PlatformIncomeDraft,
+  options: { updateMoneyAmount?: number } = {},
+): Trip {
+  const existingDraft = draftOfTrip(trip)
+  const merged = existingDraft ? mergeIncomeDraftEnrichment(existingDraft, draft) : draft
+  const entryIds = entryIdsOfTrip(trip)
+  if (!entryIds.includes(entryId)) entryIds.push(entryId)
+  const raw: Record<string, unknown> = {
+    ...(trip.raw ?? {}),
+    platformIncomeId: entryIds[0] ?? entryId,
+    platformIncomeEntryIds: entryIds,
+    platformIncome: merged,
+    ...(merged.duplicateKey ? { incomeDuplicateKey: merged.duplicateKey } : {}),
+    ...(merged.voucherNo ? { voucherNo: merged.voucherNo } : {}),
+    ...(merged.confirmationNo ? { confirmationNo: merged.confirmationNo } : {}),
+    ...(merged.referenceId ? { referenceId: merged.referenceId } : {}),
+    ...(merged.invoiceNo ? { invoiceNo: merged.invoiceNo } : {}),
+    ...(merged.passengerName ? { passengerName: merged.passengerName } : {}),
+  }
+  const next: Trip = {
+    ...trip,
+    platform:
+      trip.platform === "Other" && merged.platform !== "unknown"
+        ? registerPlatformForIncome(merged.platform)
+        : trip.platform,
+    pickup: trip.pickup || merged.pickup || "",
+    dropoff: trip.dropoff || merged.dropoff || "",
+    ref: trip.ref || merged.tripId || merged.voucherNo || merged.confirmationNo || merged.referenceId || "",
+    notes: mergeTollNote(trip.notes, merged.lineItems, merged.sourceText) || trip.notes,
+    raw,
+  }
+  if (typeof options.updateMoneyAmount === "number") {
+    const amounts = incomeTripAmounts(merged, options.updateMoneyAmount)
+    next.earnings = amounts.earnings
+    next.tips = amounts.tips
+    next.toll = amounts.toll
+    next.tollReimbursed = amounts.tollReimbursed
+    next.platformFee = amounts.platformFee
+  }
+  return next
+}
+
+function effectiveIncomeAmount(entry: PlatformIncomeRecord, draft: PlatformIncomeDraft): number {
+  const candidates = [
+    entry.amount,
+    draft.displayedTotal,
+    draft.netAmount,
+    draft.grossAmount,
+    draft.lineItems?.reduce((sum, line) => sum + Math.max(0, Number(line.amount) || 0), 0),
+  ]
+  for (const candidate of candidates) {
+    const value = Number(candidate)
+    if (Number.isFinite(value) && value > 0) return round2cents(value)
+  }
+  return 0
+}
+
+function validIncomeDate(entry: PlatformIncomeRecord, draft: PlatformIncomeDraft): string | undefined {
+  for (const value of [entry.date, draft.date]) {
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const parsed = new Date(`${value}T12:00:00`)
+      if (!Number.isNaN(parsed.getTime())) return value
+    }
+  }
+  return undefined
+}
+
+function archiveRecord(
+  archive: PlatformIncomeRecord[],
+  entry: PlatformIncomeRecord,
+  reason: string,
+  nowIso: string,
+): void {
+  const draft = entry.platformIncome
+  const existingIndex = archive.findIndex((item) => {
+    if (item.id === entry.id) return true
+    const itemDraft = item.platformIncome
+    if (!draft || !itemDraft) return false
+    if (draft.duplicateKey && itemDraft.duplicateKey === draft.duplicateKey) return true
+    return incomeDraftsSameTrip(itemDraft, draft)
+  })
+  if (existingIndex >= 0) {
+    const existing = archive[existingIndex]
+    archive[existingIndex] = {
+      ...existing,
+      platformIncome:
+        existing.platformIncome && draft
+          ? mergeIncomeDraftEnrichment(existing.platformIncome, draft)
+          : existing.platformIncome ?? draft,
+      archiveReason: existing.archiveReason ?? reason,
+      archivedAt: existing.archivedAt ?? nowIso,
+    }
+    return
+  }
+  archive.push({ ...entry, status: "archived", archiveReason: reason, archivedAt: nowIso })
+}
+
+/**
+ * Migración §286 de los pendientes legacy (los 26 de la foto y cualquier
+ * otro teléfono): cada ítem termina enlazado a su viaje, creado como
+ * viaje una sola vez, o archivado fuera de Earnings con su razón.
+ * Idempotente: correrla dos veces no crea un segundo viaje ni duplica
+ * el archivo. El id del viaje creado es determinista por captura.
+ */
+export function migratePlatformIncomeInbox(input: {
+  entries: PlatformIncomeRecord[]
+  trips: Trip[]
+  archive?: PlatformIncomeRecord[]
+  deletedTripIds?: Record<string, string> | Set<string>
+  pendingFillEntryId?: string | null
+  nowIso: string
+  fallbackTime: string
+}): PlatformIncomeMigrationResult {
+  const trips = [...input.trips]
+  const archive = [...(input.archive ?? [])]
+  const remaining: PlatformIncomeRecord[] = []
+  const createdTripIds: string[] = []
+  const changedTripIds: string[] = []
+  const linkedEntryIds: string[] = []
+  const archivedEntryIds: string[] = []
+  const archiveReasons: Record<string, string> = {}
+  const createdHere = new Set<string>()
+  const deleted = input.deletedTripIds
+  const isDeleted = (id: string | undefined): boolean => {
+    if (!id || !deleted) return false
+    return deleted instanceof Set ? deleted.has(id) : Boolean(deleted[id])
+  }
+  const markChanged = (id: string) => {
+    if (!changedTripIds.includes(id)) changedTripIds.push(id)
+  }
+  const archiveEntry = (entry: PlatformIncomeRecord, reason: string) => {
+    archiveRecord(archive, entry, reason, input.nowIso)
+    archivedEntryIds.push(entry.id)
+    archiveReasons[entry.id] = reason
+  }
+
+  for (const entry of input.entries) {
+    if (!entry || typeof entry.id !== "string" || !entry.id) {
+      const preserved: PlatformIncomeRecord = {
+        ...(entry ?? {}),
+        id: `archived-${archive.length + 1}-${input.nowIso}`,
+      }
+      archiveEntry(preserved, "missing_identity")
+      continue
+    }
+    if (input.pendingFillEntryId && entry.id === input.pendingFillEntryId) {
+      remaining.push(entry)
+      continue
+    }
+    const draft = entry.platformIncome
+    if (!draft || typeof draft !== "object") {
+      archiveEntry(entry, "missing_draft")
+      continue
+    }
+
+    const existingTrip = findTripForPlatformIncome(trips, entry.id, draft)
+    if (existingTrip) {
+      const index = trips.findIndex((t) => t.id === existingTrip.id)
+      const amount = effectiveIncomeAmount(entry, draft)
+      trips[index] = attachPlatformIncomeEvidence(existingTrip, entry.id, draft, {
+        updateMoneyAmount: createdHere.has(existingTrip.id) && amount > 0 ? amount : undefined,
+      })
+      markChanged(existingTrip.id)
+      linkedEntryIds.push(entry.id)
+      continue
+    }
+
+    if (isDeleted(entry.tripBackfilledTripId)) {
+      archiveEntry({ ...entry, deletedTripId: entry.tripBackfilledTripId }, "deleted_trip")
+      continue
+    }
+    if (!isTripLikeIncomeDraft(draft)) {
+      archiveEntry(
+        entry,
+        draft.documentType === "trip_list" ? "collapsed_group" : "period_document",
+      )
+      continue
+    }
+    const date = validIncomeDate(entry, draft)
+    if (!date) {
+      archiveEntry(entry, "missing_date")
+      continue
+    }
+    const amount = effectiveIncomeAmount(entry, draft)
+    if (amount <= 0) {
+      archiveEntry(entry, "missing_amount")
+      continue
+    }
+    const trip = buildTripFromPlatformIncome({
+      id: `platform-income-${entry.id}`,
+      entryId: entry.id,
+      amount,
+      date,
+      draft,
+      nowIso: input.nowIso,
+      fallbackTime: input.fallbackTime,
+    })
+    trips.unshift(trip)
+    createdHere.add(trip.id)
+    createdTripIds.push(trip.id)
+    markChanged(trip.id)
+    linkedEntryIds.push(entry.id)
+  }
+
+  return {
+    trips,
+    archive,
+    remaining,
+    createdTripIds,
+    changedTripIds,
+    linkedEntryIds,
+    archivedEntryIds,
+    archiveReasons,
   }
 }

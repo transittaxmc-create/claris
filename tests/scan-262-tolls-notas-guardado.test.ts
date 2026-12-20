@@ -137,7 +137,7 @@ test("al subir la copia, la imagen temporal se borra del teléfono", async () =>
 
 test("cableado: guardado a prueba de cuota y Save que explica qué falta", () => {
   const app = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
-  assert.match(app, /writeInbox/)
+  assert.match(app, /writePlatformIncomeRecords/)
   assert.match(app, /ic_tip_tracker_backup/)
   assert.match(app, /runIncomeEvidenceFlush/)
   const scanner = readFileSync(new URL("../components/copiloto/receipt-scanner.tsx", import.meta.url), "utf8")

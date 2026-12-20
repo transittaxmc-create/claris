@@ -77,7 +77,8 @@ test("§277 borrar funciona: viaje $197.46 borrado no resucita por la bajada del
   assert.equal(cands.length, 0)
   // Cableado: borrar sella el inbox y la confirmación es de dos toques en la hoja.
   const app = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
-  assert.match(app, /tripBackfilledTripId: id/)
+  assert.match(app, /deletedTripId: id/)
+  assert.match(app, /archiveReason: "deleted_trip"/)
   const sheet = readFileSync(new URL("../components/copiloto/trip-edit-sheet.tsx", import.meta.url), "utf8")
   assert.doesNotMatch(sheet, /window\.confirm\(/)
   assert.match(sheet, /Delete — tap again/)

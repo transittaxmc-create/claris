@@ -776,9 +776,11 @@ test("§130 wiring: local-first storage, deferred flush triggers, the register i
   assert.ok(appRoot.includes("runIncomeEvidenceFlush"), "the app must run the deferred evidence flush")
   assert.ok(store.includes("flushIncomeEvidence"), "the flush orchestrator must live in the evidence store")
 
-  // EL INDICADOR en el registro: discreto, en el ítem del inbox.
-  assert.ok(register.includes("Capture on this phone · cloud copy pending"), "a pending capture must show on its register item")
-  assert.ok(register.includes("Capture archived"), "an uploaded capture must show as archived")
+  // §286: el indicador vive en Edit trip, no en un cuadro de Earnings.
+  const editSheet = readFileSync(new URL("../components/copiloto/trip-edit-sheet.tsx", import.meta.url), "utf8")
+  assert.ok(editSheet.includes("Capture on this phone · cloud copy pending"), "a pending capture must show in Edit trip")
+  assert.ok(editSheet.includes("Capture archived"), "an uploaded capture must show as archived in Edit trip")
+  assert.ok(!register.includes("PLATFORM INCOME INBOX"), "no lower inbox box in Earnings")
 
   // EL FORMULARIO SIMPLIFICADO: fuera la moneda editable, la casilla de
   // aceptación, la parrilla de horas, los IDs como campos y el editor de
@@ -1095,7 +1097,7 @@ test("§131 wiring: the list saves row by row, the capture ties to the first row
   assert.ok(scanner.includes("incomeListTrips.length === 0 && (<div"), "the single-document breakdown stays hidden for a list")
   // El app enriquece el viaje enlazado con el dinero fundido.
   assert.ok(appRoot.includes("mergeIncomeDraftEnrichment"), "the app must merge the same job's drafts")
-  assert.ok(appRoot.includes("incomeTripAmounts(merged, updatedEntry.amount)"), "the linked trip must be updated with the merged money")
+  assert.ok(appRoot.includes("attachPlatformIncomeEvidence(existingTrip, entryId, merged"), "§286: the linked trip is enriched with merged money/evidence")
   // Añadidos 16:06/16:07 EST: los números SIEMPRE se piden y se guardan,
   // la ruta se pide COMPLETA, y el voucher sin número nace marcado.
   assert.ok(route.includes("ALWAYS return EVERY number the document prints"), "the reader must always extract the voucher/invoice/reference numbers")
@@ -1104,7 +1106,7 @@ test("§131 wiring: the list saves row by row, the capture ties to the first row
   assert.ok(route.includes("collapsedGroups"), "a collapsed day group must travel back as data, not be dropped")
   assert.ok(scanner.includes("markVoucherWithoutReference"), "a voucher without any number must be born with its visible mark")
   assert.ok(scanner.includes("passengerName"), "the passenger printed on the document must travel into the record")
-  assert.ok(scanner.includes("incomeDraftFromCollapsedGroup"), "a collapsed group must land as a marked inbox record")
+  assert.ok(scanner.includes("incomeDraftFromCollapsedGroup"), "a collapsed group must land as a marked internal archive record")
 })
 
 /**
@@ -1351,26 +1353,22 @@ test("§132 wiring: batch upload with a queue, the general multi-trip reader, an
   assert.ok(route.includes("SEVERAL SEPARATE TRIPS"), "the reader must handle any multi-trip photo, not only the Ready to Pay list")
   assert.ok(route.includes("never just the first one"), "the reader must return every visible trip")
   assert.ok(route.includes("droppedListRows"), "a visible row without a job number must be reported, not silently lost")
-  // La bajada del inbox está conectada en la raíz.
-  assert.ok(appRoot.includes("scannedIncomeBackfillCandidates"), "the app must select the stuck trip items")
-  assert.ok(appRoot.includes("backfillScannedIncomeTrips"), "the app must run the inbox backfill")
-  assert.ok(appRoot.includes("tripBackfilledAt"), "a backfilled item must be stamped so a deleted trip never resurrects")
+  // §286: la migración legacy está conectada en la raíz y resuelve cada
+  // ítem a viaje/archivo; ningún Pending review queda esperando abajo.
+  assert.ok(appRoot.includes("migratePlatformIncomeInbox"), "the app must migrate legacy income items")
+  assert.ok(appRoot.includes("migratePlatformIncomeLegacy"), "the app must run the §286 migration")
+  assert.ok(appRoot.includes("claris_platform_income_archive_v1"), "non-trip evidence goes to the internal archive")
 })
 
-test("§133 wiring: the descent also runs where Miguel looks (REGISTER) and the stamp carries the trip id", async () => {
+test("§286 wiring: migration also runs where Miguel looks (REGISTER) and deleted trips never resurrect", async () => {
   const { readFileSync } = await import("node:fs")
   const appRoot = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
   const register = readFileSync(new URL("../components/copiloto/register-screen.tsx", import.meta.url), "utf8")
 
-  // REGISTER dispara la bajada al entrar y al cambiar el inbox — el
-  // camino real de Miguel, no solo el arranque en frío de la app.
-  assert.ok(register.includes("onInboxDescent"), "REGISTER must receive the descent trigger")
-  assert.ok(appRoot.includes("onInboxDescent={backfillScannedIncomeTrips}"), "the app root must hand the descent to REGISTER")
-  // El sello §133 guarda el id del viaje creado y la selección conoce
-  // las tumbas: sellado sin viaje ni tumba = perdido → baja; con
-  // tumba = borrado a propósito → jamás resucita.
-  assert.ok(appRoot.includes("tripBackfilledTripId"), "the stamp must carry the created trip id")
-  assert.ok(appRoot.includes("deletedTripIds"), "the descent must be told the tombstones")
+  assert.ok(register.includes("onIncomeMigration"), "REGISTER must receive the migration trigger")
+  assert.ok(appRoot.includes("onIncomeMigration={migratePlatformIncomeLegacy}"), "the app root must hand migration to REGISTER")
+  assert.ok(appRoot.includes("deletedTripIds"), "migration must be told the tombstones")
+  assert.ok(appRoot.includes("deleted_trip"), "a deleted scanned trip archives evidence without resurrecting")
 })
 
 test("§134: a scan whose reader returns a currency SYMBOL can no longer kill REGISTER — the code is normalized at every door and the render falls back to USD", async () => {
@@ -1404,29 +1402,20 @@ test("§134 wiring: the currency is normalized in the reader route, in the scann
 
   assert.ok(route.includes("normalizeIncomeCurrency(cleanText((parsed as any).currency, 8))"), "the reader route must normalize the currency it returns")
   assert.ok(scanner.includes("currency: normalizeIncomeCurrency(r.currency)"), "the scanner must not copy the reader's raw currency into the draft")
-  assert.ok(register.includes("normalizeIncomeCurrency(item.platformIncome?.currency) || \"USD\""), "REGISTER must render the inbox amount with the normalized currency")
-  assert.ok(!register.includes("currency: item.platformIncome?.currency || \"USD\""), "the raw draft currency must never reach Intl.NumberFormat again")
+  const editSheet = readFileSync(new URL("../components/copiloto/trip-edit-sheet.tsx", import.meta.url), "utf8")
+  assert.ok(editSheet.includes("normalizeIncomeCurrency(scanEvidence.currency)"), "Edit trip evidence must render currency normalized")
+  assert.ok(!register.includes("PLATFORM INCOME INBOX"), "§286: no inbox box in REGISTER")
 })
 
-test("§135 wiring: in REGISTER the PLATFORM INCOME INBOX paints BELOW the platform-grouped trips — the block moved whole, nothing else moved", async () => {
+test("§286 wiring: REGISTER has no lower inbox box; trips by platform and ADD TRIP remain", async () => {
   const { readFileSync } = await import("node:fs")
   const register = readFileSync(new URL("../components/copiloto/register-screen.tsx", import.meta.url), "utf8")
-
-  // El cuadro del escáner sigue existiendo, entero: header, subtítulo y chip PENDING.
-  assert.ok(register.includes("PLATFORM INCOME INBOX"), "the inbox section must still exist in REGISTER")
-  assert.ok(register.includes("Captured from TODAY · awaiting review and reconciliation"), "the inbox subtitle must be unchanged")
-  assert.ok(register.includes("PENDING</span>"), "the inbox PENDING chip must be unchanged")
-
-  // Orden en el render: los viajes agrupados por plataforma se pintan ANTES
-  // que el inbox — el inbox es el último bloque de la zona de scroll.
-  const groupsAt = register.indexOf("platformGroups.map((group)")
-  const inboxAt = register.indexOf("PLATFORM INCOME INBOX")
-  assert.ok(groupsAt > -1, "the platform groups must still render in REGISTER")
-  assert.ok(inboxAt > groupsAt, "§135: the inbox must paint AFTER the platform-grouped trips (below them)")
-
-  // Y sigue dentro de la misma zona de scroll de la página, no fuera:
-  const scrollAt = register.indexOf("overflow-y-auto")
-  assert.ok(scrollAt > -1 && scrollAt < groupsAt && scrollAt < inboxAt, "groups and inbox stay in the same scroll area")
+  assert.ok(!register.includes("PLATFORM INCOME INBOX"), "the lower box is gone")
+  assert.ok(!register.includes("Pending review"), "no Pending review in Earnings")
+  assert.ok(!register.includes("awaiting review and reconciliation"), "no review subtitle in Earnings")
+  assert.ok(register.includes("platformGroups.map((group)"), "platform groups still render")
+  assert.ok(register.includes("ADD TRIP"), "ADD TRIP stays intact")
+  assert.ok(register.includes("Update receivables"), "manual receivable button stays")
 })
 
 // ---------------------------------------------------------------------------

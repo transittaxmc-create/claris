@@ -39,7 +39,7 @@ import { guardarMovimiento, movimientoDeGasto } from "./cash-flow-store"
 import { purgeFinanceCloud, startFinanceCloud } from "./finance-cloud"
 import { executeCrmCloudReset, planCrmReset, readCrmRegistries, writeCrmResetRemainder } from "@/lib/crm/crm-reset"
 import { applyDifferenceToTrip, applyBankMatchesToTrips, normalizeTripStatus } from "./reconciliation"
-import { buildTripFromPlatformIncome, incomeDraftsSameTrip, incomeTripAmounts, isTripLikeIncomeDraft, mergeIncomeDraftEnrichment, mergeTollNote, registerPlatformForIncome, scannedIncomeBackfillCandidates, type PlatformIncomeDraft } from "./platform-income"
+import { attachPlatformIncomeEvidence, buildTripFromPlatformIncome, findTripForPlatformIncome, incomeDraftsSameTrip, isTripLikeIncomeDraft, mergeIncomeDraftEnrichment, migratePlatformIncomeInbox, type PlatformIncomeDraft, type PlatformIncomeRecord } from "./platform-income"
 import { recordTrip } from "./mileage-log"
 import { SEED_TRIPS, newTrip, stampExpense, applyExpenseUpdatesToExpenses, grossOf, netOf, tripDateOf, money, type Expense, type ExpenseDocType, type Trip, type ScheduledEntry } from "./types"
 import {
@@ -104,6 +104,8 @@ import {
 import { queueDualSync, flushDualSyncQueue } from "./dual-sync"
 
 const PRODUCCION_URL = "https://claris-lime.vercel.app"
+const PLATFORM_INCOME_LEGACY_KEY = "claris_platform_income_inbox_v1"
+const PLATFORM_INCOME_ARCHIVE_KEY = "claris_platform_income_archive_v1"
 
 // Sync automático entre teléfonos (2026-11-19): firmas baratas para
 // detectar cambios sin tocar la red. Cada guardado/edición de viaje o
@@ -248,17 +250,93 @@ export function CopilotoApp() {
   const incomeFillRef = useRef<typeof incomeFill>(null)
   useEffect(() => { incomeFillRef.current = incomeFill }, [incomeFill])
 
+  // §286: lectura/escritura de registros de ingreso legacy/archivo.
+  // Un contenido ilegible se respalda tal cual y la migración se detiene:
+  // nunca se pisa ni se pierde evidencia por limpiar la pantalla.
+  function readPlatformIncomeRecords(key: string): PlatformIncomeRecord[] | null {
+    try {
+      const raw = localStorage.getItem(key)
+      if (!raw) return []
+      try {
+        const parsed = JSON.parse(raw)
+        return Array.isArray(parsed) ? parsed : null
+      } catch {
+        try { localStorage.setItem(`${key}_unreadable_backup`, raw) } catch {}
+        return null
+      }
+    } catch {
+      return null
+    }
+  }
+
+  function writePlatformIncomeRecords(key: string, entries: PlatformIncomeRecord[]): boolean {
+    try {
+      localStorage.setItem(key, JSON.stringify(entries))
+      return true
+    } catch {}
+    for (const backup of ["ic_tip_tracker_backup", "ic_expenses_backup"]) {
+      try { localStorage.removeItem(backup) } catch {}
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(entries))
+      return true
+    } catch {}
+    const compact = (keepSource: boolean) =>
+      entries.map((item, i) => {
+        if (!item?.platformIncome?.sourceText) return item
+        if (keepSource && i === 0) return item
+        return {
+          ...item,
+          platformIncome: {
+            ...item.platformIncome,
+            sourceText: keepSource ? String(item.platformIncome.sourceText).slice(0, 1200) : undefined,
+          },
+        }
+      })
+    try {
+      localStorage.setItem(key, JSON.stringify(compact(true)))
+      return true
+    } catch {}
+    try {
+      localStorage.setItem(key, JSON.stringify(compact(false)))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function replaceTripFromIncome(updated: Trip): Trip {
+    const stamped = stampTrip(normalizeTripStatus(updated))
+    tripsRef.current = tripsRef.current.map((t) => (t.id === stamped.id ? stamped : t))
+    setTrips((prev) => prev.map((t) => (t.id === stamped.id ? stamped : t)))
+    queueDualSync(stamped)
+    return stamped
+  }
+
+  function removePlatformIncomeRecordEverywhere(entryId: string, draft?: PlatformIncomeDraft) {
+    for (const key of [PLATFORM_INCOME_LEGACY_KEY, PLATFORM_INCOME_ARCHIVE_KEY]) {
+      const records = readPlatformIncomeRecords(key)
+      if (!records?.length) continue
+      const next = records.filter((item) => {
+        if (item.id === entryId) return false
+        if (!draft || !item.platformIncome) return true
+        if (draft.duplicateKey && item.platformIncome.duplicateKey === draft.duplicateKey) return false
+        return !incomeDraftsSameTrip(item.platformIncome, draft)
+      })
+      if (next.length !== records.length) writePlatformIncomeRecords(key, next)
+    }
+  }
+
   /**
-   * §126: nace el Trip del REGISTER de un escaneo de ingreso viaje-like.
-   * §133: devuelve el viaje creado (o null si ya existía el enlazado) y
-   * lo deja en tripsRef AL MOMENTO — quien lo llama (la bajada §132/§133)
-   * comprueba con ese viaje que la creación quedó en pie antes de sellar.
+   * §286: nace el Trip de Earnings de un escaneo válido, directamente
+   * arriba en su fecha/plataforma. Id determinista por captura: guardar,
+   * migrar o reintentar nunca crea un segundo viaje del mismo escaneo.
    */
   function createTripFromScannedIncome(entryId: string, amount: number, date: string, draft: PlatformIncomeDraft): Trip | null {
-    const linked = tripsRef.current.some((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === entryId)
-    if (linked) return null
+    const linked = findTripForPlatformIncome(tripsRef.current, entryId, draft)
+    if (linked) return linked
     const trip = buildTripFromPlatformIncome({
-      id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `trip-${Date.now()}`,
+      id: `platform-income-${entryId}`,
       entryId,
       amount,
       date,
@@ -268,9 +346,8 @@ export function CopilotoApp() {
     })
     const stamped = stampTrip(normalizeTripStatus(trip))
     tripsRef.current = [stamped, ...tripsRef.current]
-    setTrips((prev) => [stamped, ...prev])
+    setTrips((prev) => (prev.some((t) => t.id === stamped.id) ? prev : [stamped, ...prev]))
     queueDualSync(stamped)
-    // Registro de millas IRS, igual que un viaje guardado en TODAY.
     try {
       recordTrip(
         { pickup: stamped.pickup, dropoff: stamped.dropoff, platform: String(stamped.platform ?? ""), time: stamped.time },
@@ -284,90 +361,107 @@ export function CopilotoApp() {
   function settleIncomeFill(merged: boolean) {
     const fill = incomeFill
     setIncomeFill(null)
-    if (!merged && fill) {
-      // No se fundió (sin viaje abierto o el borrador ya llevaba un
-      // recibo): nace el viaje §126 para que el ingreso cuente una vez.
-      try {
-        createTripFromScannedIncome(fill.entryId, fill.amount, fill.date, fill.draft)
-      } catch {}
+    if (!fill) return
+    if (!merged) {
+      try { createTripFromScannedIncome(fill.entryId, fill.amount, fill.date, fill.draft) } catch {}
     }
+    // El viaje ya lleva la evidencia (§286): ningún registro legacy o de
+    // archivo del mismo escaneo queda esperando abajo.
+    try { removePlatformIncomeRecordEverywhere(fill.entryId, fill.draft) } catch {}
   }
 
   /**
-   * §132 (Miguel, 2026-12-08, llamada ~16:49 EST): LA BAJADA DEL INBOX.
-   * Todo ítem del Platform Income Inbox que ES un viaje y no tiene el
-   * suyo baja con su viaje creado — incluidos los guardados antes de
-   * §126, que nacieron cuando el escáner solo archivaba en el inbox y
-   * ninguna pasada volvía por ellos (el Uber de $42.41 de su foto del
-   * mediodía). La selección es la de platform-income.ts
-   * (scannedIncomeBackfillCandidates): enlazados, duplicados por
-   * número y fusiones vivas quedan fuera — nada baja dos veces. Cada
-   * ítem bajado se SELLA (tripBackfilledAt) en el propio inbox: si
-   * Miguel borra ese viaje a propósito, la bajada no lo resucita.
-   *
-   * §133 (foto de Miguel, 2026-12-08 17:17 EST — el $42.41 SEGUÍA
-   * arriba y abajo «No trips recorded yet»): la pasada sellaba a TODOS
-   * los candidatos sin comprobar que el viaje hubiera quedado en pie,
-   * y lo sellado no se volvía a mirar — una creación perdida por el
-   * camino dejaba el ítem sellado arriba y sin viaje para siempre.
-   * Ahora: (1) solo se sella el ítem cuyo viaje EXISTE tras crearlo, y
-   * el sello guarda su id (tripBackfilledTripId); (2) un ítem sellado
-   * cuyo viaje no está ni vivo ni enterrado (sin tumba) vuelve a bajar
-   * — perdido no es borrado; (3) la bajada corre también tras cada
-   * sincronía de nube que reemplaza los viajes y cuando Miguel entra
-   * a REGISTER/EARNINGS (RegisterScreen la dispara), no solo al
-   * hidratar o volver a primer plano.
+   * §286 (Miguel, 2026-12-19, foto Earnings Dec 19, 26 PENDING): no hay
+   * cuadro PLATFORM INCOME INBOX. Al abrir la versión nueva, cada ítem
+   * legacy se enlaza a su viaje existente, crea su viaje una sola vez
+   * si faltaba, o queda en archivo interno recuperable si es documento
+   * de período o le falta un dato esencial. El archivo se escribe ANTES
+   * de limpiar el legacy; si no cabe, no se limpia nada y se reintenta.
    */
-  function backfillScannedIncomeTrips() {
+  function migratePlatformIncomeLegacy() {
     try {
-      const key = "claris_platform_income_inbox_v1"
-      const raw = localStorage.getItem(key)
-      const entries = raw ? JSON.parse(raw) : []
-      if (!Array.isArray(entries)) return
-      const candidates = scannedIncomeBackfillCandidates({
+      const entries = readPlatformIncomeRecords(PLATFORM_INCOME_LEGACY_KEY)
+      if (!entries?.length) return
+      const archive = readPlatformIncomeRecords(PLATFORM_INCOME_ARCHIVE_KEY)
+      if (!archive) return
+      const result = migratePlatformIncomeInbox({
         entries,
         trips: tripsRef.current,
+        archive,
+        deletedTripIds: tombstonesRef.current ?? {},
         pendingFillEntryId: incomeFillRef.current?.entryId,
-        deletedTripIds: Object.keys(tombstonesRef.current ?? {}),
+        nowIso: new Date().toISOString(),
+        fallbackTime: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
       })
-      if (!candidates.length) return
-      const done = new Map<string, string>()
-      for (const c of candidates) {
-        try {
-          const created = createTripFromScannedIncome(c.entryId, c.amount, c.date, c.draft)
-          // §133: se sella SOLO si el viaje quedó en pie (creado ahora o
-          // ya enlazado de antes); si la creación no asentó, el ítem NO
-          // se sella y la próxima pasada lo reintenta.
-          const standing =
-            created ??
-            tripsRef.current.find((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === c.entryId)
-          if (standing) done.set(c.entryId, standing.id)
-        } catch {}
+      if (result.archive.length !== archive.length || result.archivedEntryIds.length > 0) {
+        if (!writePlatformIncomeRecords(PLATFORM_INCOME_ARCHIVE_KEY, result.archive)) return
       }
-      if (!done.size) return
-      try {
-        const nowIso = new Date().toISOString()
-        localStorage.setItem(
-          key,
-          JSON.stringify(
-            entries.map((e: any) =>
-              e && done.has(e.id) ? { ...e, tripBackfilledAt: nowIso, tripBackfilledTripId: done.get(e.id) } : e,
-            ),
-          ),
+      if (result.changedTripIds.length > 0) {
+        const changed = new Set(result.changedTripIds)
+        const stampedTrips = result.trips.map((t) =>
+          changed.has(t.id) ? stampTrip(normalizeTripStatus(t)) : t,
         )
-      } catch {}
+        tripsRef.current = stampedTrips
+        setTrips(stampedTrips)
+        for (const trip of stampedTrips) {
+          if (!changed.has(trip.id)) continue
+          queueDualSync(trip)
+          if (result.createdTripIds.includes(trip.id)) {
+            try {
+              recordTrip(
+                { pickup: trip.pickup, dropoff: trip.dropoff, platform: String(trip.platform ?? ""), time: trip.time },
+                tripDateOf(trip),
+              )
+            } catch {}
+          }
+        }
+      }
+      writePlatformIncomeRecords(PLATFORM_INCOME_LEGACY_KEY, result.remaining)
     } catch {}
   }
 
-  // §132: la bajada corre al terminar de hidratar y cada vez que la
-  // app vuelve a primer plano — los ítems viejos bajan solos, sin
-  // re-escanear ni borrar nada.
   useEffect(() => {
     if (!hydrated) return
-    backfillScannedIncomeTrips()
-    const onVis = () => { if (document.visibilityState === "visible") backfillScannedIncomeTrips() }
+    migratePlatformIncomeLegacy()
+    const onVis = () => { if (document.visibilityState === "visible") migratePlatformIncomeLegacy() }
     document.addEventListener("visibilitychange", onVis)
-    return () => document.removeEventListener("visibilitychange", onVis)
+    // §286: la subida diferida de evidencia marca la captura en el viaje
+    // guardado; se funde ese campo en memoria para que el próximo
+    // persist no lo pise con una copia vieja.
+    const onEvidence = () => {
+      try {
+        const stored = loadTrips() ?? []
+        let changed = false
+        const next = tripsRef.current.map((trip) => {
+          const saved = stored.find((t) => t.id === trip.id)
+          const savedDraft = (saved?.raw as Record<string, unknown> | undefined)?.platformIncome as PlatformIncomeDraft | undefined
+          const currentDraft = (trip.raw as Record<string, unknown> | undefined)?.platformIncome as PlatformIncomeDraft | undefined
+          if (!savedDraft || !currentDraft) return trip
+          if (savedDraft.evidence === currentDraft.evidence && savedDraft.localEvidence === currentDraft.localEvidence) return trip
+          changed = true
+          return {
+            ...trip,
+            raw: {
+              ...(trip.raw ?? {}),
+              platformIncome: {
+                ...currentDraft,
+                evidence: savedDraft.evidence ?? currentDraft.evidence,
+                localEvidence: savedDraft.localEvidence ?? currentDraft.localEvidence,
+              },
+            },
+          }
+        })
+        if (changed) {
+          tripsRef.current = next
+          setTrips(next)
+        }
+      } catch {}
+    }
+    window.addEventListener("claris:platform-income-inbox-updated", onEvidence)
+    return () => {
+      document.removeEventListener("visibilitychange", onVis)
+      window.removeEventListener("claris:platform-income-inbox-updated", onEvidence)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated])
 
@@ -944,25 +1038,49 @@ export function CopilotoApp() {
   }
 
   function deleteTrip(id: string) {
+    const trip = tripsRef.current.find((t) => t.id === id)
     tombstonesRef.current = addTombstone(id)
-    // §277 (Miguel, 2026-12-15 12:56 EST): «cuando borras no borra».
-    // Un viaje nacido de un escaneo dejaba su ítem del inbox sin sello:
-    // al borrarlo, la bajada §132 lo recreaba con id nuevo y resucitaba.
-    // Al borrar se sella el ítem enlazado con el id enterrado — la
-    // bajada §133 nunca lo vuelve a crear. Totales recalculan solos
-    // porque leen la lista de viajes viva.
+    // §286: borrar es borrar — la migración nunca resucita el viaje.
+    // La evidencia del escaneo queda en archivo interno marcado como
+    // viaje borrado (recuperable, fuera de Earnings, sin contar dinero);
+    // solo un re-escaneo intencional de Miguel lo vuelve a crear.
     try {
-      const trip = tripsRef.current.find((t) => t.id === id)
-      const entryId = (trip?.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId
-      if (typeof entryId === "string" && entryId) {
-        const key = "claris_platform_income_inbox_v1"
-        const entries = JSON.parse(localStorage.getItem(key) || "[]")
-        if (Array.isArray(entries)) {
-          localStorage.setItem(key, JSON.stringify(entries.map((e: any) =>
-            e && e.id === entryId ? { ...e, tripBackfilledAt: new Date().toISOString(), tripBackfilledTripId: id } : e)))
+      const raw = (trip?.raw ?? {}) as Record<string, unknown>
+      const draft = raw.platformIncome as PlatformIncomeDraft | undefined
+      const entryIds = Array.isArray(raw.platformIncomeEntryIds)
+        ? raw.platformIncomeEntryIds.filter((x): x is string => typeof x === "string" && Boolean(x))
+        : typeof raw.platformIncomeId === "string" && raw.platformIncomeId
+          ? [raw.platformIncomeId]
+          : []
+      if (trip && draft) {
+        const archive = readPlatformIncomeRecords(PLATFORM_INCOME_ARCHIVE_KEY) ?? []
+        const entryId = entryIds[0] ?? trip.id
+        const record: PlatformIncomeRecord = {
+          id: entryId,
+          status: "archived",
+          description: `${trip.platform} scanned income`,
+          category: draft.incomeCategory || "Other Income",
+          amount: draft.displayedTotal ?? draft.netAmount ?? draft.grossAmount ?? trip.earnings,
+          date: tripDateOf(trip),
+          notes: trip.notes,
+          platformIncome: draft,
+          capturedAt: trip.createdAt || new Date().toISOString(),
+          archiveReason: "deleted_trip",
+          archivedAt: new Date().toISOString(),
+          deletedTripId: id,
         }
+        const nextArchive = [record, ...archive.filter((item) => item.id !== entryId)]
+        writePlatformIncomeRecords(PLATFORM_INCOME_ARCHIVE_KEY, nextArchive)
+      }
+      const legacy = readPlatformIncomeRecords(PLATFORM_INCOME_LEGACY_KEY)
+      if (legacy?.length && entryIds.length) {
+        writePlatformIncomeRecords(
+          PLATFORM_INCOME_LEGACY_KEY,
+          legacy.filter((item) => !entryIds.includes(item.id)),
+        )
       }
     } catch {}
+    tripsRef.current = tripsRef.current.filter((t) => t.id !== id)
     setTrips((prev) => prev.filter((p) => p.id !== id))
     setEditing(null)
   }
@@ -990,194 +1108,149 @@ export function CopilotoApp() {
     platformIncome?: import("./platform-income").PlatformIncomeDraft
     id?: string
   }) {
-    // TODAY scanner intake belongs in EARNINGS for review, not MONEY.
-    const key = "claris_platform_income_inbox_v1"
-    // §262 (Miguel, 2026-12-14 10:14 EST): el guardado de su Uber de hoy
-    // murió con «Income could not be saved on this device» — el setItem
-    // del inbox lanzaba (cuota del origen llena: capturas temporales
-    // acumuladas en IndexedDB + respaldos duplicados) y el catch
-    // devolvía false sin liberar nada ni reintentar: «please retry» en
-    // loop. Ahora: se dispara la limpieza de evidencia temporal vencida
-    // y la escritura del inbox libera respaldos duplicados, compacta
-    // transcripciones viejas y reintenta — el viaje se guarda igual.
+    // §286 (Miguel, 2026-12-19): al guardar, el escaneo válido ES la
+    // transacción de arriba en Earnings. No se crea Pending review ni
+    // cuadro inferior. Documento de período o dato esencial ausente va
+    // a archivo interno recuperable, fuera de Earnings, sin inventar
+    // dinero. La evidencia temporal sigue su retención §262.
     void runIncomeEvidenceFlush().catch(() => {})
-    const writeInbox = (entries: unknown[]): boolean => {
-      try {
-        localStorage.setItem(key, JSON.stringify(entries))
-        return true
-      } catch {}
-      // Cuota apretada: fuera los respaldos duplicados (IndexedDB es la
-      // segunda copia) y a reintentar.
-      for (const backup of ["ic_tip_tracker_backup", "ic_expenses_backup"]) {
-        try { localStorage.removeItem(backup) } catch {}
-      }
-      try {
-        localStorage.setItem(key, JSON.stringify(entries))
-        return true
-      } catch {}
-      // Compactar: la transcripción larga de ítems viejos se recorta
-      // (datos, desglose y nota de tolls quedan enteros) y reintento.
-      const compact = (list: unknown[], keepSource: boolean) =>
-        list.map((item: any, i: number) => {
-          if (!item?.platformIncome?.sourceText) return item
-          if (keepSource && i === 0) return item
-          return { ...item, platformIncome: { ...item.platformIncome, sourceText: keepSource ? String(item.platformIncome.sourceText).slice(0, 1200) : undefined } }
-        })
-      try {
-        localStorage.setItem(key, JSON.stringify(compact(entries, true)))
-        return true
-      } catch {}
-      try {
-        localStorage.setItem(key, JSON.stringify(compact(entries, false)))
-        return true
-      } catch {
-        return false
-      }
-    }
-    const entry = {
-      id: e.id || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `income-${Date.now()}`),
-      status: "pending_review" as const,
+    const entryId = e.id || (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `income-${Date.now()}`)
+    const amount = Number(e.amount) || 0
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(e.date || "") ? e.date : e.platformIncome?.date || ""
+    const record: PlatformIncomeRecord = {
+      id: entryId,
       description: e.description || "Platform income",
       category: e.category || "Other Income",
-      amount: Number(e.amount) || 0,
-      date: e.date,
+      amount,
+      date,
       notes: e.notes,
       platformIncome: e.platformIncome,
       capturedAt: new Date().toISOString(),
     }
-    try {
-      const raw = localStorage.getItem(key)
-      // §262: un inbox ilegible NO tumba el guardado ni se pisa en
-      // silencio: el contenido original queda respaldado tal cual bajo
-      // otra clave y el escaneo nuevo guarda igual. Si ni el respaldo
-      // cabe, se devuelve la causa exacta y nada se toca.
-      let previous: unknown = []
-      if (raw) {
-        try { previous = JSON.parse(raw) } catch {
-          try {
-            localStorage.setItem(`${key}_unreadable_backup`, raw)
-          } catch {
-            return { ok: false, error: "The saved review inbox on this phone is unreadable and there is no room to back it up. Nothing was changed — free some space on the phone and tap Save again; this scan stays on screen." }
-          }
-          previous = []
-        }
+    const archiveOnly = (reason: string, draft = e.platformIncome) => {
+      const archive = readPlatformIncomeRecords(PLATFORM_INCOME_ARCHIVE_KEY)
+      if (!archive) {
+        return { ok: false, error: "The internal income archive on this phone is unreadable and was backed up. Nothing was changed — free some space and tap Save again; this scan stays on screen." }
       }
-      const entries = Array.isArray(previous) ? previous : []
-      const duplicateKey = e.platformIncome?.duplicateKey
-      // §131 (Miguel, 2026-12-08): el mismo viaje puede llegar por VARIAS
-      // fotos — la de despacho (Charges, ruta, pasajero, voucher), el
-      // popup de ganancias (el desglose con el Amount Earned) y la lista
-      // «Ready to Pay» (el neto por job #). Si ya existe un ítem del MISMO
-      // viaje — por duplicateKey exacto o por identidad de job #/Conf# —
-      // NO se duplica: se ENRIQUECE el registro existente (el desglose
-      // manda; el neto impreso pisa el cargo pelado) y su viaje enlazado
-      // se actualiza con el dinero fundido. El ingreso se cuenta UNA vez.
-      const existingIndex = entries.findIndex(
-        (item: any) =>
-          (duplicateKey && item?.platformIncome?.duplicateKey === duplicateKey) ||
-          (e.platformIncome && item?.platformIncome && incomeDraftsSameTrip(item.platformIncome, e.platformIncome)),
-      )
-      if (existingIndex >= 0) {
-        let inboxWritten = true
-        const existingEntry = entries[existingIndex]
-        if (e.platformIncome && existingEntry?.platformIncome) {
-          const merged = mergeIncomeDraftEnrichment(existingEntry.platformIncome, e.platformIncome)
-          const mergedAmount = merged.displayedTotal ?? merged.netAmount ?? merged.grossAmount ?? existingEntry.amount
-          const updatedEntry = {
-            ...existingEntry,
-            notes: merged.notes || e.notes || existingEntry.notes,
-            platformIncome: merged,
-            amount: mergedAmount,
-            date: merged.date || existingEntry.date,
-            category: merged.incomeCategory || existingEntry.category,
-          }
-          inboxWritten = writeInbox(entries.map((item: any, i: number) => (i === existingIndex ? updatedEntry : item)))
-          try {
-            const linkedTrip = tripsRef.current.find((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === existingEntry.id)
-            if (linkedTrip) {
-              const amounts = incomeTripAmounts(merged, updatedEntry.amount)
-              // §131: los números del voucher y el pasajero del documento
-              // entrante quedan como datos del viaje (raw), rellenando
-              // solo los huecos — nunca se pisa lo que el viaje ya trae.
-              const nextRaw: Record<string, unknown> = { ...((linkedTrip.raw ?? {}) as Record<string, unknown>) }
-              if (!nextRaw.voucherNo && merged.voucherNo) nextRaw.voucherNo = merged.voucherNo
-              if (!nextRaw.confirmationNo && merged.confirmationNo) nextRaw.confirmationNo = merged.confirmationNo
-              if (!nextRaw.referenceId && merged.referenceId) nextRaw.referenceId = merged.referenceId
-              if (!nextRaw.passengerName && merged.passengerName) nextRaw.passengerName = merged.passengerName
-              // §136: las horas de recogida/dejada del documento entrante
-              // quedan también como datos del viaje, rellenando huecos.
-              if (!nextRaw.pickupTime && merged.pickupTime) nextRaw.pickupTime = merged.pickupTime
-              if (!nextRaw.dropoffTime && merged.dropoffTime) nextRaw.dropoffTime = merged.dropoffTime
-              const updatedTrip: Trip = {
-                ...linkedTrip,
-                earnings: amounts.earnings,
-                tips: amounts.tips,
-                toll: amounts.toll,
-                tollReimbursed: amounts.tollReimbursed,
-                platformFee: amounts.platformFee,
-                pickup: linkedTrip.pickup || merged.pickup || "",
-                dropoff: linkedTrip.dropoff || merged.dropoff || "",
-                ref: linkedTrip.ref || merged.tripId || merged.voucherNo || merged.confirmationNo || merged.referenceId || "",
-                notes: mergeTollNote(linkedTrip.notes, merged.lineItems, merged.sourceText) || merged.notes || linkedTrip.notes,
-                isVoucher: linkedTrip.isVoucher || merged.documentType === "voucher",
-                raw: nextRaw,
-              }
-              if ((linkedTrip.platform === "Other" || !linkedTrip.platform) && merged.platformIdentified) {
-                updatedTrip.platform = registerPlatformForIncome(merged.platform)
-              }
-              const stamped = stampTrip(normalizeTripStatus(updatedTrip))
-              setTrips((prev) => prev.map((t) => (t.id === stamped.id ? stamped : t)))
-              queueDualSync(stamped)
-            } else if (isTripLikeIncomeDraft(merged)) {
-              createTripFromScannedIncome(existingEntry.id, updatedEntry.amount, updatedEntry.date, merged)
-            }
-          } catch {}
-        }
-        window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
-        return inboxWritten
-          ? true
-          : { ok: true, warning: "Trip saved on this phone. The review-inbox copy could not be written (storage full) — temporary screenshots were cleared; your records were not deleted." }
-      }
-      const inboxWritten = writeInbox([entry, ...entries])
-      window.dispatchEvent(new Event("claris:platform-income-inbox-updated"))
-      // §126 (Miguel, 2026-12-08): si el documento ES un viaje, el viaje
-      // nace AQUÍ, en el mismo guardado, con el monto y su desglose en los
-      // campos del registro — el header del día y el total por plataforma
-      // del REGISTER salen SOLO de los viajes, y un escaneo que solo caía
-      // en el inbox no sumaba en ninguno. El viaje queda enlazado al ítem
-      // del inbox (raw.platformIncomeId): el inbox es la evidencia en
-      // revisión y el viaje es la única fuente de los totales, así el
-      // ingreso se cuenta UNA vez. Los documentos de período (resumen /
-      // estado semanal / ajuste) no crean viaje. Este paso NUNCA puede
-      // tumbar el guardado del inbox: va en su propio try.
-      //
-      // §128 (Miguel, 2026-12-08, llamada 13:39 EST): si en TODAY hay un
-      // viaje ABIERTO (pickup/dropoff ya capturados en su borrador), el
-      // escaneo NO crea otra transacción: se funde en ESE MISMO viaje
-      // (incomeFill → EntryScreen lo puebla todo en su formulario y al
-      // guardar queda un solo registro con pickup + dropoff + escáner).
-      // Sin viaje abierto, nace el viaje §126 como hasta ahora. Si la
-      // fusión no se logra, TODAY lo reporta y nace el viaje §126 — el
-      // ingreso se cuenta UNA vez en todos los caminos.
-      if (e.platformIncome && isTripLikeIncomeDraft(e.platformIncome)) {
-        try {
-          const linked = tripsRef.current.some((t) => (t.raw as { platformIncomeId?: unknown } | undefined)?.platformIncomeId === entry.id)
-          if (!linked) {
-            if (tab === "ENTRY" && entryOpenTripRef.current) {
-              setIncomeFill({ entryId: entry.id, amount: entry.amount, date: entry.date, draft: e.platformIncome, n: Date.now() })
-            } else {
-              createTripFromScannedIncome(entry.id, entry.amount, entry.date, e.platformIncome)
-            }
-          }
-        } catch {}
-      }
-      return inboxWritten
+      const next = [
+        { ...record, status: "archived", archiveReason: reason, archivedAt: new Date().toISOString(), platformIncome: draft },
+        ...archive.filter((item) => {
+          if (item.id === entryId) return false
+          if (!draft || !item.platformIncome) return true
+          if (draft.duplicateKey && item.platformIncome.duplicateKey === draft.duplicateKey) return false
+          return !incomeDraftsSameTrip(item.platformIncome, draft)
+        }),
+      ]
+      return writePlatformIncomeRecords(PLATFORM_INCOME_ARCHIVE_KEY, next)
         ? true
-        : { ok: true, warning: "Trip saved on this phone. The review-inbox copy could not be written (storage full) — temporary screenshots were cleared; your records were not deleted." }
+        : { ok: false, error: "Income evidence could not be saved on this device (storage full). Existing records were left unchanged. Keep this screen open and tap Save again — retrying does not duplicate the trip." }
+    }
+
+    try {
+      // Primero se resuelve cualquier legacy pendiente: el escaneo nuevo
+      // se compara contra viajes/archivo ya migrados, nunca duplica.
+      migratePlatformIncomeLegacy()
+      const draft = e.platformIncome
+
+      if (!draft) {
+        if (amount > 0 && date) {
+          const existing = tripsRef.current.find((t) => t.id === `platform-income-${entryId}`)
+          if (!existing) {
+            const trip: Trip = {
+              id: `platform-income-${entryId}`,
+              platform: "Other",
+              isVoucher: false,
+              earnings: amount,
+              extraCash: 0,
+              tips: 0,
+              toll: 0,
+              platformFee: 0,
+              pickup: "",
+              dropoff: "",
+              time: new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
+              ref: e.description || "",
+              notes: e.notes,
+              status: "pending",
+              createdAt: new Date().toISOString(),
+              raw: {
+                source: "platform-income-scan",
+                platformIncomeId: entryId,
+                platformIncomeEntryIds: [entryId],
+                datetime: `${date}T${new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}`,
+              },
+            }
+            const stamped = stampTrip(normalizeTripStatus(trip))
+            tripsRef.current = [stamped, ...tripsRef.current]
+            setTrips((prev) => (prev.some((t) => t.id === stamped.id) ? prev : [stamped, ...prev]))
+            queueDualSync(stamped)
+          }
+          return true
+        }
+        return archiveOnly(!date ? "missing_date" : "missing_amount")
+      }
+
+      // Mismo viaje por otra foto (despacho/lista/detalle): se enriquece
+      // el viaje existente y el ingreso se cuenta UNA vez (§131/§286).
+      const existingTrip = findTripForPlatformIncome(tripsRef.current, entryId, draft)
+      if (existingTrip) {
+        const existingDraft = (existingTrip.raw as Record<string, unknown> | undefined)?.platformIncome as PlatformIncomeDraft | undefined
+        const merged = existingDraft ? mergeIncomeDraftEnrichment(existingDraft, draft) : draft
+        const mergedAmount = merged.displayedTotal ?? merged.netAmount ?? merged.grossAmount ?? amount
+        replaceTripFromIncome(
+          attachPlatformIncomeEvidence(existingTrip, entryId, merged, {
+            updateMoneyAmount: mergedAmount > 0 ? mergedAmount : undefined,
+          }),
+        )
+        removePlatformIncomeRecordEverywhere(entryId, merged)
+        return true
+      }
+
+      // Archivo interno del mismo documento: si ahora sí es viaje con
+      // fecha y monto, nace el viaje; si sigue siendo período, se
+      // enriquece el archivo sin contar dinero dos veces.
+      const archive = readPlatformIncomeRecords(PLATFORM_INCOME_ARCHIVE_KEY)
+      if (!archive) {
+        return { ok: false, error: "The internal income archive on this phone is unreadable and was backed up. Nothing was changed — free some space and tap Save again; this scan stays on screen." }
+      }
+      const archivedIndex = archive.findIndex(
+        (item) =>
+          item.id === entryId ||
+          (draft.duplicateKey && item.platformIncome?.duplicateKey === draft.duplicateKey) ||
+          (item.platformIncome && incomeDraftsSameTrip(item.platformIncome, draft)),
+      )
+      const archived = archivedIndex >= 0 ? archive[archivedIndex] : undefined
+      const effectiveDraft = archived?.platformIncome
+        ? mergeIncomeDraftEnrichment(archived.platformIncome, draft)
+        : draft
+      const effectiveAmount =
+        amount > 0
+          ? amount
+          : effectiveDraft.displayedTotal ?? effectiveDraft.netAmount ?? effectiveDraft.grossAmount ?? Number(archived?.amount) ?? 0
+      const effectiveDate = date || effectiveDraft.date || archived?.date || ""
+
+      if (!isTripLikeIncomeDraft(effectiveDraft)) {
+        return archiveOnly(
+          effectiveDraft.documentType === "trip_list" ? "collapsed_group" : "period_document",
+          effectiveDraft,
+        )
+      }
+      if (!effectiveDate || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) {
+        return archiveOnly("missing_date", effectiveDraft)
+      }
+      if (!(effectiveAmount > 0)) {
+        return archiveOnly("missing_amount", effectiveDraft)
+      }
+
+      // §128: con viaje abierto en TODAY, el escaneo se funde en ese
+      // mismo viaje; sin viaje abierto, nace arriba en Earnings ya.
+      if (tab === "ENTRY" && entryOpenTripRef.current) {
+        setIncomeFill({ entryId, amount: effectiveAmount, date: effectiveDate, draft: effectiveDraft, n: Date.now() })
+        return true
+      }
+      createTripFromScannedIncome(entryId, effectiveAmount, effectiveDate, effectiveDraft)
+      removePlatformIncomeRecordEverywhere(entryId, effectiveDraft)
+      return true
     } catch (err) {
-      // §262: causa exacta, nunca un genérico. El escaneo sigue en
-      // pantalla y reintentar es seguro: mismo id y duplicateKey, el
-      // ingreso se cuenta una vez.
       const detail = err instanceof Error && err.message ? ` (${err.message})` : ""
       return { ok: false, error: `Income could not be saved on this device${detail}. Existing records were left unchanged. Keep this screen open and tap Save again — retrying does not duplicate the trip.` }
     }
@@ -1249,7 +1322,7 @@ export function CopilotoApp() {
         persist(next, nextExp)
         // §133: la sincronía acaba de reemplazar los viajes — si un
         // ítem del inbox quedó sin el suyo en el reemplazo, baja ahora.
-        try { backfillScannedIncomeTrips() } catch {}
+        try { migratePlatformIncomeLegacy() } catch {}
         setSyncTone("ok")
         setSyncMessage(
           result.financeSkipped
@@ -1335,7 +1408,7 @@ export function CopilotoApp() {
           persist(next, nextExp)
           // §133: idem — tras el reemplazo de la sincronía, la bajada
           // del inbox vuelve a mirar si algún ítem quedó sin su viaje.
-          try { backfillScannedIncomeTrips() } catch {}
+          try { migratePlatformIncomeLegacy() } catch {}
           lastDataSig.current = dataSigOf(next, nextExp)
           lastFinanceSig.current = financeRawSig()
         }
@@ -1658,7 +1731,7 @@ export function CopilotoApp() {
               onImport={importJson}
               onResetStorage={resetAll}
               onApplyReconciliation={applyReconciliation}
-              onInboxDescent={backfillScannedIncomeTrips}
+              onIncomeMigration={migratePlatformIncomeLegacy}
             />
           )}
           {tab === "EXPENSES" && (
