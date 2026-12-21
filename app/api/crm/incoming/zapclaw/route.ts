@@ -521,7 +521,7 @@ export async function POST(req: Request) {
       } catch { filing.draftReply = "" }
       if (autoReservationId) filing.needsFollowUp = true
     }
-    const { error: insertError } = await admin.from("crm_messages").insert({
+    const { data: insertedMsg, error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,
       client_id: filing.clientId,
       reservation_id: autoReservationId,
@@ -554,7 +554,7 @@ export async function POST(req: Request) {
       chat_name: String(data.contact_saved_name || "").slice(0, 160) || chat.chatName,
       created_at: eventTimestamp,
       updated_at: new Date().toISOString(),
-    })
+    }).select("id").single()
     if (insertError && insertError.code !== "23505") throw new Error("zapclaw_message_persist_failed")
     await finishEvent(admin, ownerId, saved.id)
     // §161: aviso al momento cuando entra un WhatsApp de cliente —
@@ -570,7 +570,7 @@ export async function POST(req: Request) {
           const push = await sendCrmPushToUser(ownerId, {
             title: isPickupAlert({ body, lane: filing.lane, fn: filing.fn, direction: "inbound" }) ? "🚨 PICKUP — open Copiloto now" : filing.fn === "taxes" ? "New WhatsApp message · Taxes" : "New WhatsApp message",
             body: (who + ": " + body).slice(0, 1000),
-            url: "/",
+            url: "/?message=" + encodeURIComponent(String(insertedMsg?.id || "")),
             tag: "crm-zapclaw-" + messageId,
           })
           alert = push.sent > 0 ? "sent" : "failed"

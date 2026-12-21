@@ -742,13 +742,23 @@ export function MensajesTab({ ctx }: { ctx: CrmCtx }) {
                 <WhatsAppOpenButtons phone={(m.direction === "outbound" ? m.toPhone : m.fromPhone) || ""} lane={m.lane} />
               </div>
             )}
-            {m.status === "pending" && (
-              <div style={{ padding: "0 2px 10px" }}>
+            {/* §290 (Miguel 2026-12-21 13:26 EST): texto que no necesita
+                se BORRA de una — botón DELETE claro en la lista, un
+                toque, sin preguntar «¿seguro?», sin archivarlo. La
+                tumba §191 (id + ext_id en nube) impide que resucite
+                por poll/webhook/otro teléfono; cliente y reservación
+                no se tocan. Archive queda aparte para lo que sí
+                necesita guardar en el historial. */}
+            <div style={{ display: "flex", gap: 6, padding: "0 2px 10px" }}>
+              <button type="button" className="btn danger" onClick={() => { ctx.removeMessage(m.id); ctx.toast(tx("Deleted.")) }}>
+                🗑 {tx("DELETE")}
+              </button>
+              {m.status === "pending" && (
                 <button type="button" className="btn" onClick={() => { ctx.saveMessage({ ...m, status: "discarded", updatedAt: new Date().toISOString() }); ctx.toast(tx("Archived. It stays in the client record.")) }}>
                   🗄 {tx("Archive")}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
             {view === "quar" && m.chatId && (
               <div style={{ display: "flex", gap: 6, padding: "0 2px 10px" }}>
                 <button type="button" className="btn" onClick={() => labelGroup(ctx, m, "taxes")}>
@@ -1811,10 +1821,10 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             type="button"
             className="btn danger"
             onClick={() => {
-              if (window.confirm(tx("Delete this message here AND in the cloud? This is the only way messages are deleted."))) {
-                ctx.removeMessage(m.id)
-                close()
-              }
+              /* §290: de una, sin confirmación. */
+              ctx.removeMessage(m.id)
+              ctx.toast(tx("Deleted."))
+              close()
             }}
           >
             {tx("Delete")}

@@ -143,7 +143,14 @@ export function PriceEditPopup({
 }
 
 export function waitFeeOf(r: CRMReservation): number {
-  const wait = elapsedWaitMinutes(r)
+  /* §290 (Miguel 2026-12-21 13:28 EST, recibo Waiting $249): la
+     espera automática desde arrivedAt inventaba el cargo — $1/min
+     corriendo tras completar, sin que Miguel lo pusiera ni lo
+     confirmara. Waiting SOLO si Miguel escribe los minutos en el
+     formulario (waitMinutes), tarifa visible $1/min tras gracia
+     15 min (30 aeropuerto). El reloj en vivo del detalle es solo
+     reloj, nunca cargo. */
+  const wait = Math.max(0, Math.floor(Number(r.waitMinutes) || 0))
   const grace = r.pickupKind === "airport" ? 30 : 15
   return Math.max(0, wait - grace) * 1
 }

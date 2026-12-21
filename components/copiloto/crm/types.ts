@@ -160,6 +160,8 @@ export type CRMReservation = {
   returnTime?: string
   leg?: string
   outboundDoneAt?: string
+  outboundPickupAddress?: string
+  outboundDropoffAddress?: string
   // §204 recibo con fees (Miguel 2026-12-11 21:21 EST): cualquier fee
   // cobrado al cliente (congestion, airport, waiting, extra stop…)
   // sale con su nombre en el recibo y suma al total; $0 no sale.

@@ -17,7 +17,8 @@ import { addDaysKey, fmtClock, money, openRes, parseTimeParts, todayKey } from "
 import { tx, txText } from "./i18n"
 import { NavLogos, PayLogo } from "./logos"
 import { useNavApp } from "./nav-app"
-import { chargeTotal } from "./sheets"
+import { chargeTotal, waitFeeOf } from "./sheets"
+import { earnedBreakdown } from "@/lib/crm/earned-today"
 import { vehiclePhotoSrc, type CRMReservation } from "./types"
 import { STAGE_FLOW, STAGE_NAMES, completionPatch, stageBtnLabel, stageButtonPress } from "@/lib/crm/stage"
 import { useStatusConfirm, useStatusSwitch } from "./status-switch-ui"
@@ -155,15 +156,19 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
   // P2-08: HOY usa el MISMO chargeTotal que CHARGES (fare + tolls +
   // fee de espera) — antes sumaba fare+tolls sin la espera y no cuadraba.
   const earnedTrips = reservations.filter((r) => r.status === "Completed" && r.serviceDate === today)
-  const earned = earnedTrips.reduce((s, r) => s + chargeTotal(r), 0)
+  /* §290: ganado = cobrado real (cash: recibido − cambio; tip una
+     vez, cambio nunca ingreso, espera congelada al completar) y el
+     desglose por viaje se pinta bajo el total, sumando exacto. */
+  const earnedOf = (r: CRMReservation) => earnedBreakdown(r, waitFeeOf(r)).earned
+  const earned = earnedTrips.reduce((s, r) => s + earnedOf(r), 0)
   // Desglose Cash vs Card (Reporte Meta #1, punto 7): Cash = Efectivo
   // o sin método (el hero pinta "Cash" cuando no hay método); Card =
   // Square, el riel de tarjeta. Otro método digital se muestra como
   // Other para que las partes siempre sumen el total del día.
   const earnedCash = earnedTrips
     .filter((r) => !r.paymentMethod || r.paymentMethod === "Efectivo")
-    .reduce((s, r) => s + chargeTotal(r), 0)
-  const earnedCard = earnedTrips.filter((r) => r.paymentMethod === "Square").reduce((s, r) => s + chargeTotal(r), 0)
+    .reduce((s, r) => s + earnedOf(r), 0)
+  const earnedCard = earnedTrips.filter((r) => r.paymentMethod === "Square").reduce((s, r) => s + earnedOf(r), 0)
   const earnedOther = earned - earnedCash - earnedCard
   const owed = reservations
     .filter((r) => r.status === "Completed" && !r.paid)
@@ -425,6 +430,17 @@ export function HoyTab({ ctx }: { ctx: CrmCtx }) {
                 {earnedOther > 0 ? ` · ${tx("Other")} ${money(earnedOther)}` : ""}
               </p>
             )}
+            {earnedTrips.map((r) => {
+              const b = earnedBreakdown(r, waitFeeOf(r))
+              return (
+                <p key={r.id} className="breakdown">
+                  <b>{r.passengerName || clientOf(r)?.name || "—"}</b>:{" "}
+                  {b.lines.map((l) => `${tx(l.label)} ${money(l.amount)}`).join(" + ")}
+                  {b.received > 0 ? ` · ${tx("Amount received")} ${money(b.received)}${b.changeBack > 0 ? ` · ${tx("Change back")} −${money(b.changeBack)}` : ""}` : ""}
+                  {" = "}<b>{money(b.earned)}</b>
+                </p>
+              )
+            })}
           </div>
           <dl>
             <div>

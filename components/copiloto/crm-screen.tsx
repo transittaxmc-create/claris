@@ -215,6 +215,14 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
      /?trip=<id> — ese viaje se reabre aquí, nunca TODAY pelado. */
   useEffect(() => {
     try {
+      const messageId = new URLSearchParams(window.location.search).get("message")
+      if (messageId) {
+        /* §290: tocar el push abre ESE mensaje para responder. */
+        patchUi({ msgSel: messageId })
+        const u = new URL(window.location.href)
+        u.searchParams.delete("message")
+        window.history.replaceState(null, "", u.toString())
+      }
       const tripId = new URLSearchParams(window.location.search).get("trip")
       if (tripId) {
         patchUi({ resSel: tripId })

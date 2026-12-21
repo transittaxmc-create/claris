@@ -28,7 +28,7 @@ export async function POST(request: Request) {
       const push = await sendCrmPushToUser(notification.userId, {
         title,
         body,
-        url: "/",
+        url: "/?message=" + encodeURIComponent(notification.messageId),
         tag: "crm-incoming-" + notification.messageId,
       })
       return { sent: push.sent }

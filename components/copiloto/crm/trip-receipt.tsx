@@ -158,8 +158,15 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   ].filter(Boolean).join("  ·  ")
   const dropDetail = [
     proofAt("dropoff") ? `${tx("Dropped off")} ${fmtProof(proofAt("dropoff"))}` : "",
-    tripInfoLine,
   ].filter(Boolean).join("  ·  ")
+  /* §290: round trip en regreso — el recibo pinta ida Y regreso con
+     sus direcciones, no el regreso disfrazado de pickup de las 6 AM.
+     Pasajeros una sola vez (pickupDetail), nunca repetido en drop. */
+  const isReturnLeg = r.leg === "return" || /round\s*trip/i.test(r.notes || "")
+  const pickupDisplay = isReturnLeg
+    ? `${tx("Outbound pickup")}: ${r.outboundPickupAddress || r.dropoffAddress || "—"} → ${r.outboundDropoffAddress || r.pickupAddress || "—"} · ${tx("Return pickup")}: ${r.pickupAddress || "—"}`
+    : r.pickupAddress || "—"
+  const dropoffDisplay = isReturnLeg ? `${tx("Return drop-off")}: ${r.dropoffAddress || "—"}` : r.dropoffAddress || "—"
 
   /* §204: Fare/Tolls/cada fee con su nombre/Waiting/Tip. Fee $0 no
      sale; el total (chargeTotal) suma todo lo visible. */
@@ -172,8 +179,8 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     `Driver: ${driverName}`,
     `${tx("Trip Receipt")}`,
     `${name} · ${dateLine}`,
-    `${tx("Pickup")}: ${r.pickupAddress || "—"}`,
-    `${tx("Drop-off")}: ${r.dropoffAddress || "—"}`,
+    `${tx("Pickup")}: ${pickupDisplay}`,
+    `${tx("Drop-off")}: ${dropoffDisplay}`,
     ...fareLines.map(([l, a]) => `${l}: ${a === null ? "Included" : money(a)}`),
     `${tx("Total")} ${money(total)}${r.paid ? ` · ${tx("PAID")} · ${paidMethodLabel}` : ""}`,
   ].join("\n")
@@ -198,7 +205,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   async function makeReceiptImage(): Promise<Blob> {
     return buildWhiteReceiptPng({
       code: tripCode, clientName: name, dateLine,
-      pickup: r!.pickupAddress || "—", destination: r!.dropoffAddress || "—",
+      pickup: pickupDisplay, destination: dropoffDisplay,
       stop: r!.stopAddress || "", paxLine, pickupDetail, dropDetail,
       flightLine: hasFlight ? `${tx("Flight")} ${flightLabel || r!.airport || ""}` : "",
       proofs: proofs.map((pf) => `${pf.stage === "enroute" ? "On my way" : pf.stage === "arrived" ? "Arrived" : pf.stage === "onboard" ? "On board" : "Drop-off"}: ${fmtProof(pf)}`),
