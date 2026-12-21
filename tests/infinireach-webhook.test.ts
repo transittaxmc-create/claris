@@ -64,13 +64,19 @@ function mockDb(options: {
         eq(key: string, value: unknown) { state.queries.push(table + ":eq:" + key + "=" + String(value)); return query },
         not(key: string, op: string, value: unknown) { state.queries.push(table + ":not:" + key); return query },
         limit(_n: number) { return query },
+        order(_k: string, _o?: unknown) { return query },
+        update(_row: any) { return query },
+        is(_k: string, _v: unknown) { return query },
+        or(_v: string) { return query },
         maybeSingle() {
           return Promise.resolve({ data: options.existing ? { id: "already-there" } : null, error: null })
         },
-        insert(row: any) { state.inserted.push(row); return query },
+        insert(row: any) { if (table === "crm_messages") state.inserted.push(row); return query },
         single() { return Promise.resolve({ data: { id: "new-id" }, error: options.insertError ?? null }) },
         then(resolve: (value: unknown) => void) {
-          if (table === "crm_clients") {
+          if (table === "crm_reservations") {
+            resolve({ data: [], error: null })
+          } else if (table === "crm_clients") {
             resolve({ data: options.clients ?? [], error: null })
           } else {
             resolve({ data: [{ id: "row" }], error: options.schemaError ? { code: "42703" } : null })

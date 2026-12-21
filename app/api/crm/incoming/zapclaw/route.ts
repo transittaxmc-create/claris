@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
+import { buildDraftReply } from "@/lib/crm/draft-reply"
+import { ensureAutoReservation, newYorkWallDate } from "@/lib/crm/auto-reservation"
+import { signedName } from "@/lib/crm/message-conclude"
 import { normalizeProviderPhone, parseProviderTimestamp, providerEventKey, uniqueClientIdForPhone } from "@/lib/crm/message-providers"
 import { downloadZapClawMediaToPrivateStorage } from "@/lib/crm/message-media"
 import {
@@ -338,7 +341,7 @@ export async function POST(req: Request) {
       }
     }
     const { data: clientRows, error: contactError } = contactPhone
-      ? await admin.from("crm_clients").select("id,phone,name,lane_label").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
+      ? await admin.from("crm_clients").select("id,phone,name,lane_label,address,special_fare").eq("user_id", ownerId).not("phone", "is", null).limit(5000)
       : { data: [], error: null }
     if (contactError) throw new Error("zapclaw_contact_lookup_failed")
     const matchedClientId = uniqueClientIdForPhone(clientRows || [], contactPhone)
@@ -364,7 +367,7 @@ export async function POST(req: Request) {
         }
       }
     }))
-    const parsed = parseMessageForReservation(body)
+    const parsed = parseMessageForReservation(body, newYorkWallDate(new Date(eventTimestamp)))
     // §124 filing: the transport account files exactly as it always has.
     // The personal account (8109) files in its own lane — group chats by
     // Miguel's group labels (WORK GROUPS = a detected job offer), 1:1
@@ -486,10 +489,42 @@ export async function POST(req: Request) {
         }
       } catch { /* la ficha nunca tumba el record */ }
     }
+    // §287 AUTOMATICO DE RAIZ (WhatsApp): misma funcion que SMS —
+    // reservacion visible + sugerencia guardada, en el servidor,
+    // sin Amani y sin Copiloto abierto. Grupos/junk no crean nada.
+    let autoReservationId: string | null = null
+    let autoReservationAction = "none"
+    if (inbound && !chat.isGroup && filing.status === "pending") {
+      const clientRow = (clientRows || []).find((c: { id: string }) => c.id === filing.clientId) as
+        | { name?: string; address?: string; special_fare?: string }
+        | undefined
+      const ensured = await ensureAutoReservation(admin, {
+        userId: ownerId, body, fn: filing.fn, direction: "inbound",
+        phone: contactPhone, clientId: filing.clientId,
+        clientName: clientRow?.name || "",
+        clientAddress: clientRow?.address || "",
+        clientSpecialFare: clientRow?.special_fare || null,
+        fromName: String(data.contact_saved_name || data.contact_name || ""),
+        existing: [], eventAt: new Date(eventTimestamp), parsed,
+      })
+      autoReservationId = ensured.reservationId
+      autoReservationAction = ensured.action
+      try {
+        filing.draftReply = buildDraftReply({
+          body,
+          fromName: signedName(body) || String(data.contact_saved_name || data.contact_name || ""),
+          parsed, now: newYorkWallDate(new Date(eventTimestamp)),
+          client: filing.clientId ? { name: clientRow?.name || "", phone: contactPhone } : null,
+          lane: filing.lane, fn: filing.fn,
+          mediaTypes: storedMedia.map((x) => String((x as { type?: unknown }).type || "")).filter(Boolean),
+        })
+      } catch { filing.draftReply = "" }
+      if (autoReservationId) filing.needsFollowUp = true
+    }
     const { error: insertError } = await admin.from("crm_messages").insert({
       user_id: ownerId,
       client_id: filing.clientId,
-      reservation_id: null,
+      reservation_id: autoReservationId,
       channel: "WhatsApp",
       from_name: inbound ? String(data.contact_name || fromPhone || chatId || "WhatsApp contact").slice(0, 120) : filing.outboundName,
       from_phone: fromPhone,
@@ -542,7 +577,7 @@ export async function POST(req: Request) {
         } catch { alert = "failed" }
       }
     }
-    return NextResponse.json({ ok: true, duplicate: insertError?.code === "23505", direction: inbound ? "inbound" : "outbound", account: account.id, lane: filing.lane, fn: filing.fn, alert })
+    return NextResponse.json({ ok: true, duplicate: insertError?.code === "23505", direction: inbound ? "inbound" : "outbound", account: account.id, lane: filing.lane, fn: filing.fn, alert, reservationId: autoReservationId, reservationAction: autoReservationAction, filedAt: eventTimestamp })
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "zapclaw_webhook_processing_failed" }, { status: 503 })
   }

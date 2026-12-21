@@ -118,7 +118,8 @@ export async function GET() {
         "agentBrief" in vehicle ||
         "agentActivity" in vehicle ||
         "agentAudit" in vehicle ||
-        "liveTracking" in vehicle)
+        "liveTracking" in vehicle ||
+        "pushSubscriptionsEnc" in vehicle)
     ) {
       vehicle = { ...vehicle }
       delete vehicle.deletedMessages
@@ -130,6 +131,7 @@ export async function GET() {
       delete vehicle.agentActivity
       delete vehicle.agentAudit
       delete vehicle.liveTracking
+      delete vehicle.pushSubscriptionsEnc
     }
   }
   return NextResponse.json({
@@ -483,7 +485,8 @@ export async function POST(req: Request) {
         !("agentActivity" in vehicleToSave) ||
         !("agentAudit" in vehicleToSave) ||
         !("liveTracking" in vehicleToSave) ||
-        !("deletedMessages" in vehicleToSave)
+        !("deletedMessages" in vehicleToSave) ||
+        !("pushSubscriptionsEnc" in vehicleToSave)
       ) {
         const cur = await supabase.from("crm_settings").select("vehicle").eq("user_id", userId).maybeSingle()
         const curVehicle = (cur.data as { vehicle?: Record<string, unknown> } | null)?.vehicle
@@ -514,6 +517,13 @@ export async function POST(req: Request) {
           }
           if (!("deletedMessages" in vehicleToSave) && Array.isArray(curVehicle.deletedMessages)) {
             vehicleToSave = { ...vehicleToSave, deletedMessages: curVehicle.deletedMessages }
+          }
+          // §287: suscripciones push cifradas del servidor — la
+          // sync del telefono nunca las borra ni las ve.
+          if (typeof curVehicle.pushSubscriptionsEnc === "string" && curVehicle.pushSubscriptionsEnc) {
+            vehicleToSave = { ...vehicleToSave, pushSubscriptionsEnc: curVehicle.pushSubscriptionsEnc }
+          } else {
+            delete vehicleToSave.pushSubscriptionsEnc
           }
         }
       }

@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createECDH, createHmac, createPrivateKey, randomBytes, sign, timingSafeEqual } from "node:crypto"
-import { head, put } from "@vercel/blob"
+import { head } from "@vercel/blob"
+import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { isTrustedPushEndpoint, isValidCrmPushSubscription, type CrmPushSubscription } from "@/lib/crm/push-validation"
 
 export { isTrustedPushEndpoint, isValidCrmPushSubscription } from "@/lib/crm/push-validation"
@@ -18,8 +19,11 @@ function toBase64Url(value: Buffer) {
 }
 
 function configured() {
+  // §287: el almacen de suscripciones vive en Supabase CRM
+  // (crm_settings.vehicle.pushSubscriptionsEnc, cifrado igual que
+  // antes). Vercel Blob quedo pausado por cuota el 2026-12-16 y
+  // el push instantaneo no puede depender de un almacen pausado.
   return Boolean(
-    process.env.BLOB_READ_WRITE_TOKEN &&
     process.env.CRM_PUSH_VAPID_PUBLIC_KEY &&
     process.env.CRM_PUSH_VAPID_PRIVATE_KEY &&
     process.env.CRM_PUSH_STORE_SECRET
@@ -70,51 +74,76 @@ function decryptStore(value: string): StoredCrmPushSubscription[] {
   return Array.isArray(parsed) ? parsed.filter(isValidCrmPushSubscription) : []
 }
 
-async function readSubscriptions(): Promise<StoredCrmPushSubscription[]> {
+async function readLegacyBlobSubscriptions(): Promise<StoredCrmPushSubscription[]> {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return []
   try {
     const info = await head(STORE_PATH)
     const response = await fetch(info.url, { cache: "no-store" })
-    if (!response.ok) throw new Error("Could not read CRM push subscription store")
+    if (!response.ok) return []
     return decryptStore(await response.text())
-  } catch (error) {
-    if (error instanceof Error && /not.?found|404/i.test(error.message)) return []
-    throw error
+  } catch {
+    return []
   }
 }
 
-async function writeSubscriptions(value: CrmPushSubscription[]) {
-  await put(STORE_PATH, encryptStore(value), {
-    access: "public",
-    contentType: "application/octet-stream",
-    allowOverwrite: true,
-  })
+async function readUserSubscriptions(userId: string): Promise<StoredCrmPushSubscription[]> {
+  const admin = crmSupabaseAdmin()
+  if (admin) {
+    const { data, error } = await admin.from("crm_settings")
+      .select("vehicle").eq("user_id", userId).maybeSingle()
+    if (!error) {
+      const enc = (data?.vehicle as Record<string, unknown> | null)?.pushSubscriptionsEnc
+      if (typeof enc === "string" && enc) {
+        try { return decryptStore(enc).map((item) => ({ ...item, userId })) } catch { return [] }
+      }
+      // Sin registro en Supabase todavia: una sola lectura legacy
+      // de Blob para no perder dispositivos ya registrados.
+      const legacy = (await readLegacyBlobSubscriptions()).filter((item) => item.userId === userId)
+      if (legacy.length) await writeUserSubscriptions(userId, legacy).catch(() => {})
+      return legacy
+    }
+  }
+  return (await readLegacyBlobSubscriptions()).filter((item) => item.userId === userId)
+}
+
+async function writeUserSubscriptions(userId: string, value: CrmPushSubscription[]) {
+  const admin = crmSupabaseAdmin()
+  if (!admin) throw new Error("CRM push store is not configured")
+  const { data } = await admin.from("crm_settings")
+    .select("vehicle").eq("user_id", userId).maybeSingle()
+  const vehicle = {
+    ...((data?.vehicle as Record<string, unknown> | null) || {}),
+    pushSubscriptionsEnc: encryptStore(value),
+  }
+  const { error } = await admin.from("crm_settings")
+    .upsert({ user_id: userId, vehicle }, { onConflict: "user_id" })
+  if (error) throw new Error("CRM push subscription save failed")
 }
 
 export async function saveCrmPushSubscription(subscription: CrmPushSubscription, userId: string) {
   if (!configured()) throw new Error("CRM push server is not configured")
-  const current = await readSubscriptions()
   if (!userId) throw new Error("CRM user is required")
-  const index = current.findIndex((item) => item.endpoint === subscription.endpoint && item.userId === userId)
+  const current = await readUserSubscriptions(userId)
+  const index = current.findIndex((item) => item.endpoint === subscription.endpoint)
   if (index >= 0) current[index] = { ...subscription, userId }
   else {
-    const ownedCount = current.filter((item) => item.userId === userId).length
-    if (ownedCount >= 10) throw new Error("The CRM push device limit has been reached")
+    if (current.length >= 10) throw new Error("The CRM push device limit has been reached")
     current.push({ ...subscription, userId })
   }
-  await writeSubscriptions(current)
-  return current.filter((item) => item.userId === userId).length
+  await writeUserSubscriptions(userId, current)
+  return current.length
 }
 
 export async function removeCrmPushSubscription(endpoint: string, userId: string) {
-  const current = await readSubscriptions()
-  const next = current.filter((item) => item.endpoint !== endpoint || item.userId !== userId)
-  await writeSubscriptions(next)
+  const current = await readUserSubscriptions(userId)
+  const next = current.filter((item) => item.endpoint !== endpoint)
+  await writeUserSubscriptions(userId, next)
   return current.length - next.length
 }
 
 export async function getCrmPushSubscription(userId: string, endpoint: string): Promise<CrmPushSubscription | null> {
-  const current = await readSubscriptions()
-  const match = current.find((item) => item.userId === userId && item.endpoint === endpoint)
+  const current = await readUserSubscriptions(userId)
+  const match = current.find((item) => item.endpoint === endpoint)
   if (!match) return null
   const { userId: _owner, ...subscription } = match
   return subscription
@@ -232,26 +261,24 @@ export async function sendCrmPushToAll(payload: {
   url?: string
   tag?: string
 }) {
-  const allSubscriptions = await readSubscriptions()
-  const subscriptions = allSubscriptions.filter((item) => typeof item.userId === "string" && item.userId.length > 0)
-  const unownedLegacy = allSubscriptions.filter((item) => !item.userId)
-  const keep: StoredCrmPushSubscription[] = []
+  const admin = crmSupabaseAdmin()
+  let userIds: string[] = []
+  if (admin) {
+    const { data } = await admin.from("crm_settings").select("user_id")
+    userIds = (data || []).map((r: { user_id: string }) => r.user_id).filter(Boolean)
+  }
+  let registered = 0
   let sent = 0
   let failed = 0
-  for (const subscription of subscriptions) {
-    try {
-      const result = await sendCrmPush(subscription, payload)
-      if (result.stale) continue
-      keep.push(subscription)
-      if (result.ok) sent += 1
-      else failed += 1
-    } catch {
-      keep.push(subscription)
-      failed += 1
-    }
+  let removedExpired = 0
+  for (const userId of userIds) {
+    const result = await sendCrmPushToUser(userId, payload)
+    registered += result.registered
+    sent += result.sent
+    failed += result.failed
+    removedExpired += result.removedExpired
   }
-  if (keep.length !== subscriptions.length) await writeSubscriptions([...unownedLegacy, ...keep])
-  return { registered: subscriptions.length, sent, failed, removedExpired: subscriptions.length - keep.length }
+  return { registered, sent, failed, removedExpired }
 }
 
 /**
@@ -266,9 +293,7 @@ export async function sendCrmPushToUser(userId: string, payload: {
   url?: string
   tag?: string
 }) {
-  const allSubscriptions = await readSubscriptions()
-  const mine = allSubscriptions.filter((item) => item.userId === userId)
-  const others = allSubscriptions.filter((item) => item.userId !== userId)
+  const mine = await readUserSubscriptions(userId)
   const keep: StoredCrmPushSubscription[] = []
   let sent = 0
   let failed = 0
@@ -284,7 +309,7 @@ export async function sendCrmPushToUser(userId: string, payload: {
       failed += 1
     }
   }
-  if (keep.length !== mine.length) await writeSubscriptions([...others, ...keep])
+  if (keep.length !== mine.length) await writeUserSubscriptions(userId, keep)
   return { registered: mine.length, sent, failed, removedExpired: mine.length - keep.length }
 }
 

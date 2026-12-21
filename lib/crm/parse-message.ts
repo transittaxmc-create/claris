@@ -349,5 +349,30 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
       out.pickupAddress = `${out.airport} Airport${out.terminal ? ` · Terminal ${out.terminal}` : ""}`
     }
   }
+
+  // §287: una hora sola NUNCA es direccion. «Please come at 6 AM on
+  // Monday» dejaba pickupAddress="6 AM" y la reservacion automatica
+  // nacia con basura; se descarta y el campo queda vacio honesto.
+  const timeOnly = /^\d{1,2}([:.]\d{2})?\s*(am|pm)?[.,;]?$/i
+  if (out.pickupAddress && timeOnly.test(out.pickupAddress.trim())) out.pickupAddress = undefined
+  if (out.dropoffAddress && timeOnly.test(out.dropoffAddress.trim())) out.dropoffAddress = undefined
+
+  // §287: direccion de calle suelta en su propia linea, como la
+  // escriben los clientes reales (Shah 2026-12-17: «Pick up at
+  // 5:45 AM. 62,Riviera Drive South, Massapequa»). Sin etiqueta
+  // "pickup:" y sin "from...to", ningun patron la recogia y la
+  // reservacion nacia sin recogida. Solo se acepta con numero +
+  // nombre + tipo de calle; la ciudad/estado que sigue se incluye.
+  if (!out.pickupAddress) {
+    const street =
+      /\b(\d{1,6},?\s*[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,4}?\s+(?:Drive|Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Court|Ct|Place|Pl|Parkway|Pkwy|Highway|Hwy)\b(?:\s+(?:North|South|East|West))?(?:\s*,\s*[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?)?(?:\s*,\s*[A-Z]{2}\b)?(?:\s+\d{5})?)/.exec(text)
+    if (street) {
+      const candidate = cleanPlace(
+        street[1].replace(/^(\d+),/, "$1 ").replace(/\s+(Mr|Mrs|Ms|Miss|Dr)\.?$/i, ""),
+      )
+      // La calle que ya es el destino no se recicla como recogida.
+      if (candidate && candidate !== out.dropoffAddress) out.pickupAddress = candidate
+    }
+  }
   return out
 }

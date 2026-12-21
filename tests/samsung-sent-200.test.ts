@@ -91,5 +91,5 @@ test("§200 hora original inválida falla cerrado; dedupe outbox por hora origin
   })
   assert.equal(resLink.body.linkedExisting, true)
   assert.equal(link.state.inserted.length, 0)
-  assert.equal(link.state.updated.length, 1)
+  assert.equal(link.state.updated.filter((u: any) => u.ext_id).length, 1)
 })

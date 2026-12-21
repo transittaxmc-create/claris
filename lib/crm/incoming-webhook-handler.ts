@@ -1,4 +1,7 @@
 import { parseMessageForReservation } from "./parse-message.ts"
+import { buildDraftReply, detectDraftIntent } from "./draft-reply.ts"
+import { ensureAutoReservation, isCodeMessage, newYorkWallDate } from "./auto-reservation.ts"
+import { signedName } from "./message-conclude.ts"
 import { isPickupAlert } from "./pickup-alert.ts"
 import { uniqueClientIdForPhone } from "./message-providers.ts"
 import { contactRealName, planClientFile } from "./client-match.ts"
@@ -109,7 +112,10 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   // de 30 días, falla cerrado: nunca se archiva con una hora inventada.
   const nowMs = deps.nowMs ?? Date.now()
   let occurredMs: number | null = null
-  if (direction === "outbound" && (body.occurredAt !== undefined || body.timestampMs !== undefined)) {
+  // §287: el entrante recuperado por poll tambien conserva su hora
+  // original (la fecha de la reservacion se resuelve contra el dia
+  // en que el cliente escribio, no contra el dia del replay).
+  if (body.occurredAt !== undefined || body.timestampMs !== undefined) {
     const raw = body.occurredAt !== undefined ? Date.parse(String(body.occurredAt)) : Number(body.timestampMs)
     if (!Number.isFinite(raw) || raw > nowMs + 5 * 60 * 1000 || raw < nowMs - 30 * 24 * 60 * 60 * 1000) {
       return { status: 400, body: { error: "invalid_occurred_at" } }
@@ -138,13 +144,81 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     } }
   }
 
-  const existing = await supabase.from("crm_messages").select("id")
+  const existing = await supabase.from("crm_messages")
+    .select("id,client_id,reservation_id,draft_reply,body,from_phone,to_phone,direction,created_at,status")
     .eq("user_id", account.userId)
     .eq("ext_source", CRM_WEBHOOK_EXT_SOURCE)
     .eq("ext_id", externalMessageId)
     .maybeSingle()
   if (existing.error) return { status: 502, body: { error: "webhook_idempotency_check_failed" } }
-  if (existing.data) return { status: 200, body: { ok: true, duplicate: true } }
+  if (existing.data) {
+    // §287 recuperacion automatica: el replay del poll (telefono
+    // que vuelve, webhook que reintenta) sana un mensaje guardado
+    // antes de esta funcion — ficha, reservacion y sugerencia —
+    // sin duplicar el mensaje y sin avisar de nuevo.
+    const row = existing.data as Record<string, unknown>
+    if (
+      direction === "inbound" && !isCall && row.body && row.from_phone &&
+      row.status !== "discarded" && (!row.reservation_id || !row.draft_reply || !row.client_id)
+    ) {
+      try {
+        const healAt = new Date(occurredMs ?? (Date.parse(String(row.created_at || "")) || nowMs))
+        const healParsed = parseMessageForReservation(messageText, newYorkWallDate(healAt))
+        let healClientId = (row.client_id as string) || null
+        let healClientName = ""
+        let healClientAddress = ""
+        let healSpecialFare: string | null = null
+        const clients = await supabase.from("crm_clients")
+          .select("id,phone,name,lane_label,address,special_fare").eq("user_id", account.userId).not("phone", "is", null).limit(5000)
+        if (!clients.error) {
+          if (!healClientId) healClientId = uniqueClientIdForPhone(clients.data || [], contactPhone)
+          const found = (clients.data || []).find((c: { id: string }) => c.id === healClientId)
+          healClientName = found?.name || ""
+          healClientAddress = found?.address || ""
+          healSpecialFare = found?.special_fare || null
+          if (!healClientId && contactPhone && !isCodeMessage(messageText)) {
+            const plan = planClientFile({
+              clients: clients.data || [], phone: contactPhone,
+              realName: contactRealName(fromName, healParsed.senderName, signedName(messageText)),
+              lane: account.fn === "taxes" ? "taxes" : "transport",
+            })
+            if (plan.action === "create") {
+              const created = await supabase.from("crm_clients").insert({
+                user_id: account.userId, name: plan.name, phone: plan.phone, status: "Lead",
+                source: channel, lane_label: plan.laneLabel, notes: "[Copiloto category: unclassified]",
+              }).select("id").single()
+              if (created.data?.id) { healClientId = created.data.id; healClientName = plan.name }
+            } else if (plan.action === "link") healClientId = plan.clientId
+          }
+        }
+        const ensured = row.reservation_id
+          ? { reservationId: row.reservation_id as string, action: "link" }
+          : await ensureAutoReservation(supabase, {
+              userId: account.userId, body: messageText, fn: account.fn, direction,
+              phone: contactPhone, clientId: healClientId, clientName: healClientName,
+              clientAddress: healClientAddress, clientSpecialFare: healSpecialFare,
+              fromName, existing: [], eventAt: healAt, parsed: healParsed,
+            })
+        const patch: Record<string, unknown> = {}
+        if (healClientId && !row.client_id) patch.client_id = healClientId
+        if (ensured.reservationId && !row.reservation_id) patch.reservation_id = ensured.reservationId
+        if (!row.draft_reply && !isCodeMessage(messageText)) {
+          patch.draft_reply = buildDraftReply({
+            body: messageText, fromName: signedName(messageText) || fromName,
+            parsed: healParsed, now: newYorkWallDate(healAt),
+            client: healClientId ? { name: healClientName, phone: contactPhone } : null,
+            lane: laneFor(account.fn, channel), fn: account.fn,
+          })
+        }
+        if (Object.keys(patch).length) {
+          await supabase.from("crm_messages").update(patch)
+            .eq("id", row.id).eq("user_id", account.userId)
+        }
+        return { status: 200, body: { ok: true, duplicate: true, healed: true, reservationId: ensured.reservationId, reservationAction: ensured.action } }
+      } catch { /* el duplicado sigue siendo duplicado */ }
+    }
+    return { status: 200, body: { ok: true, duplicate: true } }
+  }
   // §191: lo borrado por Miguel no resucita por replay del poller.
   try {
     const tombRes = await supabase.from("crm_settings").select("vehicle").eq("user_id", account.userId).maybeSingle()
@@ -157,30 +231,54 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   // one client — the same rule the ZapClaw route applies. A lookup failure
   // never blocks the message itself.
   let clientId: string | null = null
-  const parsed = parseMessageForReservation(messageText)
+  let clientRow: { name?: string; address?: string; special_fare?: string } | null = null
+  const eventAt = new Date(occurredMs ?? nowMs)
+  const parsed = parseMessageForReservation(messageText, newYorkWallDate(eventAt))
+  const codeMessage = direction === "inbound" && isCodeMessage(messageText)
   try {
     const clients = await supabase.from("crm_clients")
-      .select("id,phone,name,lane_label").eq("user_id", account.userId).not("phone", "is", null).limit(5000)
+      .select("id,phone,name,lane_label,address,special_fare").eq("user_id", account.userId).not("phone", "is", null).limit(5000)
     if (!clients.error) {
       clientId = uniqueClientIdForPhone(clients.data || [], contactPhone)
+      clientRow = (clients.data || []).find((c: { id: string }) => c.id === clientId) || null
       // §176 función general: match por número, ficha se actualiza
       // con datos reales o se crea sola en Copiloto (carril de la
       // línea). Un cliente por número, sin inventar. Llamadas no
       // crean ficha; un fallo aquí nunca tumba el mensaje.
-      if (!isCall && contactPhone) {
+      if (!isCall && !codeMessage && contactPhone) {
         const plan = planClientFile({
           clients: clients.data || [], phone: contactPhone,
-          realName: contactRealName(direction === "inbound" ? fromName : "", parsed.senderName),
+          // §287: la firma del propio texto («Mr shah») es nombre
+          // real; sin ella la ficha nacia con el numero o no nacia.
+          realName: contactRealName(direction === "inbound" ? fromName : "", parsed.senderName, signedName(messageText)),
           lane: account.fn === "taxes" ? "taxes" : "transport",
         })
         if (plan.action === "create") {
-          const created = await supabase.from("crm_clients").insert({
+          let created = await supabase.from("crm_clients").insert({
             user_id: account.userId, name: plan.name, phone: plan.phone, status: "Lead",
             // §191: remitente nuevo = persona por clasificar, no
             // cliente forzado. El marcador viaja en notes (nube).
             source: channel, lane_label: plan.laneLabel, notes: "[Copiloto category: unclassified]",
           }).select("id").single()
-          if (created.data?.id) clientId = created.data.id
+          if (!created.data?.id) {
+            // §287: un fallo de ficha no se traga en silencio —
+            // reintento minimo y, si aun falla, la reservacion
+            // nace igual con telefono/nombre del mensaje.
+            created = await supabase.from("crm_clients").insert({
+              user_id: account.userId, name: plan.name, phone: plan.phone, status: "Lead", source: channel,
+            }).select("id").single()
+          }
+          if (created.data?.id) {
+            clientId = created.data.id
+            clientRow = { name: plan.name }
+            // Mensajes viejos de ese numero sin dueño se enlazan a
+            // la ficha nueva (historia completa, exact-owner).
+            try {
+              await supabase.from("crm_messages").update({ client_id: clientId })
+                .eq("user_id", account.userId).is("client_id", null)
+                .or(`from_phone.eq.${contactPhone},to_phone.eq.${contactPhone}`)
+            } catch {}
+          }
         } else if (plan.action === "link") {
           clientId = plan.clientId
           const upd: Record<string, string> = {}
@@ -194,9 +292,60 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
 
   // §192: recogida/reservación/cambio de hora POP aunque no traiga
   // dirección ni fecha (Mrs. Shah «pick us up by 2.15 pm»).
-  const isOrder = direction === "inbound" && (isPickupAlert({ body: messageText, lane: laneFor(account.fn, channel), fn: account.fn, direction }) || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate))
+  const isOrder = direction === "inbound" && !codeMessage && (isPickupAlert({ body: messageText, lane: laneFor(account.fn, channel), fn: account.fn, direction }) || !!(parsed.pickupAddress || parsed.dropoffAddress || parsed.serviceDate))
   const nowIso = new Date(nowMs).toISOString()
   const eventIso = occurredMs !== null ? new Date(occurredMs).toISOString() : nowIso
+  // §287 AUTOMATICO DE RAIZ: el servidor, en el mismo acto de
+  // guardar el mensaje, crea/actualiza la reservacion visible y
+  // compone la sugerencia a la medida guardada en draft_reply.
+  // Nada depende de Amani, del telefono en linea ni de Copiloto
+  // abierto; nada se envia al cliente.
+  let reservationId: string | null = null
+  let reservationAction = "none"
+  let reservationError: string | undefined
+  let draftReply = ""
+  if (direction === "inbound" && !isCall && !codeMessage) {
+    const intent = detectDraftIntent(messageText, parsed)
+    const ensured = await ensureAutoReservation(supabase, {
+      userId: account.userId,
+      body: messageText,
+      fn: account.fn,
+      direction,
+      phone: contactPhone,
+      clientId,
+      clientName: clientRow?.name || "",
+      clientAddress: clientRow?.address || "",
+      clientSpecialFare: clientRow?.special_fare || null,
+      fromName,
+      existing: [],
+      eventAt,
+      parsed,
+      intent,
+    })
+    reservationId = ensured.reservationId
+    reservationAction = ensured.action
+    reservationError = ensured.error
+    try {
+      draftReply = buildDraftReply({
+        body: messageText,
+        fromName: signedName(messageText) || fromName,
+        parsed,
+        now: newYorkWallDate(eventAt),
+        client: clientId ? { name: clientRow?.name || "", phone: contactPhone } : null,
+        lane: laneFor(account.fn, channel),
+        fn: account.fn,
+        reservation: reservationId
+          ? {
+              serviceDate: parsed.serviceDate,
+              pickupTime: parsed.pickupTime,
+              pickupAddress: parsed.pickupAddress,
+              dropoffAddress: parsed.dropoffAddress,
+              flightNumber: parsed.flightNumber,
+            }
+          : null,
+      })
+    } catch { draftReply = "" }
+  }
   // §161 dedupe contra el outbox: si este saliente es el mismo que ya
   // salió aprobado desde la app (mismo cliente, mismo texto, ventana
   // corta alrededor de la HORA ORIGINAL), se enlaza ese record en vez
@@ -226,7 +375,7 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   const inserted = await supabase.from("crm_messages").insert({
     user_id: account.userId,
     client_id: clientId,
-    reservation_id: null,
+    reservation_id: reservationId,
     lane: laneFor(account.fn, channel),
     fn: account.fn,
     direction,
@@ -237,18 +386,19 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
     from_name: fromName || from,
     to_phone: to,
     body: messageText,
-    draft_reply: "",
+    draft_reply: draftReply,
     approved_reply: direction === "outbound" ? messageText : "",
-    status: isCall ? (callOutcome === "missed" ? "pending" : "sent") : direction === "outbound" ? "sent" : "pending",
+    // §287: codigo de verificacion = archivo, nunca inbox ni pop.
+    status: codeMessage ? "discarded" : isCall ? (callOutcome === "missed" ? "pending" : "sent") : direction === "outbound" ? "sent" : "pending",
     send_state: direction === "outbound" ? "sent" : "",
     send_error: "",
     send_via: isCall ? "call_log" : direction === "outbound" ? "phone_manual" : "",
     sent_at: direction === "outbound" ? eventIso : null,
     needs_follow_up: isOrder || (isCall && callOutcome === "missed"),
     provider_status: direction === "outbound" ? "sent" : "received",
-    provider_status_at: direction === "outbound" ? eventIso : nowIso,
+    provider_status_at: eventIso,
     media: [],
-    created_at: direction === "outbound" ? eventIso : nowIso,
+    created_at: eventIso,
     updated_at: nowIso,
   }).select("id").single()
 
@@ -265,7 +415,7 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
   // pass, no phone bridge. A failed alert is reported, never hidden, and
   // never unmakes the filed message.
   let alert: "sent" | "failed" | "not_configured" = "not_configured"
-  if (deps.notify) {
+  if (deps.notify && !codeMessage) {
     try {
       const result = await deps.notify({
         userId: account.userId,
@@ -279,5 +429,13 @@ export async function handleCrmIncomingWebhook(request: Request, deps: IncomingW
       alert = !result || result.sent > 0 ? "sent" : "failed"
     } catch { alert = "failed" }
   }
-  return { status: 200, body: { ok: true, duplicate: false, isOrder, alert } }
+  return {
+    status: 200,
+    body: {
+      ok: true, duplicate: false, isOrder, alert,
+      reservationId, reservationAction,
+      ...(reservationError ? { reservationError } : {}),
+      filedAt: eventIso,
+    },
+  }
 }

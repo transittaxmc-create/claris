@@ -160,6 +160,30 @@ export function CopilotoApp() {
     document.addEventListener("visibilitychange", onVis)
     return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVis) }
   }, [])
+  // §287: aviso instantaneo con Copiloto cerrado. Si Miguel ya dio
+  // permiso de notificaciones en este dispositivo, al abrir la app
+  // la suscripcion push se re-registra sola en el servidor (antes
+  // solo pasaba si entraba a Settings → Notifications, y el almacen
+  // viejo de Blob quedo pausado). Sin permiso no se pide nada aqui:
+  // pedirlo sigue siendo su toque en Settings.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        if (!("serviceWorker" in navigator) || !("Notification" in window) || !("PushManager" in window)) return
+        if (Notification.permission !== "granted") return
+        const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" })
+        const existing = await registration.pushManager.getSubscription()
+        if (!existing || cancelled) return
+        await fetch("/api/crm/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subscription: existing.toJSON() }),
+        }).catch(() => {})
+      } catch {}
+    })()
+    return () => { cancelled = true }
+  }, [])
   // Bombillito MESSAGE de TODAY (Miguel, 2026-11-26): tocarlo abre el CRM
   // directo en la pestaña Messages — el nonce le avisa al CRM cada vez.
   const [crmMessagesNonce, setCrmMessagesNonce] = useState(0)

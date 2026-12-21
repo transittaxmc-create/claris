@@ -42,7 +42,7 @@ function mockDb(options: {
   clients?: Array<{ id: string; phone: string }>
   clientsError?: boolean
 } = {}) {
-  const state: { inserted: any[]; queries: string[] } = { inserted: [], queries: [] }
+  const state: { inserted: any[]; otherInserted: any[]; queries: string[] } = { inserted: [], otherInserted: [], queries: [] }
   const db = {
     from(table: string) {
       let inserted = false
@@ -50,6 +50,12 @@ function mockDb(options: {
         select(columns: string) { state.queries.push(table + ":select:" + columns); return query },
         eq(key: string, value: unknown) { state.queries.push(table + ":eq:" + key + "=" + String(value)); return query },
         not(key: string, op: string, value: unknown) { state.queries.push(table + ":not:" + key); return query },
+        update(row: any) { state.otherInserted.push({ table, row, update: true }); return query },
+        is(_k: string, _v: unknown) { return query },
+        or(_v: string) { return query },
+        in(_k: string, _v: unknown) { return query },
+        gte(_k: string, _v: unknown) { return query },
+        order(_k: string, _o?: unknown) { return query },
         limit(_n: number) { return query },
         maybeSingle() {
           return Promise.resolve({
@@ -57,10 +63,12 @@ function mockDb(options: {
             error: options.existingError ? { code: "XX" } : null,
           })
         },
-        insert(row: any) { inserted = true; state.inserted.push(row); return query },
+        insert(row: any) { inserted = true; if (table === "crm_messages") state.inserted.push(row); else state.otherInserted.push({ table, row }); return query },
         single() { return Promise.resolve({ data: { id: "new-id" }, error: options.insertError ?? null }) },
         then(resolve: (value: unknown) => void) {
-          if (table === "crm_clients") {
+          if (table === "crm_reservations") {
+            resolve({ data: [], error: null })
+          } else if (table === "crm_clients") {
             resolve({ data: options.clientsError ? null : (options.clients ?? []), error: options.clientsError ? { code: "XX" } : null })
           } else {
             resolve({ data: [{ id: "row" }], error: options.schemaError ? { code: "42703" } : null })
@@ -121,12 +129,21 @@ test("files an SMS with the app's own lane vocabulary, links the client file and
   const mock = mockDb({ clients: [{ id: "client-1", phone: "+1 (555) 000-0001" }, { id: "client-2", phone: "999" }] })
   const result = await run(signedRequest(), () => mock.db)
   assert.equal(result.status, 200)
-  assert.deepEqual(result.body, { ok: true, duplicate: false, isOrder: true, alert: "not_configured" })
+  assert.equal(result.body.ok, true)
+  assert.equal(result.body.isOrder, true)
+  assert.equal(result.body.alert, "not_configured")
+  assert.equal(result.body.reservationAction, "create")
+  assert.ok(result.body.reservationId)
+  // §287: la reservacion nace en el servidor, visible Requested.
+  const resInsert = mock.state.otherInserted.find((x: any) => x.table === "crm_reservations")
+  assert.ok(resInsert)
+  assert.equal(resInsert.row.status, "Requested")
+  assert.equal(resInsert.row.passenger_phone, "15550000001")
   assert.equal(mock.state.inserted.length, 1)
   assert.deepEqual(mock.state.inserted[0], {
     user_id: ownerTransport,
     client_id: "client-1",
-    reservation_id: null,
+    reservation_id: "new-id",
     lane: "sms_transport",
     fn: "transport",
     direction: "inbound",
@@ -137,12 +154,13 @@ test("files an SMS with the app's own lane vocabulary, links the client file and
     from_name: "Synthetic Passenger",
     to_phone: "",
     body: "Please pick me up tomorrow at JFK",
-    draft_reply: "",
+    draft_reply: mock.state.inserted[0].draft_reply,
     approved_reply: "",
     status: "pending",
     send_state: "",
     send_error: "",
     send_via: "",
+    sent_at: null,
     needs_follow_up: true,
     provider_status: "received",
     provider_status_at: nowIso,
@@ -151,6 +169,8 @@ test("files an SMS with the app's own lane vocabulary, links the client file and
     updated_at: nowIso,
   })
   assert.equal(mock.state.inserted[0].user_id === ownerTax, false)
+  assert.ok(mock.state.inserted[0].draft_reply.length > 10, "sugerencia guardada en el servidor")
+  assert.match(mock.state.inserted[0].draft_reply, /Miguel/)
   // Idempotency is checked on the identity pair the live table really has.
   assert.ok(mock.state.queries.some((q) => q === "crm_messages:eq:ext_source=crm_webhook"))
   assert.ok(mock.state.queries.some((q) => q === "crm_messages:eq:ext_id=synthetic-event-001"))
