@@ -118,3 +118,13 @@ test("fecha relativa se resuelve en America/New_York, no en UTC", () => {
   const p = parseMessageForReservation("pick me up tomorrow at 6 AM", wall)
   assert.equal(p.serviceDate, "2026-12-21")
 })
+
+test("§287 Notes: internal roundtrip marker never paints as a link/code", async () => {
+  const { visibleReservationNotes, notesWithInternalMarkers, roundTripFromNotes } = await import("../lib/crm/crm-cloud.ts")
+  const raw = "Round trip. Return when he finishes, no fixed return time. [Copiloto roundtrip: leg=outbound op=NjIgUml2aWVyYSBEcml2ZSBTb3V0aA od=MTI4MyBZb3JrIEF2ZW51ZQ]"
+  assert.equal(visibleReservationNotes(raw), "Round trip. Return when he finishes, no fixed return time.")
+  const saved = notesWithInternalMarkers("Round trip. Toll: Verrazzano $12.03", raw)
+  assert.match(saved, /Verrazzano \$12\.03/)
+  assert.equal(roundTripFromNotes(saved).roundTrip, true)
+  assert.equal(visibleReservationNotes(saved), "Round trip. Toll: Verrazzano $12.03")
+})

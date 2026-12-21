@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
 import { calcPrice, competitiveFare, marketAppLinks, routeEst, specialFareMatch, specialFareProp, zoneOf, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
+import { notesWithInternalMarkers, visibleReservationNotes } from "@/lib/crm/crm-cloud"
 import { isReturnLeg, isRoundTripReservation } from "@/lib/crm/stage"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, fmtPickupTime, googleRouteLink, money, todayKey, navGoogleLink, navWazeLink } from "./helpers"
@@ -873,7 +874,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
         )}
         <div className="fld">
           <label>{tx("Notes")}</label>
-          <textarea rows={3} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />
+          <textarea rows={3} value={visibleReservationNotes(draft.notes)} onChange={(e) => set({ notes: notesWithInternalMarkers(e.target.value, draft.notes) })} />
         </div>
         <div className="fld">
           <label>{tx("PHOTOS")}</label>

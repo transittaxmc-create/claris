@@ -327,6 +327,19 @@ export function roundTripFromNotes(notes?: string | null): { roundTrip?: boolean
   return { roundTrip: true, leg: get("leg") || "outbound", returnTime: get("returnTime"), outboundDoneAt: get("outboundDoneAt"), outboundPickupAddress: get("op") ? b64d(get("op")) : "", outboundDropoffAddress: get("od") ? b64d(get("od")) : "" }
 }
 
+/** §287: los marcadores internos ([Copiloto roundtrip: leg=... op=<b64>],
+ * [Copiloto receipt: ...]) son datos de la maquina, NO una nota para Miguel:
+ * en pantalla se veian como un link/codigo dentro de Notes. La nota visible
+ * los esconde; al guardar se re-enganchan intactos para no perder el
+ * round trip ni el recibo. */
+export function visibleReservationNotes(notes?: string | null): string {
+  return String(notes || "").replace(RT_MARKER, "").replace(FEE_MARKER, "").replace(/\n{3,}/g, "\n\n").trim()
+}
+export function notesWithInternalMarkers(visible: string, original?: string | null): string {
+  const markers = [...String(original || "").matchAll(/\[Copiloto (?:roundtrip|receipt):[^\]]*\]/g)].map((m) => m[0])
+  const base = String(visible || "").replace(RT_MARKER, "").replace(FEE_MARKER, "").trim()
+  return [base, ...markers].filter(Boolean).join(" ")
+}
 export function reservationToRow(r: CrmReservationLike): CrmReservationRow {
   return {
     id: r.id,

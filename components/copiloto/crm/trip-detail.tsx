@@ -94,6 +94,7 @@ import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
 import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
+import { notesWithInternalMarkers, visibleReservationNotes } from "@/lib/crm/crm-cloud"
 import type { CrmCtx } from "./ctx"
 import { clearTomtomGoMissing, digitsOf, fmtDateTime, googleRouteLink, launchHereWeGo, launchTomTomGo, money, navGoogleLink, navWazeLink, parseTimeParts, todayKey, type LatLng } from "./helpers"
 import { tx } from "./i18n"
@@ -1300,7 +1301,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
             {I.note}
             <span>
               <span className="t1">{tx("Notes")}</span>
-              <span className="t2" style={{ display: "block" }}>{r.notes ? tx("View note") : tx("Add Note")}</span>
+              <span className="t2" style={{ display: "block" }}>{visibleReservationNotes(r.notes) ? tx("View note") : tx("Add Note")}</span>
             </span>
           </button>
           <button type="button" className="td-act" onClick={() => { ctx.patchUi({ receiptSel: r.id }); ctx.toast(tx("Opening receipt…")) }}>
@@ -1322,7 +1323,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                 sin dar la vuelta por Edit. */}
             <textarea
               className="td-msg-ta"
-              value={notesDraft ?? r.notes ?? ""}
+              value={notesDraft ?? visibleReservationNotes(r.notes)}
               onChange={(e) => setNotesDraft(e.target.value)}
               placeholder={tx("Write a note for this trip…")}
               aria-label={tx("Notes")}
@@ -1333,7 +1334,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               className="btn primary"
               style={{ marginTop: 8, width: "100%", padding: 12 }}
               onClick={() => {
-                ctx.updateReservation(r.id, { notes: notesDraft ?? r.notes ?? "" })
+                ctx.updateReservation(r.id, { notes: notesWithInternalMarkers(notesDraft ?? visibleReservationNotes(r.notes), r.notes) })
                 setNotesDraft(null)
                 ctx.toast(tx("Note saved."))
               }}
