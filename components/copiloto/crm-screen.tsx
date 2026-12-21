@@ -54,7 +54,7 @@ import { planHistoryMerge } from "@/lib/crm/account-merge"
 import { appendStageProofs, patchReopensTrip, proofStagesForPatch, removeStageProof } from "@/lib/crm/stage-proof"
 import { crmCloudConfigured, crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
 import { loadHeaderPlace, refreshHeaderPlace, type HeaderPlace } from "@/components/copiloto/geo"
-import { appendNote, detectCrossedTolls, formatTollNote } from "@/components/copiloto/toll-detect"
+import { appendNote, detectCrossedTollsDetailed, formatTollNote, tollHitEntry, tollHitNamesRecent } from "@/components/copiloto/toll-detect"
 import { AgendaTab, BlockFormSheet } from "./crm/agenda"
 import { SettingsSheet } from "./crm/ajustes"
 import { AmaniFloat } from "./crm/amani"
@@ -687,29 +687,53 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   }, [])
 
   // Detección de peajes: armada con un viaje en etapa de ruta; cada
-  // plaza entra UNA vez, en su propia línea de las notas (appendNote
-  // de producción) y sumando a los peajes de esa reserva.
+  // plaza entra UNA vez por pasada, en su propia línea de las notas
+  // y sumando a los peajes de esa reserva.
+  // §288C (Miguel 2026-12-21 10:35 EST: «los tolls no se están
+  // detectando ni añadiendo los comentarios en las Notas aunque
+  // tengo la aplicación abierta»): este detector pasaba prev=null
+  // — solo círculo de 400 m sobre el fix actual, sin el segmento
+  // prev→actual de §280 — y a velocidad de autopista los fixes
+  // saltan la plaza sin caer dentro del círculo. Además tomaba el
+  // PRIMER viaje en etapa de la lista (uno viejo tapaba el vivo),
+  // la misma plaza no contaba en el regreso, y el guardado no
+  // marcaba dirty: la nube podía pisar Notes/tolls. Ahora:
+  // segmento con fix anterior persistido (catch-up al reabrir),
+  // viaje activo más reciente, cooldown 20 min por plaza (ida y
+  // regreso cuentan), cruce gratis registrado $0, y guardado por
+  // updateReservation (dirty + flush a la nube).
   const reservationsRef = useRef(reservations)
   reservationsRef.current = reservations
+  const lastCrmTollFix = useRef<{ lat: number; lng: number; heading?: number | null } | null>(null)
   useEffect(() => {
     if (gps.status !== "ready" || gps.lat == null || gps.lng == null) return
-    const trip = reservationsRef.current.find(
-      (r) => (r.stage === "enroute" || r.stage === "arrived" || r.stage === "onboard") && r.status !== "Completed" && r.status !== "Cancelled",
-    )
+    const curr = { lat: gps.lat, lng: gps.lng, heading: gps.heading }
+    let prev = lastCrmTollFix.current
+    if (!prev) { try { prev = JSON.parse(localStorage.getItem("claris_last_crm_toll_fix_v1") || "null") } catch {} }
+    lastCrmTollFix.current = curr
+    try { localStorage.setItem("claris_last_crm_toll_fix_v1", JSON.stringify(curr)) } catch {}
+    const trip = reservationsRef.current
+      .filter((r) => (r.stage === "enroute" || r.stage === "arrived" || r.stage === "onboard") && r.status !== "Completed" && r.status !== "Cancelled")
+      .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))[0]
     if (!trip) return
-    const hits = detectCrossedTolls(null, { lat: gps.lat, lng: gps.lng, heading: gps.heading }, new Set(trip.tollHits || []), new Date())
+    const now = new Date()
+    const hits = detectCrossedTollsDetailed(prev, curr, tollHitNamesRecent(trip.tollHits, now.getTime()), now)
     if (!hits.length) return
     let notes = trip.notes || ""
     let tolls = Number(trip.tolls) || 0
     const hitIds = [...(trip.tollHits || [])]
-    for (const plaza of hits) {
-      const note = formatTollNote(plaza, new Date())
+    for (const c of hits) {
+      const note = c.free
+        ? { text: formatTollNote(c.plaza, now).text.replace(/- \$[\d.]+$/, "- $0.00 (free direction)"), amount: 0 }
+        : formatTollNote(c.plaza, now)
       notes = appendNote(notes, note.text)
       if (note.amount != null) tolls += note.amount
-      hitIds.push(plaza.name)
-      toast(`🧾 ${plaza.name}${note.amount != null ? " — $" + note.amount.toFixed(2) : ""}`)
+      hitIds.push(tollHitEntry(c.plaza.name, now.getTime()))
+      toast(`🧾 ${c.plaza.name}${note.amount != null ? " — $" + note.amount.toFixed(2) : ""}`)
     }
-    setReservations((prev) => prev.map((r) => (r.id === trip.id ? { ...r, notes, tolls: Math.round(tolls * 100) / 100, tollHits: hitIds, updatedAt: new Date().toISOString() } : r)))
+    updateReservation(trip.id, { notes, tolls: Math.round(tolls * 100) / 100, tollHits: hitIds, updatedAt: now.toISOString() })
+    window.setTimeout(() => window.dispatchEvent(new CustomEvent("copiloto:flush-reservations")), 50)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gps, toast])
 
   /* ── Notificaciones locales de producción (mismos textos/llaves) ─ */

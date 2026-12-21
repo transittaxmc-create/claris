@@ -820,7 +820,14 @@ export function CopilotoApp() {
     const fix = shift.gps
     if (!fix) return
     try {
-      if (localStorage.getItem(CURRENT_PICKUP_KEY)) return // viaje activo: lo anota el viaje
+      /* §288C: un CURRENT_PICKUP viejo (de otro día/viaje) apagaba
+         el diario TODAY para siempre. Solo salta si el pickup es
+         reciente (<12 h): ese viaje anota sus tolls en su nota. */
+      const rawPickup = localStorage.getItem(CURRENT_PICKUP_KEY)
+      if (rawPickup) {
+        const at = Date.parse(JSON.parse(rawPickup)?.timestamp || "")
+        if (Number.isFinite(at) && Date.now() - at < 12 * 3600_000) return
+      }
     } catch {}
     const now = new Date()
     const nowMs = now.getTime()

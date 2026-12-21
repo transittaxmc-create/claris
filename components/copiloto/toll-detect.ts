@@ -363,3 +363,23 @@ export function detectTollsInTrace(trace: GpsPoint[], alreadyHit: Set<string>): 
   }
   return out
 }
+
+/** §288C (Miguel 2026-12-21 10:35 EST): tollHits con hora —
+ *  «Plaza@epochMs». La misma plaza cuenta otra vez tras 20 min
+ *  (ida y regreso), pero no dos veces seguidas en tráfico junto a
+ *  la plaza. Entradas viejas sin hora cuentan como ya cobradas en
+ *  este tramo (la etapa enroute las limpia al armar). */
+export const TOLL_HIT_COOLDOWN_MS = 20 * 60_000
+export function tollHitNamesRecent(hits: string[] | undefined, nowMs: number): Set<string> {
+  const out = new Set<string>()
+  for (const h of hits || []) {
+    const at = h.lastIndexOf("@")
+    if (at > 0 && /^\d+$/.test(h.slice(at + 1))) {
+      if (nowMs - Number(h.slice(at + 1)) < TOLL_HIT_COOLDOWN_MS) out.add(h.slice(0, at))
+    } else if (h) out.add(h)
+  }
+  return out
+}
+export function tollHitEntry(name: string, nowMs: number): string {
+  return `${name}@${nowMs}`
+}
