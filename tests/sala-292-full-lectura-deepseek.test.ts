@@ -66,5 +66,5 @@ test("§292 servidor: sin corte 12k, árbol recursivo, lote DeepSeek, datos dene
   assert.match(executor, /isAuditReadablePath\(p\)/)
   const route = read("app/api/ai-chat/route.ts")
   assert.match(route, /preloadCodeAuditBatch\(provider, threadId\)/)
-  assert.match(route, /provider !== "muse" && isCodeAuditInstruction/)
+  assert.match(route, /provider !== "muse" && \(isCodeAuditInstruction/)
 })

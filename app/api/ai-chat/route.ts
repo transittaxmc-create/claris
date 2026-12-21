@@ -7,7 +7,7 @@ import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { customNameAliasId, getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, getOllamaModel, OLLAMA_DEFAULT_MODEL, OLLAMA_DEFAULT_MODEL_NAME, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
-import { AUDIT_REPORT_ORDER, auditReplyProblems, auditReportMissing, CODE_AUDIT_ORDER, CRM_CHAT_AUDIT_BATCH, extractFullToolCalls, forcedRepoSearchQuery, isAuditInstruction, isCodeAuditInstruction, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath, resolveAuditTarget } from "@/lib/crm/agent-full-tools"
+import { AUDIT_REPORT_ORDER, auditReplyProblems, auditReportMissing, CODE_AUDIT_ORDER, CRM_CHAT_AUDIT_BATCH, extractFullToolCalls, forcedRepoSearchQuery, isAuditInstruction, isCodeAuditInstruction, conversationCodeAuditContext, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath, resolveAuditTarget } from "@/lib/crm/agent-full-tools"
 import { executeFullTool, preloadAuditTarget, preloadCodeAuditBatch, verifyFullGate } from "@/lib/crm/full-tool-executor"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
@@ -447,6 +447,7 @@ async function answerWithFreePackage(opts: {
   messages: Array<{ role?: string; content?: unknown }>
   start: number
   activity?: Array<{ source: string; summary: string }>
+  attemptTimeoutMs?: number
 }) {
   const chatMessages = [
     { role: "system", content: opts.systemPrompt },
@@ -461,7 +462,7 @@ async function answerWithFreePackage(opts: {
   for (const model of opts.pkg) {
     if (Date.now() > deadline) { causes.push(model.name + ': 50s budget exhausted'); break }
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(12000, deadline - Date.now())))
+    const timer = setTimeout(() => controller.abort(), Math.max(3000, Math.min(opts.attemptTimeoutMs || 12000, deadline - Date.now())))
     let response: Response
     try {
       response = await fetch(opts.endpointFor(model.id), {
@@ -1353,6 +1354,10 @@ async function handlePost(req: Request) {
           signSuffix: "Ollama",
           pkg: [{ id: olModel, name: olModel === OLLAMA_DEFAULT_MODEL ? OLLAMA_DEFAULT_MODEL_NAME : olModel }],
           endpointFor: () => "https://ollama.com/v1/chat/completions",
+          // §295: un solo modelo Ollama; el corte de 12s lo mataba
+          // antes de responder (banner «Did not respond»). Presupuesto
+          // real hasta el deadline de 50s; si falla, causa exacta.
+          attemptTimeoutMs: 45000,
           apiKey: olKey,
           systemPrompt: brief + "\n\n" + OLLAMA_SYSTEM_PROMPT + workspaceSpecialtyPrompt + topicMemoryPrompt + workspaceCoordinatorPrompt + FAST_RESPONSE_FORM + identityPrompt + svcCtx,
           messages,
@@ -2075,10 +2080,10 @@ async function postJson(req: Request) {
       // §256: orden de auditoría/inventario — el turno no cierra
       // con hallazgos repetidos ni «let me search»: reporte
       // estructurado completo o declaración exacta de lo que falta.
-      const auditOrder = isAuditInstruction(lastUserText) || isCodeAuditInstruction(lastUserText)
+      const auditOrder = isAuditInstruction(lastUserText) || isCodeAuditInstruction(lastUserText) || conversationCodeAuditContext((requestBody?.messages as Array<{ role?: unknown; content?: unknown }>) || [])
       // §292: auditoría de código DeepSeek — lote 1 Chat CRM +
       // árbol recursivo precargados por el servidor.
-      const codeAudit = provider !== "muse" && isCodeAuditInstruction(lastUserText) // §292 All agente
+      const codeAudit = provider !== "muse" && (isCodeAuditInstruction(lastUserText) || conversationCodeAuditContext((requestBody?.messages as Array<{ role?: unknown; content?: unknown }>) || [])) // §292 All agente · §295 contexto del hilo
       // §257: el servidor resuelve el tema a su archivo y lo
       // precarga completo por rangos; el agente redacta sobre esa
       // evidencia firmada, no elige otro archivo.
@@ -2119,10 +2124,10 @@ async function postJson(req: Request) {
             : "FAILED FULL: the agent delivered no conclusion with evidence. You are not asked for a path or a console error.")
       for (let round = 0; round < (auditOrder ? 10 : 5); round++) {
         const { text: cleanText, calls, rejectedReasons } = extractFullToolCalls(finalReply)
-        const refusal =
-          !calls.length &&
-          isFullAccessRefusal(cleanText) &&
-          (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(cleanText) || /master key missing|URL\+service key missing/i.test(cleanText))
+        // §295: una negativa de acceso / pedir archivo NUNCA es
+        // respuesta final en la Sala, diga lo que diga el último
+        // mensaje corto de Miguel («Tú tienes access»).
+        const refusal = !calls.length && isFullAccessRefusal(cleanText)
         // §252: sin llamadas del modelo y con instrucción explícita,
         // la primera ronda la fuerza el servidor sí o sí; si tras
         // forzar el modelo sigue genérico/negativa, sale la
@@ -2149,7 +2154,9 @@ async function postJson(req: Request) {
           ? `${codeAudit ? CODE_AUDIT_ORDER + "\n" : ""}${AUDIT_REPORT_ORDER}\nYour previous reply was NOT delivered as the audit: problems: ${auditMissing.join(", ") || "server preload not yet answered"}. ` +
             (auditTarget
               ? `The server resolved Miguel's topic to ${auditTarget.path} (${auditTotalLines} lines) and preloaded it COMPLETE by ranges; evidence below is signed by the server. Audit THAT file only, cite its real lines, never claim a read that did not happen, never repeat earlier findings as a new audit.\n${auditPreloadEvidence}\n`
-              : "Continue now with repo_read ranges and the complete structured report.\n")
+              : auditPreloadEvidence
+                ? `The server preloaded batch 1 (CRM Chat) COMPLETE by signed ranges plus the recursive tree; evidence below. Audit from THAT evidence, cite real file/lines (mensajes.tsx and the send/load handlers), never ask Miguel for a file/path/console error.\n${auditPreloadEvidence}\n`
+                : "Continue now with repo_read ranges and the complete structured report.\n")
           : ""
         if (auditForced) { auditRounds++; auditPreloadDelivered = true }
         if (refusal || explicitForced) {
@@ -2188,7 +2195,7 @@ async function postJson(req: Request) {
             results.push(treeResult)
             toolEvidence.push(treeResult.split("\n")[0].slice(0, 300))
           }
-          forcedEvidenceText = results.join("\n\n")
+          forcedEvidenceText = results.join("\n\n") + (auditPreloadEvidence ? "\n\n" + auditPreloadEvidence : "")
           serverOrder =
             "SERVER ORDER (§245/§252 FULL, verified ON for you in this topic): Miguel's instruction explicitly ordered repo_search/repo_read. The server ALREADY executed them for you; verified results below with the real path and file lines. " +
             "Answer NOW with that result: the real path and the first lines, signed as your result. That reply was NOT delivered to Miguel if it was a generic greeting or 'tell me what you need', and never will be. " +
@@ -2238,10 +2245,7 @@ async function postJson(req: Request) {
       // Última puerta: ni tras las rondas forzadas sale pedir ruta.
       // §251: también cuando la evidencia ya es DENIED por llave
       // faltante — ahí manda el mensaje determinista del servidor.
-      if (
-        isFullAccessRefusal(finalReply) &&
-        (isWorkInstruction(lastUserText) || /FULL[^.\n]{0,40}\bON\b/i.test(finalReply) || missingKeyDeniedMessage(toolEvidence))
-      ) {
+      if (isFullAccessRefusal(finalReply)) {
         finalReply = evidenceFallback()
       }
       // §252 última puerta: instrucción explícita + respuesta

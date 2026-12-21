@@ -109,9 +109,9 @@ test("§245 guard: la ronda forzada busca sola, Miguel nunca da la ruta", () => 
   assert.match(route, /That reply was NOT delivered to Miguel/)
   assert.match(route, /DENIED FULL: \$\{gate\.reason\}/)
   assert.match(route, /evidenceFallback\(\)/)
-  // ACTIVATE sin FULL / opinión no entra al guard: exige instrucción
-  // de trabajo o que la respuesta afirme FULL ON.
-  assert.match(route, /isWorkInstruction\(lastUserText\) \|\| \/FULL/)
+  // §295: la negativa nunca es final, sin exigir instrucción de
+  // trabajo en el último mensaje («Tú tienes access» 15:13 EST).
+  assert.match(route, /const refusal = !calls\.length && isFullAccessRefusal\(cleanText\)/)
   // muse/Gateway fuera de este loop, como antes.
   assert.match(route, /provider !== "muse"/)
 })

@@ -443,6 +443,20 @@ export function isCodeAuditInstruction(text: string): boolean {
   return isAuditInstruction(t) || /\b(lectura de c[oó]digo|leer el (repo|c[oó]digo)|[áa]rbol de rutas|full access|habilitar lectura)\b/i.test(t)
 }
 
+/** §295 (fallo teléfono 2026-12-21 15:13 EST): el contexto manda,
+ *  no solo el último mensaje. Miguel escribió «Tú tienes access»
+ *  dentro de un hilo de auditoría y ChatGPT pidió el archivo: el
+ *  guard miraba solo ese mensaje corto y dejó salir la negativa.
+ *  La auditoría de código se detecta en los últimos mensajes del
+ *  hilo (usuario y agente), y una negativa de acceso nunca es
+ *  respuesta final en la Sala. */
+export function conversationCodeAuditContext(messages: Array<{ role?: unknown; content?: unknown }>): boolean {
+  const recent = (Array.isArray(messages) ? messages : []).slice(-12)
+  const joined = recent.map((m) => (typeof m?.content === "string" ? m.content : "")).join("\n")
+  return isCodeAuditInstruction(joined) ||
+    /(chat de crm|archivo del chat|error(es)? de consola|console error|t[uú] tienes access|you have access|full access)/i.test(joined)
+}
+
 /** Lote 1 de la auditoría §292: Chat de CRM — componente,
  *  handler de envío y carga de mensajes. El servidor lo precarga;
  *  DeepSeek no pide rutas a Miguel. */
