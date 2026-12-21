@@ -42,6 +42,7 @@ type SavedReceipt = {
     fare: number
     tip: number
     tolls: number
+    tollsIncludedInPrice?: boolean
     waiting: number
     total: number
     paid: boolean
@@ -217,7 +218,7 @@ export function TripReceiptPrint({
       ...(snapshot.stop ? ["Stop: " + snapshot.stop] : []),
       "To: " + (snapshot.dropoff || "—"),
       "Fare: " + money(snapshot.fare),
-      ...(snapshot.tolls > 0 ? ["Tolls: " + money(snapshot.tolls)] : []),
+      ...(snapshot.tolls > 0 ? ["Tolls: " + money(snapshot.tolls)] : snapshot.tollsIncludedInPrice ? ["Tolls included: Included"] : []),
       ...(snapshot.waiting > 0 ? ["Waiting: " + money(snapshot.waiting)] : []),
       ...(snapshot.tip > 0 ? ["Tip: " + money(snapshot.tip)] : []),
       "TOTAL: " + money(snapshot.total),
@@ -254,7 +255,7 @@ export function TripReceiptPrint({
       "From: " + snapshot.pickup,
       "To: " + snapshot.dropoff,
       "Fare: " + money(snapshot.fare),
-      ...(snapshot.tolls > 0 ? ["Tolls: " + money(snapshot.tolls)] : []),
+      ...(snapshot.tolls > 0 ? ["Tolls: " + money(snapshot.tolls)] : snapshot.tollsIncludedInPrice ? ["Tolls included: Included"] : []),
       ...(snapshot.waiting > 0 ? ["Waiting: " + money(snapshot.waiting)] : []),
       ...(snapshot.tip > 0 ? ["Tip: " + money(snapshot.tip)] : []),
       "Total: " + money(snapshot.total),
@@ -365,7 +366,7 @@ export function TripReceiptPrint({
               <section className="tr-section">
                 <div className="tr-label">CHARGES · USD</div>
                 <div className="tr-row"><span>Transportation fare</span><b>{money(snapshot.fare)}</b></div>
-                {snapshot.tolls > 0 && <div className="tr-row"><span>{snapshot.fareAllIn ? "Tolls (included)" : "Tolls"}</span><b>{money(snapshot.tolls)}</b></div>}
+                {snapshot.tolls > 0 ? <div className="tr-row"><span>Tolls</span><b>{money(snapshot.tolls)}</b></div> : snapshot.tollsIncludedInPrice ? <div className="tr-row"><span>Tolls included</span><b>Included</b></div> : null}
                 {snapshot.waiting > 0 && <div className="tr-row"><span>Waiting</span><b>{money(snapshot.waiting)}</b></div>}
                 {snapshot.tip > 0 && <div className="tr-row"><span>Tip</span><b>{money(snapshot.tip)}</b></div>}
                 <div className="tr-total"><span>TOTAL</span><b>{money(snapshot.total)}</b></div>

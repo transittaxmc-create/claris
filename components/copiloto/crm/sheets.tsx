@@ -27,7 +27,8 @@ import { evalCalc } from "@/lib/crm/calculator"
 import { hasTripReceipt } from "@/lib/crm/crm-cloud"
 import { elapsedWaitMinutes } from "@/lib/crm/trip-timing"
 import { paymentCompletionPatch } from "@/lib/crm/stage"
-import { cashClose } from "@/lib/crm/cash-payment"
+import { cashClose289 } from "@/lib/crm/cash-payment"
+import { receiptLines, receiptTotal, tollsIncludedInTotal, waitIncludedInTotal } from "@/lib/crm/receipt-lines"
 import { PaymentAuditPanel } from "./payment-audit-panel"
 import { qrSvgPath } from "@/lib/crm/qr"
 import type { CrmCtx } from "./ctx"
@@ -178,18 +179,15 @@ export const tipOf = (r: CRMReservation): number =>
   Math.max(0, Number(r.tip) || 0, Number(r.tipAmount) || 0)
 
 /** §204: fees cobrados al cliente con nombre propio. Solo > 0. */
-export const feesOf = (r: CRMReservation): Array<{ label: string; amount: number }> =>
+export const feesOf = (r: CRMReservation): Array<{ label: string; amount: number; includeInReceiptTotal?: boolean }> =>
   (Array.isArray(r.fees) ? r.fees : [])
-    .map((f) => ({ label: String(f?.label || "").trim(), amount: roundMoney(Number(f?.amount) || 0) }))
+    .map((f) => ({ label: String(f?.label || "").trim(), amount: roundMoney(Number(f?.amount) || 0), includeInReceiptTotal: f?.includeInReceiptTotal }))
     .filter((f) => f.label && f.amount > 0)
 
-export const chargeTotal = (r: CRMReservation): number => {
-  const tip = tipOf(r)
-  const fees = feesOf(r).reduce((s, f) => s + f.amount, 0)
-  return r.fareAllIn
-    ? roundMoney((Number(r.fare) || 0) + tip + fees)
-    : roundMoney((Number(r.fare) || 0) + (Number(r.tolls) || 0) + waitFeeOf(r) + tip + fees)
-}
+/** §289: el total suma SOLO las líneas con INCLUDE IN RECEIPT TOTAL
+ *  en ON (default histórico: fareAllIn → tolls/espera OFF). Lo OFF
+ *  queda registrado internamente, nunca duplicado en el recibo. */
+export const chargeTotal = (r: CRMReservation): number => receiptTotal(r, waitFeeOf(r))
 
 /** Campo de dinero del CRM (P3-15, regla de Miguel): los decimales se
  *  ven MIENTRAS se escribe — el texto tecleado se conserva tal cual
@@ -389,12 +387,8 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
     "Date: " + (reservation.serviceDate || "—"),
     "From: " + (reservation.pickupAddress || "—"),
     "To: " + (reservation.dropoffAddress || "—"),
-    "Fare: " + money(reservation.fare),
-    ...((!reservation.fareAllIn && waitFeeOf(reservation) > 0) ? ["Waiting: " + money(waitFeeOf(reservation))] : []),
-    ...((Number(reservation.tolls) || 0) > 0 ? [reservation.fareAllIn ? "Tolls recorded (included in flat fare): " + money(reservation.tolls) : "Tolls: " + money(reservation.tolls)] : []),
-    ...(tipOf(reservation) > 0 ? ["Tip: " + money(tipOf(reservation))] : []),
+    ...receiptLines(reservation, waitFeeOf(reservation)).map((l) => l.label + ": " + (l.amount === null ? "Included" : money(l.amount))),
     "Total: " + money(total),
-    ...(reservation.paymentMethod === "Efectivo" && reservation.paid && cashValid ? ["CASH PAID: " + cash, "Change: " + money(reservation.cashChange)] : []),
     reservation.paid ? "Payment: PAID · " + payLabel(reservation.paymentMethod) : "Payment: PENDING",
   ].join("\n")
   const exists = hasTripReceipt(reservation.receiptChoice)
@@ -477,14 +471,13 @@ export function TripReceiptPanel({ ctx, reservation }: { ctx: CrmCtx; reservatio
             <div className="kv"><span>{tx("Date")}</span><b>{reservation.serviceDate || "—"}</b></div>
             <div className="kv"><span>{tx("From")}</span><b style={{ textAlign: "right", maxWidth: "68%" }}>{reservation.pickupAddress || "—"}</b></div>
             <div className="kv"><span>{tx("To")}</span><b style={{ textAlign: "right", maxWidth: "68%" }}>{reservation.dropoffAddress || "—"}</b></div>
-            <div className="kv"><span>{tx("Fare")}</span><b>{money(reservation.fare)}</b></div>
-            {!reservation.fareAllIn && waitFeeOf(reservation) > 0 && <div className="kv"><span>{tx("Waiting")}</span><b>{money(waitFeeOf(reservation))}</b></div>}
-            {(Number(reservation.tolls) || 0) > 0 && <div className="kv"><span>{tx(reservation.fareAllIn ? "Tolls included" : "Tolls")}</span><b>{money(reservation.tolls)}</b></div>}
-            {tipOf(reservation) > 0 && <div className="kv"><span>{tx("Tip")}</span><b>{money(tipOf(reservation))}</b></div>}
+            {receiptLines(reservation, waitFeeOf(reservation)).map((l) => (
+              <div className="kv" key={l.label}><span>{tx(l.label)}</span><b>{l.amount === null ? tx("Included") : money(l.amount)}</b></div>
+            ))}
             <div className="kv"><span>{tx("Total")}</span><b>{money(total)}</b></div>
-            {reservation.paymentMethod === "Efectivo" && reservation.paid
-              ? <><div className="kv"><span>{tx("CASH PAID")}</span><b>{cash}</b></div><div className="kv"><span>{tx("Change")}</span><b>{money(reservation.cashChange)}</b></div></>
-              : <div className="kv"><span>{tx("Cash")}</span><b>{cash}</b></div>}
+            {!(reservation.paymentMethod === "Efectivo" && reservation.paid && cashValid) && (
+              <div className="kv"><span>{tx("Cash")}</span><b>{cash}</b></div>
+            )}
             <div style={{ marginTop: 8, fontWeight: 800, color: reservation.paid ? "#15803d" : "var(--muted)" }}>
               {reservation.paid ? "PAID · " + payLabel(reservation.paymentMethod) : tx("PAYMENT PENDING")}
             </div>
@@ -561,6 +554,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const [externalReceivedN, setExternalReceivedN] = useState(0)
   const [manualPaymentBusy, setManualPaymentBusy] = useState(false)
   const [cashTotalN, setCashTotalN] = useState(0)
+  const [overageChoice, setOverageChoice] = useState<"tip" | "change" | "">("")
   const [cashAppInvoiceBusy, setCashAppInvoiceBusy] = useState(false)
   const [cashAppInvoiceId, setCashAppInvoiceId] = useState<string | null>(null)
   const [cashAppInvoiceUrl, setCashAppInvoiceUrl] = useState("")
@@ -592,9 +586,9 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const fareSum = roundMoney(targets.reduce((s, x) => s + (Number(x.fare) || 0), 0))
   // P26: en una reserva todo-incluido los peajes y la espera NO entran
   // al desglose del cobro (quedan en el registro de la reserva).
-  const tollsSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : Number(x.tolls) || 0), 0))
-  const tollsIncludedSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? Number(x.tolls) || 0 : 0), 0))
-  const waitSum = roundMoney(targets.reduce((s, x) => s + (x.fareAllIn ? 0 : waitFeeOf(x)), 0))
+  const tollsSum = roundMoney(targets.reduce((s, x) => s + (tollsIncludedInTotal(x) ? Number(x.tolls) || 0 : 0), 0))
+  const tollsIncludedSum = roundMoney(targets.reduce((s, x) => s + (tollsIncludedInTotal(x) ? 0 : Number(x.tolls) || 0), 0))
+  const waitSum = roundMoney(targets.reduce((s, x) => s + (waitIncludedInTotal(x) ? waitFeeOf(x) : 0), 0))
   // E2-2 (2026-12-02): la propina entra al desglose también en las
   // reservas todo-incluido — chargeTotal ya la suma en fareAllIn, y
   // esta fila Tip es la que la enseña; si se quedara en 0 para las
@@ -762,10 +756,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       ctx.patchUi({ paySel: null, receiptSel: r.id })
       return
     }
-    const closeCash = cashClose(total, cashTotalN, tenderedN)
+    const closeCash = cashClose289(total, cashTotalN, tenderedN, overageChoice)
     if (closeCash.needsTotal) { ctx.toast(tx("Enter the trip total first.")); return }
     if (tenderedN <= 0) { ctx.toast(tx("Enter the exact cash amount received before confirming payment.")); return }
-    if (closeCash.missing > 0) { ctx.toast(tx("The cash received is less than the trip total.")); return }
+    if (closeCash.missing > 0) { ctx.toast(tx("Balance due:") + " " + money(closeCash.balanceDue)); return }
+    if (closeCash.needsChoice) { ctx.toast(tx("You received more than the total. Choose KEEP AS TIP or GIVE CHANGE BACK.")); return }
     if (group && total <= 0) { ctx.toast(tx("Set the fare on each trip first, then record the cash.")); return }
     const paidAt = new Date().toISOString()
     targets.forEach((t, i) => {
@@ -775,7 +770,9 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
         payVia: "Cash",
         payRef: "",
         cashTendered: i === 0 ? tenderedN : 0,
-        cashChange: i === 0 ? closeCash.change : 0,
+        cashChange: i === 0 ? closeCash.changeBack : 0,
+        cashOverageChoice: i === 0 && closeCash.overage > 0 ? overageChoice : "",
+        ...(i === 0 && closeCash.tipFromOverage > 0 ? { tipAmount: roundMoney(tipOf(t) + closeCash.tipFromOverage) } : {}),
         paid: true,
         paidAt,
         ...paymentCompletionPatch(t, paidAt),
@@ -1068,12 +1065,11 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
       "To: " + (r!.dropoffAddress || "—"),
       "Fare: " + money(fareSum),
       ...(tollsSum > 0 ? ["Tolls: " + money(tollsSum)] : []),
-      ...(tollsIncludedSum > 0 ? ["Tolls recorded (included in flat fare): " + money(tollsIncludedSum)] : []),
       ...(waitSum > 0 ? ["Waiting: " + money(waitSum)] : []),
       ...(tipSum > 0 ? ["Tip: " + money(tipSum)] : []),
       "TOTAL: " + money(total),
       "Payment method: " + payLabel(r!.paymentMethod || method),
-      ...(r!.paymentMethod === "Efectivo" ? ["CASH PAID: " + money(cashTendered), "Change: " + money(cashChangeAmount)] : []),
+      ...(r!.paymentMethod === "Efectivo" ? ["Amount received: " + money(cashTendered), ...(r!.cashOverageChoice !== "tip" && cashChangeAmount > 0 ? ["Change back: " + money(cashChangeAmount)] : [])] : []),
       "Thank you for choosing Island City Transit.",
     ]
     if (choice === "print") {
@@ -1111,7 +1107,7 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
   const appId = payIdOf(ctx.vehicle, method)
   const appPhone = payPhoneOf(ctx.vehicle, method)
   const cashT = tenderedN
-  const cashState = cashClose(total, cashTotalN, tenderedN)
+  const cashState = cashClose289(total, cashTotalN, tenderedN, overageChoice)
   const cashChange = cashState.change
 
   return (
@@ -1296,8 +1292,8 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               </div>
               {(r!.paymentMethod || method) === "Efectivo" && Number(r!.cashTendered) > 0 && (
                 <>
-                  <div className="pay2-r-meta"><span>CASH PAID</span><b>{money(Number(r!.cashTendered))}</b></div>
-                  <div className="pay2-r-meta"><span>Change</span><b>{money(Number(r!.cashChange) || 0)}</b></div>
+                  <div className="pay2-r-meta"><span>Amount received</span><b>{money(Number(r!.cashTendered))}</b></div>
+                  {r!.cashOverageChoice !== "tip" && (Number(r!.cashChange) || 0) > 0 && <div className="pay2-r-meta"><span>Change back</span><b>{money(Number(r!.cashChange) || 0)}</b></div>}
                 </>
               )}
               {(r!.paymentMethod || method) === "Square" && (
@@ -1406,9 +1402,24 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
               </div>
             )}
             <div className="fld">
-              <label>{tx("Exact cash amount received ($)")}</label>
-              <MoneyField value={tenderedN} onChange={setTenderedN} placeholder="0.00" />
+              <label>{tx("AMOUNT RECEIVED FROM CUSTOMER ($)")}</label>
+              <MoneyField value={tenderedN} onChange={(n) => { setTenderedN(n); setOverageChoice("") }} placeholder="0.00" />
             </div>
+            {cashState.overage > 0 && (
+              <div style={{ marginBottom: 10 }}>
+                <p style={{ fontWeight: 800, textAlign: "center" }}>
+                  {tx("You received")} {money(cashState.overage)} {tx("more than the total. Keep it as tip, or give change back?")}
+                </p>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <button type="button" className={overageChoice === "tip" ? "btn primary" : "btn"} style={{ minHeight: 56, fontWeight: 900 }} onClick={() => setOverageChoice("tip")}>
+                    {tx("KEEP AS TIP")}<br />{money(cashState.overage)} · {tx("no change back")}
+                  </button>
+                  <button type="button" className={overageChoice === "change" ? "btn primary" : "btn"} style={{ minHeight: 56, fontWeight: 900 }} onClick={() => setOverageChoice("change")}>
+                    {tx("GIVE CHANGE BACK")}<br />{money(cashState.overage)}
+                  </button>
+                </div>
+              </div>
+            )}
             {total <= 0 && tenderedN > 0 && cashTotalN <= 0 && (
               <button type="button" className="btn" style={{ width: "100%", minHeight: 48, marginBottom: 8 }} onClick={() => setCashTotalN(tenderedN)}>
                 {tx("USE")} {money(tenderedN)} {tx("AS THE TRIP TOTAL")}
@@ -1419,9 +1430,15 @@ export function PaySheet({ ctx }: { ctx: CrmCtx }) {
                 ? tx("Enter the trip total first.")
                 : cashT > 0
                   ? cashState.missing > 0
-                    ? tx("Still missing:") + " " + money(cashState.missing)
-                    : tx("Change:") + " " + money(cashState.change)
-                  : tx("Enter the amount actually received. The receipt will show this exact CASH amount.")}
+                    ? tx("Balance due:") + " " + money(cashState.balanceDue)
+                    : cashState.needsChoice
+                      ? tx("Choose KEEP AS TIP or GIVE CHANGE BACK to confirm.")
+                      : overageChoice === "tip" && cashState.overage > 0
+                        ? tx("Tip:") + " " + money(cashState.tipFromOverage) + " · " + tx("Total paid:") + " " + money(tenderedN)
+                        : cashState.changeBack > 0
+                          ? tx("Change back:") + " " + money(cashState.changeBack)
+                          : tx("Exact amount. No tip, no change.")
+                  : tx("Enter the amount actually received. The receipt will show this exact amount.")}
             </p>
             <button
               type="button"

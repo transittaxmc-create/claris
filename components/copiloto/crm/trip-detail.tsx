@@ -105,6 +105,7 @@ import { CrmPhotosBlock } from "./photos-block"
 import { SuggestedPricePanel, chargeTotal, tipOf, waitFeeOf } from "./sheets"
 import { TripMapBlock } from "./trip-map"
 import { waitStartedAt } from "@/lib/crm/trip-timing"
+import { internalNet } from "@/lib/crm/receipt-lines"
 import { payLabel, type CRMReservation } from "./types"
 import { StatusMessagePanel, useStatusSwitch } from "./status-switch-ui"
 import type { StatusKind } from "@/lib/crm/status-switch"
@@ -1300,6 +1301,21 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               🎖️ {tx("Preferential rate — all-inclusive: the total is the flat fare. Tolls stay recorded in the trip notes and are not added on top.")}
             </div>
           )}
+          {/* §289 vista interna SOLO Miguel: toll incluido registrado,
+              tip, recibido y ganancia neta tras tolls. El cliente ve
+              «Tolls included» sin monto ni neto. */}
+          {(Number(r.tolls) || 0) > 0 && (() => {
+            const net = internalNet(r, waitFeeOf(r))
+            return (
+              <div className="notebox" style={{ margin: "4px 0" }}>
+                <b>{tx("Your record (not on the client receipt)")}</b>
+                <div className="td-frow"><span>{tx(net.tollsIncludedInPrice ? "Tolls included in price" : "Tolls")}</span><b>{money(net.tollsRecorded)}</b></div>
+                {net.tip > 0 && <div className="td-frow"><span>{tx("Tip")}</span><b>{money(net.tip)}</b></div>}
+                {net.received > 0 && <div className="td-frow"><span>{tx("Amount received")}</span><b>{money(net.received)}</b></div>}
+                <div className="td-frow"><span><b>{tx("Net after tolls")}</b></span><b>{money(net.netAfterTolls)}</b></div>
+              </div>
+            )
+          })()}
           {r.paid && (
             <div style={{ fontSize: 13, color: "var(--muted)", fontWeight: 600, marginTop: 2 }}>
               {tx("Paid on")} {r.paidAt || "—"}{r.payRef ? ` · ${r.payRef}` : ""}

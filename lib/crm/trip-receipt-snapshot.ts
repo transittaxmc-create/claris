@@ -18,10 +18,16 @@ export function buildServerTripReceiptSnapshot(
   const tip = money(Math.max(Number(row.tip) || 0, Number(row.tip_amount) || 0))
   const waitMinutes = Math.max(0, Number.parseFloat(string(row.wait_minutes)) || 0)
   const grace = row.pickup_kind === "airport" ? 30 : 15
-  const waiting = row.fare_all_in === true ? 0 : money(Math.max(0, waitMinutes - grace))
-  const meta = (() => { const m = /\[Copiloto receipt:([^\]]*)\]/.exec(string(row.notes)); if (!m) return { fees: [] as Array<{label:string;amount:number}>, driver: "" }; try { const o = JSON.parse(Buffer.from(m[1].trim(), "base64url").toString("utf8")); return { fees: Array.isArray(o.fees) ? o.fees.filter((f: {label?:unknown;amount?:unknown}) => typeof f?.label === "string" && Number(f.amount) > 0).map((f: {label:string;amount:number}) => ({ label: f.label, amount: money(f.amount) })) : [], driver: typeof o.driver === "string" ? o.driver : "" } } catch { return { fees: [], driver: "" } } })()
-  const feesTotal = money(meta.fees.reduce((s: number, f: { label: string; amount: number }) => s + f.amount, 0))
-  const total = money((row.fare_all_in === true ? fare : fare + tolls + waiting) + tip + feesTotal)
+  const waitingRaw = money(Math.max(0, waitMinutes - grace))
+  const meta = (() => { const m = /\[Copiloto receipt:([^\]]*)\]/.exec(string(row.notes)); if (!m) return { fees: [] as Array<{label:string;amount:number;includeInReceiptTotal?:boolean}>, driver: "", tollsInc: undefined as boolean|undefined, waitInc: undefined as boolean|undefined, overage: "" }; try { const o = JSON.parse(Buffer.from(m[1].trim(), "base64url").toString("utf8")); return { fees: Array.isArray(o.fees) ? o.fees.filter((f: {label?:unknown;amount?:unknown}) => typeof f?.label === "string" && Number(f.amount) > 0).map((f: {label:string;amount:number;includeInReceiptTotal?:boolean}) => ({ label: f.label, amount: money(f.amount), includeInReceiptTotal: f.includeInReceiptTotal })) : [], driver: typeof o.driver === "string" ? o.driver : "", tollsInc: typeof o.tollsInc === "boolean" ? o.tollsInc : undefined, waitInc: typeof o.waitInc === "boolean" ? o.waitInc : undefined, overage: o.overage === "tip" || o.overage === "change" ? o.overage : "" } } catch { return { fees: [], driver: "" } } })()
+  /* §289: switches INCLUDE IN RECEIPT TOTAL también en el snapshot
+     del servidor; lo OFF no suma ni sale como línea del cliente. */
+  const tollsInc = typeof meta.tollsInc === "boolean" ? meta.tollsInc : row.fare_all_in !== true
+  const waitInc = typeof meta.waitInc === "boolean" ? meta.waitInc : row.fare_all_in !== true
+  const waiting = waitInc ? waitingRaw : 0
+  const fees = meta.fees.filter((f: { includeInReceiptTotal?: boolean }) => f.includeInReceiptTotal !== false)
+  const feesTotal = money(fees.reduce((s: number, f: { label: string; amount: number }) => s + f.amount, 0))
+  const total = money(fare + (tollsInc ? tolls : 0) + waiting + tip + feesTotal)
   const testOnly = row.payment_method === "TEST_ONLY" || row.receipt_choice === "TEST_ONLY"
   const companyName = businessArea === "taxes" ? "Brakha Group Tax Services" : "Island City Transit"
   const receiptId = "TR-" + string(row.id).replace(/-/g, "").slice(0, 12).toUpperCase() + "-V" + receiptVersion
@@ -51,16 +57,17 @@ export function buildServerTripReceiptSnapshot(
     flight: [string(row.airline), string(row.flight_number)].filter(Boolean).join(" "),
     fare,
     tip,
-    tolls,
+    tolls: tollsInc ? tolls : 0,
+    tollsIncludedInPrice: !tollsInc && tolls > 0,
     waiting,
     total,
-    extraFees: meta.fees,
+    extraFees: fees,
     paid: row.paid === true && !testOnly,
     paymentMethod: testOnly ? "" : string(row.payment_method),
     paidAt: string(row.paid_at),
     paymentReference: string(row.pay_ref),
     cashTendered: money(row.cash_tendered),
-    cashChange: money(row.cash_change),
+    cashChange: meta.overage === "tip" ? 0 : money(row.cash_change),
     testOnly,
     currency: "USD" as const,
   })

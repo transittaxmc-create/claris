@@ -261,3 +261,26 @@ export function healReturnLegPatch(r: RoundTripLike, nowIso: string): StagePatch
     updatedAt: nowIso,
   }
 }
+
+/** §289 (Miguel 2026-12-21 10:56 EST, foto iPhone): el regreso de
+ *  Mr. Shah ya cerrado seguía en UPCOMING como RETURN TRIP OPEN con
+ *  TODAY'S COMPLETED JOBS = 1 y PAST & COMPLETED vacío. Causa: la
+ *  lista metía en UPCOMING todo round trip Completed de hoy y el
+ *  chip pintaba RETURN TRIP OPEN sin mirar el status. Regla única:
+ *  Completed/Cancelled NUNCA es upcoming; un regreso vivo (Confirmed,
+ *  leg return) sí. Lo cerrado de hoy cuenta en el contador Y vive en
+ *  PAST & COMPLETED. */
+export type BookingBucket = "upcoming" | "past"
+export function bookingBucket(
+  r: { status?: string | null; serviceDate?: string | null },
+  today: string,
+): BookingBucket {
+  if (isClosedTrip(r.status)) return "past"
+  return (r.serviceDate || "") >= today ? "upcoming" : "past"
+}
+export const isTodayCompleted = (
+  r: { status?: string | null; serviceDate?: string | null; paidAt?: string | null },
+  today: string,
+): boolean =>
+  r.status === "Completed" &&
+  ((r.serviceDate || "").slice(0, 10) === today || (r.paidAt || "").slice(0, 10) === today)

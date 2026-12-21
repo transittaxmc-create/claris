@@ -186,8 +186,11 @@ export type CrmReservationLike = {
   returnTime?: string
   leg?: string
   outboundDoneAt?: string
-  fees?: Array<{ label: string; amount: number }>
+  fees?: Array<{ label: string; amount: number; includeInReceiptTotal?: boolean }>
   driverName?: string
+  tollsIncludeInReceiptTotal?: boolean
+  waitIncludeInReceiptTotal?: boolean
+  cashOverageChoice?: string
   outboundPickupAddress?: string
   outboundDropoffAddress?: string
 }
@@ -292,11 +295,15 @@ const RT_MARKER = /\s*\[Copiloto roundtrip:([^\]]*)\]/g
 const FEE_MARKER = /\s*\[Copiloto receipt:([^\]]*)\]/g
 const b64e = (s: string) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 const b64d = (s: string) => { try { const t = s.replace(/-/g, "+").replace(/_/g, "/"); return decodeURIComponent(escape(atob(t + "=".repeat((4 - t.length % 4) % 4)))) } catch { return "" } }
-export function notesWithRoundTrip(r: { notes?: string; roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string; fees?: Array<{ label: string; amount: number }>; driverName?: string; outboundPickupAddress?: string; outboundDropoffAddress?: string }): string {
+export function notesWithRoundTrip(r: { notes?: string; roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string; fees?: Array<{ label: string; amount: number; includeInReceiptTotal?: boolean }>; driverName?: string; tollsIncludeInReceiptTotal?: boolean; waitIncludeInReceiptTotal?: boolean; cashOverageChoice?: string; outboundPickupAddress?: string; outboundDropoffAddress?: string }): string {
   let base = String(r.notes || "").replace(RT_MARKER, "").replace(FEE_MARKER, "").trim()
   const fees = (Array.isArray(r.fees) ? r.fees : []).filter((f) => f?.label && Number(f.amount) > 0)
   const driver = String(r.driverName || "").trim()
-  if (fees.length || driver) base = (base ? base + " " : "") + `[Copiloto receipt: ${b64e(JSON.stringify({ fees, driver }))}]`
+  const meta: Record<string, unknown> = { fees, driver }
+  if (typeof r.tollsIncludeInReceiptTotal === "boolean") meta.tollsInc = r.tollsIncludeInReceiptTotal
+  if (typeof r.waitIncludeInReceiptTotal === "boolean") meta.waitInc = r.waitIncludeInReceiptTotal
+  if (r.cashOverageChoice === "tip" || r.cashOverageChoice === "change") meta.overage = r.cashOverageChoice
+  if (fees.length || driver || Object.keys(meta).length > 2) base = (base ? base + " " : "") + `[Copiloto receipt: ${b64e(JSON.stringify(meta))}]`
   if (r.roundTrip === undefined && r.leg === undefined && r.returnTime === undefined) {
     const old = /\[Copiloto roundtrip:[^\]]*\]/.exec(String(r.notes || ""))
     return old ? (base ? base + " " : "") + old[0] : base
@@ -311,13 +318,18 @@ export function notesWithRoundTrip(r: { notes?: string; roundTrip?: boolean; leg
   if (r.outboundDropoffAddress) parts.push(`od=${b64e(r.outboundDropoffAddress)}`)
   return (base ? base + " " : "") + `[Copiloto roundtrip: ${parts.join(" ")}]`
 }
-export function receiptMetaFromNotes(notes?: string | null): { fees?: Array<{ label: string; amount: number }>; driverName?: string } {
+export function receiptMetaFromNotes(notes?: string | null): { fees?: Array<{ label: string; amount: number; includeInReceiptTotal?: boolean }>; driverName?: string; tollsIncludeInReceiptTotal?: boolean; waitIncludeInReceiptTotal?: boolean; cashOverageChoice?: string } {
   const m = /\[Copiloto receipt:([^\]]*)\]/.exec(String(notes || ""))
   if (!m) return {}
   try {
-    const o = JSON.parse(b64d(m[1].trim())) as { fees?: unknown; driver?: unknown }
-    const fees = Array.isArray(o.fees) ? o.fees.filter((f): f is { label: string; amount: number } => !!f && typeof f === "object" && typeof (f as {label?:unknown}).label === "string" && Number((f as {amount?:unknown}).amount) > 0) : []
-    return { fees, driverName: typeof o.driver === "string" ? o.driver : "" }
+    const o = JSON.parse(b64d(m[1].trim())) as { fees?: unknown; driver?: unknown; tollsInc?: unknown; waitInc?: unknown; overage?: unknown }
+    const fees = Array.isArray(o.fees) ? o.fees.filter((f): f is { label: string; amount: number; includeInReceiptTotal?: boolean } => !!f && typeof f === "object" && typeof (f as {label?:unknown}).label === "string" && Number((f as {amount?:unknown}).amount) > 0) : []
+    return {
+      fees, driverName: typeof o.driver === "string" ? o.driver : "",
+      ...(typeof o.tollsInc === "boolean" ? { tollsIncludeInReceiptTotal: o.tollsInc } : {}),
+      ...(typeof o.waitInc === "boolean" ? { waitIncludeInReceiptTotal: o.waitInc } : {}),
+      ...(o.overage === "tip" || o.overage === "change" ? { cashOverageChoice: o.overage } : {}),
+    }
   } catch { return {} }
 }
 export function roundTripFromNotes(notes?: string | null): { roundTrip?: boolean; leg?: string; returnTime?: string; outboundDoneAt?: string; outboundPickupAddress?: string; outboundDropoffAddress?: string } {

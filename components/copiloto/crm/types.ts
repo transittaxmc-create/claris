@@ -163,7 +163,14 @@ export type CRMReservation = {
   // §204 recibo con fees (Miguel 2026-12-11 21:21 EST): cualquier fee
   // cobrado al cliente (congestion, airport, waiting, extra stop…)
   // sale con su nombre en el recibo y suma al total; $0 no sale.
-  fees?: Array<{ label: string; amount: number }>
+  fees?: Array<{ label: string; amount: number; includeInReceiptTotal?: boolean }>
+  // §289: switch INCLUDE IN RECEIPT TOTAL por línea. undefined =
+  // default histórico (fareAllIn → OFF, estándar → ON).
+  tollsIncludeInReceiptTotal?: boolean
+  waitIncludeInReceiptTotal?: boolean
+  // §289: exceso cash decidido por Miguel: "tip" (no change back) o
+  // "change" (cambio a devolver, nunca ingreso).
+  cashOverageChoice?: string
   // §204: conductor de ESTE viaje para el recibo. Vacío = Miguel
   // (solo «Miguel», sin Cabrera). Otro conductor = su nombre.
   driverName?: string
@@ -175,7 +182,7 @@ export const RESERVATION_EXTRA_FIELDS = [
   "tipAmount", "luggageCount", "pickupLatitude", "pickupLongitude", "dropoffLatitude",
   "dropoffLongitude", "flightStatus", "flightLandedAt", "arrivedAt", "stageProofs",
   "marketUber", "marketLyft", "marketEmpower", "marketThroo", "marketCheckedAt",
-  "roundTrip", "returnTime", "leg", "outboundDoneAt", "fees", "driverName", "outboundPickupAddress", "outboundDropoffAddress",
+  "roundTrip", "returnTime", "leg", "outboundDoneAt", "fees", "driverName", "tollsIncludeInReceiptTotal", "waitIncludeInReceiptTotal", "cashOverageChoice", "outboundPickupAddress", "outboundDropoffAddress",
 ] as const
 
 export type MessageStatus = "pending" | "approved" | "sent" | "discarded"

@@ -28,7 +28,8 @@ import type { CrmCtx } from "./ctx"
 import { buildWhiteReceiptPng, shareOrDownloadReceiptPng } from "./receipt-png"
 import { money, parseTimeParts } from "./helpers"
 import { tx } from "./i18n"
-import { chargeTotal, feesOf, tipOf, waitFeeOf } from "./sheets"
+import { chargeTotal, tipOf, waitFeeOf } from "./sheets"
+import { receiptLines } from "@/lib/crm/receipt-lines"
 import { ReceiptBarcode } from "./receipt-barcode"
 import { payLabel, type CRMReservation } from "./types"
 
@@ -162,14 +163,9 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
   /* §204: Fare/Tolls/cada fee con su nombre/Waiting/Tip. Fee $0 no
      sale; el total (chargeTotal) suma todo lo visible. */
-  const fareLines: Array<[string, number]> = [
-    [tx("Fare"), Number(r.fare) || 0],
-    ...(Number(r.tolls) > 0 || !r.fareAllIn ? [[tx("Tolls"), Number(r.tolls) || 0] as [string, number]] : []),
-    ...feesOf(r).map((f) => [f.label, f.amount] as [string, number]),
-    ...(waitFeeOf(r) > 0 && !r.fareAllIn ? [[tx("Waiting"), waitFeeOf(r)] as [string, number]] : []),
-    [tx("Tip"), tip],
-    ...(isCash ? [[tx("CASH PAID"), Number(r.cashTendered)] as [string, number], [tx("Change"), Number(r.cashChange) || 0] as [string, number]] : []),
-  ]
+  /* §289: una sola fuente de líneas — lo OFF (ya en el precio) no
+     sale; Amount received exacto; Change back solo si se devuelve. */
+  const fareLines: Array<[string, number | null]> = receiptLines(r, waitFeeOf(r)).map((l) => [tx(l.label), l.amount] as [string, number | null])
 
   const shareText = [
     `Island City Transit`,
@@ -178,7 +174,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     `${name} · ${dateLine}`,
     `${tx("Pickup")}: ${r.pickupAddress || "—"}`,
     `${tx("Drop-off")}: ${r.dropoffAddress || "—"}`,
-    ...fareLines.map(([l, a]) => `${l}: ${money(a)}`),
+    ...fareLines.map(([l, a]) => `${l}: ${a === null ? "Included" : money(a)}`),
     `${tx("Total")} ${money(total)}${r.paid ? ` · ${tx("PAID")} · ${paidMethodLabel}` : ""}`,
   ].join("\n")
 
@@ -206,7 +202,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       stop: r!.stopAddress || "", paxLine, pickupDetail, dropDetail,
       flightLine: hasFlight ? `${tx("Flight")} ${flightLabel || r!.airport || ""}` : "",
       proofs: proofs.map((pf) => `${pf.stage === "enroute" ? "On my way" : pf.stage === "arrived" ? "Arrived" : pf.stage === "onboard" ? "On board" : "Drop-off"}: ${fmtProof(pf)}`),
-      lines: fareLines.map(([l, a]) => [l, money(a)] as [string, string]),
+      lines: fareLines.map(([l, a]) => [l, a === null ? "Included" : money(a)] as [string, string]),
       total: money(total), driverName,
       paidLabel: r!.paid ? `${paidMethodLabel.toUpperCase()} · ${tx("PAID")}` : tx("NOT PAID"),
     })
@@ -278,7 +274,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       dropDetail ? `<div class="row"><span></span><b>${esc(dropDetail)}</b></div>` : "",
       hasFlight ? `<div class="row"><span>Flight</span><b>${esc(flightLabel || res.airport || "")}</b></div>` : "",
       `<hr>`,
-      ...fareLines.map(([label, amount]) => `<div class="row"><span>${esc(label)}</span><b>${esc(money(amount))}</b></div>`),
+      ...fareLines.map(([label, amount]) => `<div class="row"><span>${esc(label)}</span><b>${esc(amount === null ? "Included" : money(amount))}</b></div>`),
       `<div class="row total"><span>Total</span><b>${esc(money(total))}</b></div>`,
       res.paid ? `<div class="paid">PAID · ${esc(paidMethodLabel)}</div>` : `<div class="paid">NOT PAID</div>`,
       `<hr>`,
@@ -367,7 +363,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           <div style={{ borderTop: "1px solid #CBD5E1", margin: "16px 0" }} />
           {fareLines.map(([label, amount]) => (
             <div key={label} style={{ display: "flex", justifyContent: "space-between", fontSize: 17, padding: "5px 0", textAlign: "left" }}>
-              <span>{label}</span><span>{money(amount)}</span>
+              <span>{label}</span><span>{amount === null ? "Included" : money(amount)}</span>
             </div>
           ))}
           <div style={{ borderTop: "1px solid #CBD5E1", margin: "12px 0" }} />
@@ -448,7 +444,7 @@ export function TripReceiptScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         {fareLines.map(([label, amount]) => (
           <div key={label} style={{ display: "flex", justifyContent: "space-between" }}>
             <span>{label}</span>
-            <span>{money(amount)}</span>
+            <span>{amount === null ? "Included" : money(amount)}</span>
           </div>
         ))}
         <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 14 }}>

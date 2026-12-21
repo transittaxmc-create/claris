@@ -21,7 +21,8 @@ import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/comp
 import { calcPrice, competitiveFare, marketAppLinks, routeEst, specialFareMatch, specialFareProp, zoneOf, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
 import { notesWithInternalMarkers, visibleReservationNotes } from "@/lib/crm/crm-cloud"
-import { isReturnLeg, isRoundTripReservation } from "@/lib/crm/stage"
+import { bookingBucket, isReturnLeg, isRoundTripReservation, isTodayCompleted } from "@/lib/crm/stage"
+import { tollsIncludedInTotal, waitIncludedInTotal } from "@/lib/crm/receipt-lines"
 import type { CrmCtx } from "./ctx"
 import { fmtDateTime, fmtPickupTime, googleRouteLink, money, todayKey, navGoogleLink, navWazeLink } from "./helpers"
 import { STAGE_FLOW, stageBtnLabel, stepsBar } from "./hoy"
@@ -119,16 +120,17 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
     (r.dropoffAddress || "").toLowerCase().includes(q)
   // Today's closeout includes trips scheduled today and older trips paid today.
   const todayCompleted = ctx.reservations
-    .filter((r) => r.status === "Completed" && ((r.serviceDate || "").slice(0, 10) === today || (r.paidAt || "").slice(0, 10) === today) && match(r))
+    .filter((r) => isTodayCompleted(r, today) && match(r))
     .sort((a, b) => ((b.paidAt || b.serviceDate) + b.pickupTime).localeCompare((a.paidAt || a.serviceDate) + a.pickupTime))
-  const todayCompletedIds = new Set(todayCompleted.map((r) => r.id))
+  // §289: Completed/Cancelled NUNCA en UPCOMING (el regreso cerrado
+  // de Shah salía RETURN TRIP OPEN con el contador en 1 y PAST
+  // vacío). Regreso vivo Confirmed sí es upcoming; lo cerrado de
+  // hoy cuenta en el contador y vive en PAST & COMPLETED.
   const upcoming = ctx.reservations
-    // Dixie §192: Completed hoy con regreso abierto NO se esconde:
-    // se pinta en UPCOMING como RETURN TRIP OPEN.
-    .filter((r) => ((r.status !== "Completed" && r.status !== "Cancelled") || isReturnLeg(r) || (r.status === "Completed" && isRoundTripReservation(r) && (r.serviceDate || "") === today)) && (r.serviceDate || "") >= today && match(r))
+    .filter((r) => bookingBucket(r, today) === "upcoming" && match(r))
     .sort((a, b) => (a.serviceDate + a.pickupTime).localeCompare(b.serviceDate + b.pickupTime))
   const past = ctx.reservations
-    .filter((r) => !todayCompletedIds.has(r.id) && !(r.status !== "Completed" && r.status !== "Cancelled" && (r.serviceDate || "") >= today) && match(r))
+    .filter((r) => bookingBucket(r, today) === "past" && match(r))
     .sort((a, b) => (b.serviceDate + b.pickupTime).localeCompare(a.serviceDate + a.pickupTime))
   const row = (r: CRMReservation) => (
     <div key={r.id} style={{ display: "flex", gap: 8, alignItems: "center", width: "100%", minWidth: 0, marginBottom: 8 }}>
@@ -142,7 +144,7 @@ export function ReservasTab({ ctx }: { ctx: CrmCtx }) {
         </span>
       </span>
       <span style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-end" }}>
-        <span className="chip">{tx(isReturnLeg(r) ? "RETURN TRIP OPEN" : isRoundTripReservation(r) && r.status !== "Completed" ? "ROUND TRIP" : r.status)}</span>
+        <span className="chip">{tx(r.status === "Completed" || r.status === "Cancelled" ? r.status : isReturnLeg(r) ? "RETURN TRIP OPEN" : isRoundTripReservation(r) ? "ROUND TRIP" : r.status)}</span>
         {isReturnLeg(r) && !r.returnTime && !r.pickupTime && <span className="flagchip">📌 {tx("RETURN TIME TO CHECK")}</span>}
         {r.status === "Completed" && !r.paid && <span className="stchip st-discarded">{tx("OWES")} {money(chargeTotal(r))}</span>}
         {(Number(r.fare) || 0) > 0 && <span className="row-s">{money(Number(r.fare) || 0)}</span>}
@@ -837,6 +839,48 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             <label>{tx("Luggage count")}</label>
             <input type="number" inputMode="numeric" min={0} step={1} value={draft.luggageCount ?? ""} onChange={(e) => set({ luggageCount: e.target.value === "" ? undefined : Math.max(0, Math.floor(Number(e.target.value) || 0)) })} />
           </div>
+        </div>
+        {/* §289: cada línea con su switch INCLUDE IN RECEIPT TOTAL.
+            OFF = ya incluido en el precio: no suma ni sale en el
+            recibo; queda registrado para Miguel. */}
+        <div className="grid2">
+          <div className="fld">
+            <label>{tx("Tolls ($)")}</label>
+            <MoneyField value={Number(draft.tolls) || 0} onChange={(n) => set({ tolls: Math.max(0, n) })} />
+          </div>
+          <div className="fld">
+            <label>{tx("Tolls — INCLUDE IN RECEIPT TOTAL")}</label>
+            <button type="button" className={tollsIncludedInTotal(draft) ? "btn primary" : "btn"} style={{ width: "100%", minHeight: 44, fontWeight: 900 }}
+              onClick={() => set({ tollsIncludeInReceiptTotal: !tollsIncludedInTotal(draft) })}>
+              {tollsIncludedInTotal(draft) ? "ON — " + tx("shows on receipt, adds to total") : "OFF — " + tx("already in the price")}
+            </button>
+          </div>
+        </div>
+        <div className="fld">
+          <label>{tx("Waiting — INCLUDE IN RECEIPT TOTAL")}</label>
+          <button type="button" className={waitIncludedInTotal(draft) ? "btn primary" : "btn"} style={{ width: "100%", minHeight: 44, fontWeight: 900 }}
+            onClick={() => set({ waitIncludeInReceiptTotal: !waitIncludedInTotal(draft) })}>
+            {waitIncludedInTotal(draft) ? "ON — " + tx("shows on receipt, adds to total") : "OFF — " + tx("already in the price")}
+          </button>
+        </div>
+        <div className="fld">
+          <label>{tx("Fees / extras")}</label>
+          {(draft.fees || []).map((f, i) => (
+            <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 110px", gap: 8, marginBottom: 6 }}>
+              <input value={f.label} placeholder={tx("Fee name (Airport, Congestion…)")} aria-label={tx("Fee name")}
+                onChange={(e) => set({ fees: (draft.fees || []).map((x, j) => j === i ? { ...x, label: e.target.value } : x) })} />
+              <MoneyField value={Number(f.amount) || 0}
+                onChange={(n) => set({ fees: (draft.fees || []).map((x, j) => j === i ? { ...x, amount: Math.max(0, n) } : x) })} />
+              <button type="button" className={f.includeInReceiptTotal !== false ? "btn primary" : "btn"} style={{ gridColumn: "1 / -1", minHeight: 40, fontWeight: 900 }}
+                onClick={() => set({ fees: (draft.fees || []).map((x, j) => j === i ? { ...x, includeInReceiptTotal: x.includeInReceiptTotal === false } : x) })}>
+                {tx("INCLUDE IN RECEIPT TOTAL")}: {f.includeInReceiptTotal !== false ? "ON" : "OFF — " + tx("already in the price")}
+              </button>
+            </div>
+          ))}
+          <button type="button" className="btn" style={{ width: "100%", minHeight: 44 }}
+            onClick={() => set({ fees: [...(draft.fees || []), { label: "", amount: 0, includeInReceiptTotal: true }] })}>
+            + {tx("ADD FEE")}
+          </button>
         </div>
         <div className="grid2">
           <div className="fld">

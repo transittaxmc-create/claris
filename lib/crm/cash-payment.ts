@@ -26,3 +26,30 @@ export function cashClose(tripTotal: number, editedTotal: number, tendered: numb
     needsTotal: effectiveTotal <= 0,
   }
 }
+
+/** §289: exceso sobre el total — Miguel decide KEEP AS TIP o GIVE
+ *  CHANGE BACK. Sin decisión, canConfirm=false: nunca se inventa tip
+ *  ni cambio. Recibido < total = balance due, tampoco cierra. */
+export interface CashClose289 extends CashClose {
+  overage: number
+  balanceDue: number
+  needsChoice: boolean
+  tipFromOverage: number
+  changeBack: number
+}
+export function cashClose289(tripTotal: number, editedTotal: number, tendered: number, choice: "tip" | "change" | ""): CashClose289 {
+  const base = cashClose(tripTotal, editedTotal, tendered)
+  const diff = roundCash(roundCash(tendered) - base.effectiveTotal)
+  const overage = base.effectiveTotal > 0 && diff > 0 ? diff : 0
+  const needsChoice = overage > 0 && choice !== "tip" && choice !== "change"
+  return {
+    ...base,
+    change: choice === "change" ? overage : 0,
+    canConfirm: base.canConfirm && !needsChoice,
+    overage,
+    balanceDue: base.missing,
+    needsChoice,
+    tipFromOverage: choice === "tip" ? overage : 0,
+    changeBack: choice === "change" ? overage : 0,
+  }
+}
