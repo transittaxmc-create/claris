@@ -91,6 +91,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { canEditOrDeleteReservation, healReturnLegPatch, isReturnLeg, isRoundTripReservation, returnLegPatch, stageButtonPress } from "@/lib/crm/stage"
 import { calcPrice, competitiveFare, specialFareMatch, type FareForm } from "@/lib/crm/fare"
 import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
+import { clearEditedDraft, loadEditedDraft, saveEditedDraft } from "@/lib/crm/edited-draft"
 import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -126,11 +127,11 @@ const fmtPhone = (raw: string): string => {
 }
 
 /** Respuesta corta según lo que escribió el cliente. No se envía sola. */
-function quickReplyFor(body: string, first: string, saved: Parameters<typeof autoReplyText>[0]): string | null {
+function quickReplyFor(body: string, fullName: string, saved: Parameters<typeof autoReplyText>[0]): string | null {
   const key = matchAutoReply(body || "")
   if (!key) return null
   const lang = detectMessageLanguage(body || "")
-  return autoReplyText(saved, key, lang, { name: first })
+  return autoReplyText(saved, key, lang, { name: fullName })
 }
 
 /* ── Iconos (SVG en línea, trazo/fill currentColor) ─────────────── */
@@ -276,6 +277,10 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      solo — "es manual, no me arriesgo que un texto se vaya a lo loco". */
   const [msgOpen, setMsgOpen] = useState(false)
   const [msgText, setMsgText] = useState("")
+  /* §288: EDIT visible + SAVE EDIT persistente en este popup. */
+  const [msgEditing288, setMsgEditing288] = useState(false)
+  const msgSnapshotRef = useRef("")
+  const msgTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   /* POPUP AUTOMÁTICO DE MENSAJE ENTRANTE (decisión de Miguel,
      2026-12-01 ~20:30 EST): si el cliente de ESTE viaje escribe
      mientras Miguel está en esta pantalla (no en Mensajes), el
@@ -321,8 +326,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     if (!fresh.length || msgOpen) return
     const newest = [...fresh].sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))[0]
     const client = ctx.clients.find((c) => c.id === r.clientId)
-    const first = (resTitle(ctx, r) || "").split(" ")[0]
-    const quick = quickReplyFor(newest.body || "", first, ctx.vehicle.autoReplies)
+    const quick = quickReplyFor(newest.body || "", resTitle(ctx, r), ctx.vehicle.autoReplies)
     const sug = quick || ((newest.draftReply || "").trim()
       ? (newest.draftReply as string)
       : buildDraftReply({
@@ -331,7 +335,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           client: client ? { name: client.name, phone: client.phone } : null,
         }))
     setAutoMsgId(newest.id)
-    setMsgText(sug)
+    /* §288: una edición guardada para este mensaje manda sobre
+     * cualquier sugerencia nueva. */
+    const savedEdit = loadEditedDraft(`trip:${r.id}:${newest.id}`)
+    setMsgText(savedEdit.trim() ? savedEdit : sug)
+    setMsgEditing288(false)
     setMsgOpen(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.messages, r?.id, r?.clientId, msgOpen])
@@ -658,7 +666,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       const calc215 = calcPrice(fareForm)
       routeMins = calc215.mins || 0
       routeMi = calc215.mi || 0
-      const comp215 = competitiveFare([r.marketUber, r.marketLyft, r.marketEmpower, r.marketThroo])
+      const comp215 = competitiveFare([r.marketUber, r.marketLyft, r.marketEmpower, r.marketThroo], calc215.tlcReference)
       suggestedGeneral = comp215 ? comp215.suggested : calc215.total
       specialPrice = specialFareMatch(ctx.clients.find((c) => c.id === r.clientId), calc215.za, calc215.zb)?.price || 0
     } catch { routeMins = 0 }
@@ -804,11 +812,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
           fromName: m.fromName || "",
           client: clientObj ? { name: clientObj.name, phone: clientObj.phone } : null,
         })
-  const msgFirstName = (resTitle(ctx, r) || "there").split(" ")[0]
+  const msgFullName = resTitle(ctx, r)
   const vehDesc = [vehicle.year, vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" ")
   const replyLang = detectMessageLanguage(shownInbound?.body || "")
   const plateBit = vehicle.plate ? (replyLang === "es" ? `, placa ${vehicle.plate}` : `, plate ${vehicle.plate}`) : ""
-  const replyVars = { name: msgFirstName, vehicle: vehDesc || "2025 Toyota Grand Highlander", plate: plateBit }
+  const replyVars = { name: msgFullName, vehicle: vehDesc || "2025 Toyota Grand Highlander", plate: plateBit }
   const presetTexts: Record<"driver" | "onmyway" | "arrived" | "five" | "outside", string> = {
     driver: autoReplyText(vehicle.autoReplies, "driver", replyLang, replyVars),
     onmyway: autoReplyText(vehicle.autoReplies, "onmyway", replyLang, replyVars),
@@ -816,9 +824,17 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     five: autoReplyText(vehicle.autoReplies, "five", replyLang, replyVars),
     outside: autoReplyText(vehicle.autoReplies, "outside", replyLang, replyVars),
   }
-  const inboundQuick = shownInbound ? quickReplyFor(shownInbound.body || "", msgFirstName, vehicle.autoReplies) : null
+  const inboundQuick = shownInbound ? quickReplyFor(shownInbound.body || "", msgFullName, vehicle.autoReplies) : null
+  const msgEditKey = `trip:${r.id}:${autoMsgId || latestInbound?.id || "manual"}`
+  const beginMsgEdit288 = () => {
+    msgSnapshotRef.current = msgText
+    setMsgEditing288(true)
+    window.setTimeout(() => msgTextareaRef.current?.focus(), 30)
+  }
   function dismissMessage() {
+    /* §288: cerrar no envía; la edición GUARDADA queda para reabrir. */
     setMsgOpen(false)
+    setMsgEditing288(false)
     setAutoMsgId("")
     setMsgText("")
   }
@@ -830,7 +846,11 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
   }
   function openMessage() {
     setAutoMsgId("")
-    if (latestInbound) {
+    setMsgEditing288(false)
+    const savedEdit = loadEditedDraft(`trip:${r!.id}:${latestInbound?.id || "manual"}`)
+    if (savedEdit.trim()) {
+      setMsgText(savedEdit)
+    } else if (latestInbound) {
       setMsgText(suggestionFor(latestInbound))
     } else {
       const st = r!.stage || ""
@@ -839,6 +859,10 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     setMsgOpen(true)
   }
   function confirmSendMessage() {
+    if (msgEditing288) {
+      ctx.toast(tx("Tap SAVE EDIT first — then send the exact text."))
+      return
+    }
     const body = msgText.trim()
     if (!body) {
       ctx.toast(tx("Write your message…"))
@@ -846,12 +870,12 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     }
     /* El preseteado de llegada respeta la guarda §3.1: si ya hay un
        aviso de llegada en el outbox para esta reserva, no va otro. */
-    if (body === presetTexts.arrived || body.includes("I've arrived and I'm waiting outside")) {
+    if (body === presetTexts.arrived || body.includes("I have arrived and I am waiting outside") || body.includes("I've arrived and I'm waiting outside")) {
       const alreadyQueued = ctx.messages.some(
         (m) =>
           m.direction === "outbound" &&
           m.reservationId === r!.id &&
-          (m.body || "").includes("I've arrived and I'm waiting outside"),
+          ((m.body || "").includes("I have arrived and I am waiting outside") || (m.body || "").includes("I've arrived and I'm waiting outside")),
       )
       if (alreadyQueued) {
         ctx.toast(tx("Arrival message already queued."))
@@ -874,6 +898,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       body,
       draftReply: "",
     })
+    clearEditedDraft(msgEditKey)
     ctx.toast(tx("Message queued in Messages — it sends only through the approved outbox."))
     dismissMessage()
   }
@@ -1463,14 +1488,42 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
                   </button>
                 )}
               </div>
+              {!msgEditing288 ? (
+                <button type="button" className="btn primary" style={{ width: "100%", minHeight: 58, fontSize: 19, fontWeight: 900, borderRadius: 16, marginTop: 12 }} onClick={beginMsgEdit288}>
+                  ✎ {tx("EDIT")}
+                </button>
+              ) : (
+                <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+                  <button type="button" className="btn primary" style={{ flex: "1.4 1 0", minHeight: 58, fontSize: 17, fontWeight: 900, borderRadius: 16 }}
+                    onClick={() => {
+                      const text = msgText.trim()
+                      if (!text) { ctx.toast(tx("Write your message…")); return }
+                      saveEditedDraft(msgEditKey, text)
+                      setMsgText(text)
+                      setMsgEditing288(false)
+                      ctx.toast(tx("Edit saved — nothing was sent."))
+                    }}>
+                    {tx("SAVE EDIT")}
+                  </button>
+                  <button type="button" className="btn" style={{ flex: "1 1 0", minHeight: 58, fontSize: 17, fontWeight: 900, borderRadius: 16 }}
+                    onClick={() => { setMsgText(msgSnapshotRef.current); setMsgEditing288(false) }}>
+                    {tx("CANCEL EDIT")}
+                  </button>
+                </div>
+              )}
               <textarea
+                ref={msgTextareaRef}
                 className="td-msg-ta"
+                rows={5}
                 value={msgText}
+                readOnly={!msgEditing288}
+                onFocus={() => { if (!msgEditing288) beginMsgEdit288() }}
                 onChange={(e) => setMsgText(e.target.value)}
                 placeholder={tx("Write your message…")}
                 aria-label={tx("Write your message…")}
+                style={{ fontSize: 17, lineHeight: 1.45 }}
               />
-              <div className="td-msg-note">{tx("Nothing is sent unless you tap Send message. Don't reply closes this and sends nothing.")}</div>
+              <div className="td-msg-note">{tx("Tap EDIT to change the exact text. SAVE EDIT keeps it here until you send. Nothing is sent unless you tap Send message. Don't reply closes this and sends nothing.")}</div>
               <div className="td-confirm-row">
                 <button
                   type="button"

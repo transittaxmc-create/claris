@@ -1,3 +1,5 @@
+import { formalGreeting, formalName } from "./formal-address.ts"
+
 /** Canned replies. They fill the box. They never send by themselves. */
 
 export const AUTO_REPLY_KEYS = [
@@ -37,52 +39,52 @@ export const AUTO_REPLY_LABELS: Record<AutoReplyKey, string> = {
 
 export const AUTO_REPLY_DEFAULTS: Record<AutoReplyKey, { en: string; es: string }> = {
   driver: {
-    en: "Hi {name}, this is Miguel, your driver from Island City Transit. I'll be driving a {vehicle}{plate}.",
-    es: "Hola {name}, soy Miguel, su conductor de Island City Transit. Voy en un {vehicle}{plate}.",
+    en: "{greeting}. This is Miguel, your driver from Island City Transit. I will be driving a {vehicle}{plate}. Thank you.",
+    es: "{greeting}. Soy Miguel, su conductor de Island City Transit. Voy en un {vehicle}{plate}. Gracias.",
   },
   onmyway: {
-    en: "Hi {name}, I'm on my way. — Miguel",
-    es: "Hola {name}, ya voy para allá. — Miguel",
+    en: "{greeting}. I am on my way. Please let me know if you need anything. Thank you. — Miguel",
+    es: "{greeting}. Ya voy para allá. Por favor avíseme si necesita algo. Gracias. — Miguel",
   },
   five: {
-    en: "Hi {name}, I'll be there in about 5 minutes. — Miguel",
-    es: "Hola {name}, llego en unos 5 minutos. — Miguel",
+    en: "{greeting}. I will be there in about 5 minutes. Thank you. — Miguel",
+    es: "{greeting}. Llego en unos 5 minutos. Gracias. — Miguel",
   },
   arrived: {
-    en: "Hi {name}, I've arrived and I'm waiting outside. — Miguel",
-    es: "Hola {name}, ya llegué y lo espero afuera. — Miguel",
+    en: "{greeting}. I have arrived and I am waiting outside. Please come out when you are ready. Thank you. — Miguel",
+    es: "{greeting}. Ya llegué y le espero afuera. Por favor salga cuando esté listo. Gracias. — Miguel",
   },
   outside: {
-    en: "Hi {name}, I'm outside. — Miguel",
-    es: "Hola {name}, estoy afuera. — Miguel",
+    en: "{greeting}. I am outside. Please come out when you are ready. Thank you. — Miguel",
+    es: "{greeting}. Estoy afuera. Por favor salga cuando esté listo. Gracias. — Miguel",
   },
   where: {
-    en: "Hi {name}, I'm on my way. — Miguel",
-    es: "Hola {name}, ya voy para allá. — Miguel",
+    en: "{greeting}. I am on my way. Please let me know if you need anything. Thank you. — Miguel",
+    es: "{greeting}. Ya voy para allá. Por favor avíseme si necesita algo. Gracias. — Miguel",
   },
   eta: {
-    en: "Hi {name}, I'll be there in about 5 minutes. — Miguel",
-    es: "Hola {name}, llego en unos 5 minutos. — Miguel",
+    en: "{greeting}. I will be there in about 5 minutes. Thank you. — Miguel",
+    es: "{greeting}. Llego en unos 5 minutos. Gracias. — Miguel",
   },
   clientOmw: {
-    en: "Hi {name}, perfect, I'll be waiting at the pickup. — Miguel",
-    es: "Hola {name}, perfecto, lo espero en la recogida. — Miguel",
+    en: "{greeting}. Perfect, I will be waiting at the pickup. Thank you. — Miguel",
+    es: "{greeting}. Perfecto, le espero en la recogida. Gracias. — Miguel",
   },
   cancel: {
-    en: "Hi {name}, got it. Please confirm if you want to cancel this trip. — Miguel",
-    es: "Hola {name}, recibido. Confirme si quiere cancelar este viaje. — Miguel",
+    en: "{greeting}. Understood. Please confirm if you would like to cancel this trip. Thank you. — Miguel",
+    es: "{greeting}. Recibido. Por favor confirme si quiere cancelar este viaje. Gracias. — Miguel",
   },
   price: {
-    en: "Hi {name}, I'll confirm the price for you right away. — Miguel",
-    es: "Hola {name}, le confirmo el precio enseguida. — Miguel",
+    en: "{greeting}. I will confirm the price for you right away. Thank you. — Miguel",
+    es: "{greeting}. Le confirmo el precio enseguida. Gracias. — Miguel",
   },
   thanks: {
-    en: "Hi {name}, you're welcome. — Miguel",
-    es: "Hola {name}, con gusto. — Miguel",
+    en: "{greeting}. You are welcome. Thank you. — Miguel",
+    es: "{greeting}. Con gusto. Gracias. — Miguel",
   },
   gate: {
-    en: "Hi {name}, tell me the terminal and gate and I'll meet you there. — Miguel",
-    es: "Hola {name}, dígame la terminal y la puerta y lo busco ahí. — Miguel",
+    en: "{greeting}. Please tell me the terminal and gate and I will meet you there. Thank you. — Miguel",
+    es: "{greeting}. Por favor dígame la terminal y la puerta y le busco ahí. Gracias. — Miguel",
   },
 }
 
@@ -98,11 +100,18 @@ export function matchAutoReply(body: string): AutoReplyKey | null {
   return null
 }
 
-export function fillAutoReply(template: string, vars: { name?: string; vehicle?: string; plate?: string }): string {
-  const name = (vars.name || "").trim() || "there"
+export function fillAutoReply(
+  template: string,
+  vars: { name?: string; vehicle?: string; plate?: string; lang?: AutoReplyLang; now?: Date },
+): string {
+  /* §288: {name} es el nombre formal; {greeting} el saludo por hora.
+   * Las plantillas que Miguel editó en Settings se respetan tal cual. */
+  const name = formalName(vars.name) || "there"
+  const greeting = formalGreeting(vars.lang || "en", vars.name, vars.now || new Date())
   const vehicle = (vars.vehicle || "").trim() || "2025 Toyota Grand Highlander"
   const plate = (vars.plate || "").trim()
   return template
+    .replaceAll("{greeting}", greeting)
     .replaceAll("{name}", name)
     .replaceAll("{vehicle}", vehicle)
     .replaceAll("{plate}", plate)
@@ -114,9 +123,9 @@ export function autoReplyText(
   saved: AutoReplies | undefined,
   key: AutoReplyKey,
   lang: AutoReplyLang,
-  vars: { name?: string; vehicle?: string; plate?: string },
+  vars: { name?: string; vehicle?: string; plate?: string; now?: Date },
 ): string {
   const custom = saved?.[key]?.[lang]
   const template = (custom || "").trim() || AUTO_REPLY_DEFAULTS[key][lang]
-  return fillAutoReply(template, vars)
+  return fillAutoReply(template, { ...vars, lang })
 }

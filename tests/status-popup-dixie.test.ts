@@ -54,12 +54,12 @@ test("RESET limpia ambos tramos y solo esa reserva", () => {
 
 test("texto exacto de los 4 status, firmado Miguel, sin precio", () => {
   assert.equal(
-    statusMessageText({ kind: "onmyway", lang: "en", name: "Mr. Shah", pickupTime: "2:15 PM" }),
-    "Hi Shah, I'm on my way to pick you up.\nPickup time: 2:15 PM.\n— Miguel",
+    statusMessageText({ kind: "onmyway", lang: "en", name: "Mr. Shah", pickupTime: "2:15 PM", now: new Date(2026, 11, 21, 9, 5) }),
+    "Good morning, Mr. Shah. I am on my way to pick you up. Please let me know if you need anything. Thank you.\nPickup time: 2:15 PM.\n— Miguel",
   )
-  assert.equal(statusMessageText({ kind: "arrived", lang: "en", name: "Shah" }), "Hi Shah, I've arrived at the pickup.\n— Miguel")
-  assert.equal(statusMessageText({ kind: "waiting", lang: "en", name: "Shah" }), "Hi Shah, I'm here waiting for you at the pickup.\n— Miguel")
-  assert.equal(statusMessageText({ kind: "outside", lang: "en", name: "Shah" }), "Hi Shah, I'm outside.\n— Miguel")
+  assert.equal(statusMessageText({ kind: "arrived", lang: "en", name: "Mrs. Shah", now: new Date(2026, 11, 21, 9, 5) }), "Good morning, Mrs. Shah. I have arrived at the pickup. Please come out when you are ready. Thank you.\n— Miguel")
+  assert.equal(statusMessageText({ kind: "waiting", lang: "en", name: "Shah", now: new Date(2026, 11, 21, 9, 5) }), "Good morning, Shah. I am here waiting for you at the pickup. Please take your time. Thank you.\n— Miguel")
+  assert.equal(statusMessageText({ kind: "outside", lang: "en", name: "Shah", now: new Date(2026, 11, 21, 9, 5) }), "Good morning, Shah. I am outside. Please come out when you are ready. Thank you.\n— Miguel")
 })
 
 test("ningún toque queda en silencio: sin guarda muda de ya-enviado", () => {

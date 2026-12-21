@@ -86,18 +86,13 @@ export async function POST(req: Request) {
 
   const content = transcript || m.body || ""
   const isPlaceholder = /^\[(audio|image|video|document|sticker|revoke)\]$/i.test(String(content).trim())
-    || /^\[WhatsApp \w+ message\]$/i.test(String(content).trim())
-  // §193 (Miguel 2026-12-11 16:46 EST): sin cuerpo no hay sugerencia
-  // inventada — antes un body vacío llegaba al prompt como
-  // «Their message: » y la IA podía componer una respuesta genérica
-  // a un mensaje que nadie leyó. Sin contenido: draft null honesto.
-  if (!geminiKey || isPlaceholder || !String(content).trim()) {
+  if (!geminiKey || isPlaceholder) {
     return NextResponse.json({ ok: true, draft: null, transcript, audioNote, reason: !geminiKey ? "no_ai_key" : "no_content" })
   }
 
   const prompt = [
     "You write ONE suggested reply for Miguel Cabrera (Island City Transit / Brakha Group Tax Services) to send to his client. Miguel will edit and approve it; nothing sends automatically.",
-    "Rules: reply in the CLIENT'S language (the language of their message). Answer THEIR actual message specifically — what they asked, said or sent. Never a generic thanks/received/how-can-I-help if that does not answer them. Short, warm, professional. Sign only: Miguel. Do not invent prices, dates, documents or facts not in the context. If they ask something you cannot answer from context, say Miguel will confirm that specific thing right here.",
+    "Rules: reply in the CLIENT'S language (the language of their message). Answer THEIR actual message specifically — what they asked, said or sent. Never a generic thanks/received/how-can-I-help if that does not answer them. Formal and professional: greet by time of day (Good morning/afternoon/evening, or Buenos días/Buenas tardes/Buenas noches) and address the client as Mr./Mrs./Ms. + surname ONLY if that title is in the client file name or their message; never invent a title, gender or surname, and never use only a first name when a full name is known. Use please/thank you and a brief closing. Sign only: Miguel. Do not invent prices, dates, documents or facts not in the context. If they ask something you cannot answer from context, say Miguel will confirm that specific thing right here.",
     clientName ? `Client file name: ${clientName}` : "",
     reservationText ? `Linked reservation: ${reservationText}` : "",
     threadText ? `Recent thread:\n${threadText}` : "",

@@ -47,11 +47,12 @@ import {
   type StatusSwitchState,
 } from "@/lib/crm/status-switch"
 import { detectMessageLanguage } from "@/lib/crm/draft-reply"
+import { clearEditedDraft, loadEditedDraft, saveEditedDraft } from "@/lib/crm/edited-draft"
 import type { CrmCtx } from "./ctx"
 import { tx } from "./i18n"
 import type { CRMReservation } from "./types"
 
-export type PreparedStatus = { kind: StatusKind; body: string; phone: string }
+export type PreparedStatus = { kind: StatusKind; body: string; phone: string; editKey: string }
 
 export function useStatusSwitch(ctx: CrmCtx) {
   const [state, setState] = useState<StatusSwitchState>(() => {
@@ -255,10 +256,13 @@ export function useStatusSwitch(ctx: CrmCtx) {
             pickupTime: r.pickupTime || "",
             trackLink: withMap ? liveLink || trackDriverLink(ctxRef.current.gps, r.pickupAddress || "") : "",
           })
-          if (enriched !== baseBody) onEnriched(enriched)
+          /* §288: la edición guardada de Miguel no se sobrescribe. */
+          if (enriched !== baseBody && !loadEditedDraft(`status:${scopeId}:${kind}`).trim()) onEnriched(enriched)
         })()
       }
-      return { kind, body: baseBody, phone }
+      const editKey = `status:${scopeId}:${kind}`
+      const savedEdit = loadEditedDraft(editKey)
+      return { kind, body: savedEdit.trim() ? savedEdit : baseBody, phone, editKey }
     },
     [commit, fetchEtaMinutes, refreshState],
   )
@@ -284,6 +288,7 @@ export function useStatusSwitch(ctx: CrmCtx) {
           phone: prepared.phone,
           body: prepared.body,
         })
+        if (ok) clearEditedDraft(prepared.editKey)
         if (ok) ctxRef.current.toast(tx("In the outbox — not sent yet. Messages shows SENT with the time when it leaves your phone."))
         return ok
       } finally {
@@ -349,11 +354,28 @@ export function StatusConfirmPopup({
   prepared: PreparedStatus
   sending: boolean
   onCancel: () => void
-  onConfirm: () => void
+  onConfirm: (body: string) => void
   /* §213: WAITING / I'M OUTSIDE viven como opciones pequeñas dentro
      del popup de Arrived, una sola vez, sin cuadro grande. */
   onKind?: (kind: StatusKind) => void
 }) {
+  /* §288: EDIT visible en el mismo popup donde confirma. SAVE EDIT
+   * persiste al cerrar/reabrir; CANCEL EDIT vuelve al texto
+   * anterior; Cancel del popup no envía nada. */
+  const [body, setBody] = useState(prepared.body)
+  const [editing288, setEditing288] = useState(false)
+  const snapshotRef = useRef("")
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const dirtyRef = useRef(false)
+  useEffect(() => {
+    if (editing288 || dirtyRef.current) return
+    setBody(prepared.body)
+  }, [prepared.body, editing288])
+  const beginEdit288 = () => {
+    snapshotRef.current = body
+    setEditing288(true)
+    window.setTimeout(() => textareaRef.current?.focus(), 30)
+  }
   return (
     <div className="td-confirm" role="dialog" aria-modal="true" aria-label={tx("Send this message?")}>
       <div className="td-confirm-card msg">
@@ -369,7 +391,41 @@ export function StatusConfirmPopup({
             ✕
           </button>
         </div>
-        <div className="td-msg-in" style={{ whiteSpace: "pre-wrap" }}>{prepared.body}</div>
+        {!editing288 ? (
+          <button type="button" className="btn primary" style={{ width: "100%", minHeight: 58, fontSize: 19, fontWeight: 900, borderRadius: 16, marginTop: 12 }} onClick={beginEdit288}>
+            ✎ {tx("EDIT")}
+          </button>
+        ) : (
+          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <button type="button" className="btn primary" style={{ flex: "1.4 1 0", minHeight: 58, fontSize: 17, fontWeight: 900, borderRadius: 16 }}
+              onClick={() => {
+                const text = body.trim()
+                if (!text) return
+                saveEditedDraft(prepared.editKey, text)
+                dirtyRef.current = true
+                setBody(text)
+                setEditing288(false)
+              }}>
+              {tx("SAVE EDIT")}
+            </button>
+            <button type="button" className="btn" style={{ flex: "1 1 0", minHeight: 58, fontSize: 17, fontWeight: 900, borderRadius: 16 }}
+              onClick={() => { setBody(snapshotRef.current); setEditing288(false) }}>
+              {tx("CANCEL EDIT")}
+            </button>
+          </div>
+        )}
+        <textarea
+          ref={textareaRef}
+          rows={5}
+          value={body}
+          readOnly={!editing288}
+          onFocus={() => { if (!editing288) beginEdit288() }}
+          onChange={(e) => { dirtyRef.current = true; setBody(e.target.value) }}
+          style={{ width: "100%", boxSizing: "border-box", marginTop: 12, fontSize: 18, lineHeight: 1.5, borderRadius: 14, padding: "14px 16px" }}
+        />
+        <div style={{ fontSize: 13, fontWeight: 600, marginTop: 6, opacity: 0.75 }}>
+          {tx("Tap EDIT to change the exact text. SAVE EDIT keeps it here until you send. Nothing sends without your confirmation.")}
+        </div>
         <div className="td-msg-note">{tx("To")}: {prepared.phone}</div>
         {prepared.kind === "arrived" && onKind && (
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
@@ -381,7 +437,7 @@ export function StatusConfirmPopup({
           <button type="button" className="td-confirm-cancel" disabled={sending} onClick={onCancel}>
             {tx("Cancel")}
           </button>
-          <button type="button" className="td-msg-send" disabled={sending} onClick={onConfirm}>
+          <button type="button" className="td-msg-send" disabled={sending || editing288 || !body.trim()} onClick={() => onConfirm(body.trim())}>
             {sending ? tx("Sending…") : tx("Confirm & send")}
           </button>
         </div>
@@ -409,6 +465,7 @@ export function useStatusConfirm(status: StatusSwitch) {
       setBusy(kind)
       try {
         const p = await status.prepareStatus(reservation, kind, (body) => {
+          if (loadEditedDraft(`status:${statusScopeId(reservation)}:${kind}`).trim()) return
           /* ETA/link llegaron con el popup abierto: se actualiza el
              texto en pantalla; si ya se cerró o confirmó, se descarta. */
           setPrepared((cur) =>
@@ -431,12 +488,12 @@ export function useStatusConfirm(status: StatusSwitch) {
     setPrepared(null)
   }, [status])
 
-  const confirm = useCallback(async () => {
+  const confirm = useCallback(async (body: string) => {
     const cur = preparedRef.current
     if (!cur || sending) return
     setSending(true)
     try {
-      const ok = await status.confirmStatus(cur.reservation, cur.prepared)
+      const ok = await status.confirmStatus(cur.reservation, { ...cur.prepared, body })
       /* Éxito: cierra. Fallo del outbox: queda abierto para reintentar
          (el aviso ya salió); nada quedó marcado como enviado. */
       if (ok) setPrepared(null)
@@ -450,7 +507,7 @@ export function useStatusConfirm(status: StatusSwitch) {
       prepared={prepared.prepared}
       sending={sending}
       onCancel={cancel}
-      onConfirm={() => void confirm()}
+      onConfirm={(body) => void confirm(body)}
       onKind={(kind) => void tap(prepared.reservation, kind)}
     />
   ) : null

@@ -44,6 +44,7 @@
  * aprueba en la misma caja de siempre.
  */
 import { parseMessageForReservation, type ParsedReservation } from "./parse-message.ts"
+import { formalGreeting, formalName } from "./formal-address.ts"
 
 export type DraftLang = "en" | "es"
 
@@ -112,12 +113,10 @@ function fmtDateFull(iso: string, lang: DraftLang, now: Date): string {
     : full
 }
 
-/** Nombre para saludar: «Mr. Shah» se queda entero; «Laura Bennett» → Laura. */
+/** §288: nombre formal — «Mr. Shah»/«Mrs. Shah» si el título ya
+ *  está guardado; si no, el nombre completo, nunca solo el primero. */
 function greetingName(fullName: string): string {
-  const name = (fullName || "").trim()
-  if (!name) return ""
-  if (/^(mr|mrs|ms|miss|dr)\.?\s/i.test(name)) return name
-  return name.split(/\s+/)[0] || ""
+  return formalName(fullName)
 }
 
 export type DraftIntent =
@@ -247,21 +246,20 @@ export function buildDraftReply(opts: {
   // carril taxes citaba «» vacío). "" = la hoja avisa honesto.
   if (!body.trim() && mediaTypes.length === 0) return ""
   if (isPlaceholder && mediaTypes.length === 0) return ""
-  const greet175 = greetingName(fullName)
   if (isPlaceholder || mediaTypes.length > 0) {
     const kind = mediaTypes[0] || (body.match(/\[(\w+)\]/)?.[1] || "message").toLowerCase()
     if (lang === "es" || opts.fn === "taxes") {
       const what = kind === "audio" ? "su audio" : kind === "image" ? "su foto" : kind === "document" ? "su documento" : "su mensaje"
-      return [`${greet175 ? `Hola ${greet175}, ` : "Hola, "}recibí ${what}. Lo reviso ahora y le respondo por aquí mismo.`, "Miguel"].join("\n")
+      return [`${formalGreeting("es", fullName, now)}. Gracias por su mensaje. Recibí ${what}. Lo reviso ahora y le respondo por aquí mismo.`, "Miguel"].join("\n")
     }
     const what = kind === "audio" ? "your audio message" : kind === "image" ? "your photo" : kind === "document" ? "your document" : "your message"
-    return [`${greet175 ? `Hi ${greet175}, ` : "Hello, "}I received ${what}. I'll review it now and reply right here.`, "Miguel"].join("\n")
+    return [`${formalGreeting("en", fullName, now)}. Thank you for your message. I received ${what}. I will review it now and reply right here.`, "Miguel"].join("\n")
   }
   const bookingSignals = !!(p.pickupAddress || p.dropoffAddress || p.serviceDate || p.pickupTime || p.flightNumber)
   if ((opts.fn === "taxes" || opts.lane === "wa_personal") && !bookingSignals && detectDraftIntent(body, p) === "booking") {
     const quote = body.trim().replace(/\s+/g, " ").slice(0, 90)
-    if (lang === "es") return [`${greet175 ? `Hola ${greet175}, ` : "Hola, "}sobre lo que me escribió («${quote}»): lo reviso y le confirmo por aquí mismo.`, "Miguel"].join("\n")
-    return [`${greet175 ? `Hi ${greet175}, ` : "Hello, "}about what you wrote ("${quote}"): I'll check it and confirm right here.`, "Miguel"].join("\n")
+      if (lang === "es") return [`${formalGreeting("es", fullName, now)}. Gracias por su mensaje. Sobre lo que me escribió («${quote}»): lo reviso y le confirmo por aquí mismo.`, "Miguel"].join("\n")
+    return [`${formalGreeting("en", fullName, now)}. Thank you for your message. About what you wrote ("${quote}"): I will check it and confirm right here.`, "Miguel"].join("\n")
   }
 
   // §152 — intención primero: la sugerencia responde a ESTE mensaje.
@@ -293,7 +291,7 @@ export function buildDraftReply(opts: {
     const greet = greetingName(fullName)
     const hour = now.getHours()
     if (lang === "es") {
-      const hello = greet ? `Hola ${greet}, gracias por su mensaje.` : "Hola, gracias por su mensaje."
+      const hello = `${formalGreeting("es", fullName, now)}. Gracias por su mensaje.`
       const trip = [whenFull, effRoute].filter(Boolean).join(", ")
       switch (intent) {
         case "confirm":
@@ -348,19 +346,19 @@ export function buildDraftReply(opts: {
           ].join("\n")
         case "client_omw":
           return [
-            `${hello} Perfecto, lo espero${effPickup ? ` en ${effPickup}` : " en la recogida"}.`,
+            `${hello} Perfecto, le espero${effPickup ? ` en ${effPickup}` : " en la recogida"}.`,
             "Miguel",
           ].join("\n")
         case "gate": {
           const fl = p.flightNumber || res?.flightNumber || ""
           return [
-            `${hello} Cuando aterrice${fl ? ` su vuelo ${fl}` : ""}, dígame la terminal y la puerta y lo busco ahí.`,
+            `${hello} Cuando aterrice${fl ? ` su vuelo ${fl}` : ""}, por favor dígame la terminal y la puerta y le busco ahí. Gracias.`,
             "Miguel",
           ].join("\n")
         }
         case "thanks":
           return [
-            `${greet ? `Con gusto, ${greet}.` : "Con gusto."}${whenFull ? ` Nos vemos ${whenFull}.` : ""}`,
+            `${formalGreeting("es", fullName, now)}. Con gusto.${whenFull ? ` Nos vemos ${whenFull}.` : ""} Gracias.`,
             "Miguel",
           ].join("\n")
       }
@@ -393,11 +391,11 @@ export function buildDraftReply(opts: {
           .join(" at ")
         return p.pickupTime || p.serviceDate
           ? [
-              `${hello} Of course, I'll move your pickup to ${newWhen}${effRoute ? `, ${effRoute}` : ""}. Confirmed.`,
+              `${hello} Of course, I will move your pickup to ${newWhen}${effRoute ? `, ${effRoute}` : ""}. Confirmed.`,
               "Miguel",
             ].join("\n")
           : [
-              `${hello} Of course — what time would you like the pickup${whenFull ? ` instead of ${whenFull}` : ""}? Let me know and I'll confirm it.`,
+              `${hello} Of course — what time would you like the pickup${whenFull ? ` instead of ${whenFull}` : ""}? Please let me know and I will confirm it. Thank you.`,
               "Miguel",
             ].join("\n")
       }
@@ -413,38 +411,38 @@ export function buildDraftReply(opts: {
       case "where":
       case "eta":
         return [
-          `${hello} I'm on my way${effTime ? ` for your ${fmtTime(effTime, lang)} pickup` : ""}.`,
+          `${hello} I am on my way${effTime ? ` for your ${fmtTime(effTime, lang)} pickup` : ""}.`,
           "Miguel",
         ].join("\n")
       case "client_omw":
         return [
-          `${hello} Perfect, I'll be waiting${effPickup ? ` at ${effPickup}` : " at the pickup"}.`,
+          `${hello} Perfect, I will be waiting${effPickup ? ` at ${effPickup}` : " at the pickup"}.`,
           "Miguel",
         ].join("\n")
       case "gate": {
         const fl = p.flightNumber || res?.flightNumber || ""
         return [
-          `${hello} When you land${fl ? ` on flight ${fl}` : ""}, tell me the terminal and gate and I'll meet you there.`,
+          `${hello} When you land${fl ? ` on flight ${fl}` : ""}, please tell me the terminal and gate and I will meet you there. Thank you.`,
           "Miguel",
         ].join("\n")
       }
       case "thanks":
         return [
-          `${greet ? `You're welcome, ${greet}.` : "You're welcome."}${whenFull ? ` See you ${whenFull}.` : ""}`,
+          `${formalGreeting("en", fullName, now)}. You are welcome.${whenFull ? ` See you ${whenFull}.` : ""} Thank you.`,
           "Miguel",
         ].join("\n")
     }
   }
 
   if (lang === "es") {
-    const head = greetingName(fullName) ? `Hola ${greetingName(fullName)}, gracias por su mensaje.` : "Hola, gracias por su mensaje."
+    const head = `${formalGreeting("es", fullName, now)}. Gracias por su mensaje.`
     if (missing.length === 0) {
       const detail = [when, route, pax].filter(Boolean).join(", ")
       return [
         `${head} Tengo su viaje: ${detail}${flight}.`,
         p.priceAsked
           ? "Sobre el precio: se lo confirmo enseguida en otro mensaje."
-          : "Responda YES para confirmar, o me avisa por aquí mismo si algo cambia.",
+          : "Por favor responda YES para confirmar, o me avisa por aquí mismo si algo cambia. Gracias.",
         "Miguel",
       ].join("\n")
     }
@@ -461,7 +459,7 @@ export function buildDraftReply(opts: {
     ].join("\n")
   }
 
-  const head = greetingName(fullName) ? `Hi ${greetingName(fullName)}, thank you for your message.` : "Hello, thank you for your message."
+  const head = `${formalGreeting("en", fullName, now)}. Thank you for your message.`
   if (missing.length === 0) {
     const detail = [when, route, pax].filter(Boolean).join(", ")
     return [

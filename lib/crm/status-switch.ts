@@ -30,6 +30,8 @@
  * dispositivo): claris_status_switch_v1.
  */
 
+import { formalGreeting } from "./formal-address.ts"
+
 export type StatusKind = "onmyway" | "arrived" | "waiting" | "outside"
 export type StatusLang = "en" | "es"
 
@@ -225,20 +227,20 @@ export function trackDriverLink(
 
 const STATUS_TEXT: Record<StatusKind, Record<StatusLang, string>> = {
   onmyway: {
-    en: "Hi {name}, I'm on my way to pick you up.",
-    es: "Hola {name}, ya voy para allá a recogerlo.",
+    en: "{greeting}. I am on my way to pick you up. Please let me know if you need anything. Thank you.",
+    es: "{greeting}. Ya voy para allá a recogerle. Por favor avíseme si necesita algo. Gracias.",
   },
   arrived: {
-    en: "Hi {name}, I've arrived at the pickup.",
-    es: "Hola {name}, ya llegué a la recogida.",
+    en: "{greeting}. I have arrived at the pickup. Please come out when you are ready. Thank you.",
+    es: "{greeting}. Ya llegué a la recogida. Por favor salga cuando esté listo. Gracias.",
   },
   waiting: {
-    en: "Hi {name}, I'm here waiting for you at the pickup.",
-    es: "Hola {name}, estoy aquí esperándolo en la recogida.",
+    en: "{greeting}. I am here waiting for you at the pickup. Please take your time. Thank you.",
+    es: "{greeting}. Estoy aquí esperándole en la recogida. Por favor tómese su tiempo. Gracias.",
   },
   outside: {
-    en: "Hi {name}, I'm outside.",
-    es: "Hola {name}, estoy afuera.",
+    en: "{greeting}. I am outside. Please come out when you are ready. Thank you.",
+    es: "{greeting}. Estoy afuera. Por favor salga cuando esté listo. Gracias.",
   },
 }
 
@@ -254,11 +256,12 @@ export function statusMessageText(p: {
   etaMinutes?: number | null
   pickupTime?: string
   trackLink?: string
+  now?: Date
 }): string {
-  /* §172: «Mr. Shah» no es «Hi Mr.,» — se salta el título. */
-  const parts = String(p.name || "").trim().split(/\s+/).filter(Boolean)
-  const first = (parts.find((w) => !/^(mr|mrs|ms|miss|dr)\.?$/i.test(w)) || parts[0] || (p.lang === "es" ? "buenas" : "there"))
-  const lines: string[] = [STATUS_TEXT[p.kind][p.lang].replace("{name}", first)]
+  /* §288: formal — «Good morning, Mr. Shah» si el título está
+   * guardado; sin título, nombre completo; nunca «Hi Shah». */
+  const greeting = formalGreeting(p.lang, p.name, p.now || new Date())
+  const lines: string[] = [STATUS_TEXT[p.kind][p.lang].replace("{greeting}", greeting)]
   if (p.kind === "onmyway") {
     if (p.etaMinutes != null && Number.isFinite(p.etaMinutes) && p.etaMinutes > 0) {
       lines.push(p.lang === "es" ? `ETA: unos ${Math.round(p.etaMinutes)} minutos.` : `ETA: about ${Math.round(p.etaMinutes)} minutes.`)

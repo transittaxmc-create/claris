@@ -27,6 +27,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { isConversationMsg, laneShortLabel, msgViewKey, type LaneViewKey } from "@/lib/crm/classify-inbound"
 import { buildDraftReply } from "@/lib/crm/draft-reply"
+import { formalGreeting } from "@/lib/crm/formal-address"
+import { clearEditedDraft, loadEditedDraft, saveEditedDraft, shouldApplySuggestion } from "@/lib/crm/edited-draft"
 import { isPickupAlert } from "@/lib/crm/pickup-alert"
 import { isRoundTripReservation } from "@/lib/crm/stage"
 import { whatsappSuggestedApp, whatsappThreadUrl, type WhatsAppApp } from "@/lib/crm/client-match"
@@ -921,6 +923,10 @@ export function PickupPop({ ctx }: { ctx: CrmCtx }) {
           onClick={() => { markSeen(); ctx.openMessage(candidate.id) }}>
           {tx("REPLY TO CLIENT")}
         </button>
+        <button type="button" style={{ width: "100%", minHeight: 60, fontSize: 20, fontWeight: 900, marginTop: 12, borderRadius: 20, border: "2px solid #facc15", background: "transparent", color: "#facc15" }}
+          onClick={() => { markSeen(); ctx.openMessage(candidate.id) }}>
+          ✎ {tx("EDIT REPLY")}
+        </button>
         <div style={{ display: "flex", gap: 12, marginTop: 12 }}>
           <button type="button" disabled={!linked} style={{ flex: "1.35 1 0", minHeight: 68, fontSize: 19, fontWeight: 900, borderRadius: 20, border: "none", background: "#2563eb", color: "#fff", opacity: linked ? 1 : 0.45 }}
             onClick={() => { if (!linked) return; markSeen(); ctx.openReservation(linked.id, "messages") }}>
@@ -960,8 +966,30 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   const [consentBusy, setConsentBusy] = useState(false)
   const [consentStatus, setConsentStatus] = useState({ sms: "unknown", whatsapp: "unknown" })
   const editedRef = useRef(false)
+  /* §288: edición visible — EDIT grande, SAVE EDIT persiste,
+   * CANCEL EDIT vuelve al texto anterior sin enviar nada. */
+  const [editing288, setEditing288] = useState(false)
+  const editSnapshotRef = useRef("")
+  const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const beginEdit288 = () => {
+    editSnapshotRef.current = draft
+    setEditing288(true)
+    window.setTimeout(() => replyTextareaRef.current?.focus(), 30)
+  }
   useEffect(() => {
     editedRef.current = false
+    setEditing288(false)
+    /* §288: la edición guardada manda al reabrir; ninguna
+     * sugerencia nueva la sobrescribe. */
+    if (m) {
+      const savedEdit = loadEditedDraft(`msg:${m.id}`)
+      if (savedEdit.trim()) {
+        editedRef.current = true
+        setDraft(savedEdit)
+        setLocalDraft(false)
+        return
+      }
+    }
     if (!m || m.sourceType === "reservation_scan") {
       setDraft(m?.draftReply || "")
       setLocalDraft(false)
@@ -1032,7 +1060,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
     }
     setDraft(
       base.direction === "outbound"
-        ? (known?.name ? `Hi ${known.name}, following up on my last message. Please let me know if you need anything else. — Miguel` : "Hi, following up on my last message. Please let me know if you need anything else. — Miguel")
+        ? `${formalGreeting("en", known?.name || "")}. I am following up on my last message. Please let me know if you need anything else. Thank you. — Miguel`
         : buildDraftReply({
         body: base.body || "",
         fromName: base.fromName || "",
@@ -1061,7 +1089,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
       .then((r) => r.json()).then((d) => {
         if (d?.transcript) setTranscript(String(d.transcript))
         if (d?.audioNote) setAudioNote(String(d.audioNote))
-        if (d?.draft && !editedRef.current) { setDraft(String(d.draft)); setLocalDraft(true) }
+        if (d?.draft && shouldApplySuggestion({ savedEdit: loadEditedDraft(`msg:${base.id}`), editedInSession: editedRef.current })) { setDraft(String(d.draft)); setLocalDraft(true) }
       }).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.ui.msgSel])
@@ -1069,7 +1097,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   // textarea se re-sincroniza — SOLO si Miguel no ha editado el texto.
   const cloudDraft = m && m.direction !== "outbound" ? m.draftReply || "" : ""
   useEffect(() => {
-    if (!cloudDraft.trim() || editedRef.current) return
+    if (!cloudDraft.trim() || editedRef.current || loadEditedDraft(`msg:${m?.id || ""}`).trim()) return
     setDraft((d) => (d === cloudDraft ? d : cloudDraft))
     setLocalDraft(false)
   }, [cloudDraft])
@@ -1569,7 +1597,32 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         {canReply(state197) && (
           <>
             <div className="fld" ref={composerRef}>
-            <label>{tx("SUGGESTED REPLY — tap to edit")}</label>
+            <label>{tx("SUGGESTED REPLY")}</label>
+            {!editing288 ? (
+              <button type="button" className="btn primary" style={{ width: "100%", minHeight: 56, fontSize: 18, fontWeight: 900, borderRadius: 14, marginBottom: 8 }} onClick={beginEdit288}>
+                ✎ {tx("EDIT")}
+              </button>
+            ) : (
+              <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                <button type="button" className="btn primary" style={{ flex: "1.4 1 0", minHeight: 56, fontSize: 17, fontWeight: 900, borderRadius: 14 }}
+                  onClick={() => {
+                    const text = draft.trim()
+                    if (!text) { ctx.toast(tx("Write your message…")); return }
+                    saveEditedDraft(`msg:${m.id}`, text)
+                    editedRef.current = true
+                    setDraft(text)
+                    ctx.saveMessage({ ...m, draftReply: text, updatedAt: new Date().toISOString() })
+                    setEditing288(false)
+                    ctx.toast(tx("Edit saved — nothing was sent."))
+                  }}>
+                  {tx("SAVE EDIT")}
+                </button>
+                <button type="button" className="btn" style={{ flex: "1 1 0", minHeight: 56, fontSize: 17, fontWeight: 900, borderRadius: 14 }}
+                  onClick={() => { setDraft(editSnapshotRef.current); setEditing288(false) }}>
+                  {tx("CANCEL EDIT")}
+                </button>
+              </div>
+            )}
             {draftMissing && (
               <div
                 style={{
@@ -1587,14 +1640,21 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               </div>
             )}
             <textarea
-              rows={4}
+              ref={replyTextareaRef}
+              rows={5}
               value={draft}
+              readOnly={!editing288}
+              onFocus={() => { if (!editing288) beginEdit288() }}
               onChange={(e) => {
                 editedRef.current = true
                 setDraft(e.target.value)
               }}
               placeholder={tx("Write the reply…")}
+              style={{ fontSize: 17, lineHeight: 1.45 }}
             />
+            <div style={{ fontSize: 13, color: "var(--muted)", fontWeight: 600, marginTop: 5 }}>
+              {tx("Tap EDIT to change the exact text. SAVE EDIT keeps it here until you send. Nothing sends without your confirmation.")}
+            </div>
             </div>
             <div className="fld">
               <label>{tx("REPLY FROM")}</label>
@@ -1837,6 +1897,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                 style={{ minHeight: 60, fontSize: 16.5, fontWeight: 900, borderRadius: 14 }}
                 disabled={!draft.trim()}
                 onClick={() => {
+                  if (editing288) { ctx.toast(tx("Tap SAVE EDIT first — then approve the exact text.")); return }
                   const opt = replyFromOption(replyFrom)
                   const text = draft.trim()
                   // Diseño §192: confirmación con texto exacto y
@@ -1844,6 +1905,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                   if (!window.confirm(tx("Send this exact message?") + "\n\n" + text + "\n\n" + tx("From:") + " " + opt.label + " " + opt.number)) return
                   if (m.direction !== "outbound" && opt.lane === m.lane) {
                     // Misma línea de origen: flujo de siempre.
+                    clearEditedDraft(`msg:${m.id}`)
                     void ctx.approveMessage(m, text)
                     return
                   }
@@ -1856,6 +1918,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
                   // entrante queda aprobado con la marca de desde
                   // dónde salió. Nada se manda sin este toque suyo.
                   const recipient = (m.direction === "outbound" ? m.toPhone : m.fromPhone) || knownClient?.phone || ""
+                  clearEditedDraft(`msg:${m.id}`)
                   ctx.queueOutgoing({
                     clientId: m.clientId || knownClient?.id || "",
                     channel: opt.channel,
