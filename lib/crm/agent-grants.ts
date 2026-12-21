@@ -24,6 +24,35 @@ export const GRANT_AGENTS = new Set([
   "alibaba", "requesty", "vercel-gateway", "netmind", "meta", "ollama",
 ])
 
+/** §294 (Miguel 2026-12-21 14:58-14:59 EST: «No all agents» +
+ * «Not all agents are active»): TODOS los agentes, no solo cinco.
+ * Los 22 de Sala/Gateway viven en GRANT_AGENTS; los custom de
+ * Settings (hasta 12, id dinámico) entran como custom:<id> con el
+ * mismo switch FULL propio. ACTIVE manda: sin ACTIVATE no hay
+ * acceso aunque FULL esté ON (verifyFullGate); al activarse, el
+ * switch ya funciona. Nadie se activa solo. */
+export function isFullAgentId(id: unknown): id is string {
+  return typeof id === "string" && (GRANT_AGENTS.has(id) || /^custom:[A-Za-z0-9_-]{1,80}$/.test(id))
+}
+export const ALL_SALA_AGENTS = [
+  ["meta","Meta","Muse Ember 1.1"],["muse","Amani","Muse (Gateway)"],
+  ["deepseek","DeepSeek","deepseek-flash"],["openai","ChatGPT","gpt-4o-mini"],
+  ["anthropic","Claude","claude-sonnet-5-5"],["gemini","Gemini","gemini-3.5-flash-lite"],
+  ["xai","Grok","grok-4"],["openrouter","OpenRouter","free package"],
+  ["zai","Z.AI","GLM free package"],["groq","Groq","free tier"],
+  ["cloudflare","Cloudflare","Workers AI free package"],["antigravity","Antigravity","antigravity-preview-09-2026"],
+  ["siliconflow","SiliconFlow","free tier"],["mistral","Mistral","free Experiment"],
+  ["cohere","Cohere","Command free trial"],["pollinations","Pollinations","Quest credits"],
+  ["scaleway","Scaleway","beta free"],["alibaba","Alibaba","Qwen free quota"],
+  ["requesty","Requesty","free tier"],["vercel-gateway","Vercel AI Gateway","$0 catalog"],
+  ["netmind","NetMind","signup credits"],["ollama","Ollama","Ollama Cloud (model in Settings)"],
+] as const
+/** ACTIVE = configurado Y ACTIVATE encendido por Miguel en Sala.
+ * INACTIVE = sin llave o sin ACTIVATE: listado, sin acceso FULL. */
+export function agentActiveState(configured: boolean, activateOn: boolean): "ACTIVE" | "INACTIVE" {
+  return configured && activateOn ? "ACTIVE" : "INACTIVE"
+}
+
 export const GRANT_READ_TOOLS = new Set([
   "github.read",
   "github.search",
@@ -213,7 +242,7 @@ export function salaFullSwitchRows(raw: unknown): GrantRow[] {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return []
   const rows: GrantRow[] = []
   for (const [agentId, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!GRANT_AGENTS.has(agentId)) continue
+    if (!isFullAgentId(agentId)) continue
     const v = value && typeof value === "object" ? (value as Record<string, unknown>) : {}
     if (typeof v.enabled !== "boolean") continue
     const at = typeof v.at === "string" ? v.at : ""

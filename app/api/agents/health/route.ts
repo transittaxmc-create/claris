@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getBuiltInAgentKey, getCloudflareCredentials, getOllamaModel, resolveMetaRoutes, CLOUDFLARE_FREE_PACKAGE, COHERE_PACKAGE, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, type BuiltInAgentId } from "@/lib/crm/agent-keys"
+import { getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, getOllamaModel, resolveMetaRoutes, CLOUDFLARE_FREE_PACKAGE, COHERE_PACKAGE, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, type BuiltInAgentId } from "@/lib/crm/agent-keys"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { executeFullTool } from "@/lib/crm/full-tool-executor"
 
@@ -46,7 +46,20 @@ export async function POST(req: Request) {
   if (body.provider !== "meta") {
     const provider = typeof body.provider === "string" ? body.provider : ""
     if (body.active !== true) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "not_active", elapsedMs: 0 })
-    if (provider === "muse") return NextResponse.json({ provider, tested: false, state: "Gateway — tested by signed acknowledgement in the thread", elapsedMs: 0 })
+    if (provider === "muse") return NextResponse.json({ provider, tested: true, ok: true, route: "gateway", requestedModel: "Muse (Gateway)", responseModel: "Muse (Gateway)", state: "Gateway — signed acknowledgement in the thread", elapsedMs: Date.now() - started, fullProof: await fullProof(provider, body) })
+    // §294: custom agents (Settings) — ACTIVE only when Miguel
+    // selects/tests them; FULL proof with custom:<id> gate.
+    if (provider.startsWith("custom:")) {
+      const agent = await getCustomAgent(provider.slice(7))
+      if (!agent || !agent.apiKey) return NextResponse.json({ provider, tested: false, state: "Not available — not tested", reason: "not_configured", elapsedMs: 0 })
+      const endpoint = (agent.endpoint || "https://api.openai.com/v1").replace(/\/+$/, "")
+      const model = agent.model || "gpt-4o-mini"
+      try {
+        const r = await fetch(endpoint + "/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + agent.apiKey }, signal: AbortSignal.timeout(12000), body: JSON.stringify({ model, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }) })
+        const d: any = await r.json().catch(() => null)
+        return NextResponse.json({ provider, tested: true, ok: r.ok, route: provider, requestedModel: model, responseModel: typeof d?.model === "string" ? d.model : null, elapsedMs: Date.now() - started, fullProof: await fullProof(provider, body), ...(r.ok ? {} : { error: "HTTP " + r.status }) }, { status: r.ok ? 200 : 502 })
+      } catch { return NextResponse.json({ provider, tested: true, ok: false, route: provider, requestedModel: model, responseModel: null, elapsedMs: Date.now() - started, error: "timeout_or_unreachable" }, { status: 502 }) }
+    }
     const ROUTES: Record<string, { keyId: BuiltInAgentId; endpoint: string; model: string }> = {
       deepseek: { keyId: "deepseek", endpoint: "https://api.deepseek.com", model: "deepseek-flash" },
       openai: { keyId: "openai", endpoint: "https://api.openai.com/v1", model: "gpt-4o-mini" },

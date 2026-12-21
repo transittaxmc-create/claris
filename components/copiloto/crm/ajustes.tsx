@@ -378,8 +378,28 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
   const [cKey, setCKey] = useState("")
   const [cModel, setCModel] = useState("")
   const [cEndpoint, setCEndpoint] = useState("")
+  // §294: custom agents carry their own FULL switch (custom:<id>).
+  const [customFull, setCustomFull] = useState<Record<string, boolean>>({})
+  const loadCustomFull = async () => {
+    try {
+      const res = await fetch("/api/agent-tool-permissions", { cache: "no-store" })
+      const data = await res.json().catch(() => ({}))
+      const rows = Array.isArray(data.permissions) ? data.permissions : []
+      const next: Record<string, boolean> = {}
+      for (const r of rows) if (typeof r.agent_id === "string" && r.agent_id.startsWith("custom:") && r.tool_key === "github.write") next[r.agent_id] = r.enabled === true
+      setCustomFull(next)
+    } catch {}
+  }
+  const toggleCustomFull = async (id: string) => {
+    const agentId = "custom:" + id
+    const enabled = !customFull[agentId]
+    setCustomFull((cur) => ({ ...cur, [agentId]: enabled }))
+    const res = await fetch("/api/agent-tool-permissions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agentId, toolKey: "full.access", enabled }) })
+    if (!res.ok) { setCustomFull((cur) => ({ ...cur, [agentId]: !enabled })); setMsg(tx("FULL switch could not be saved. Try again.")) }
+    else setMsg(tx(enabled ? "FULL ON — this agent can read the repo and, under your instruction, compile, modify and deploy." : "FULL OFF — this agent has no repo access."))
+  }
 
-  const load = async () => {
+  const load = async () => { void loadCustomFull()
     try {
       const res = await fetch("/api/crm/settings/agents")
       if (res.status === 401) {
@@ -1008,9 +1028,14 @@ function AgentKeysSection({ ctx }: { ctx: CrmCtx }) {
             {a.model ? ` · ${a.model}` : ""}
             {a.endpoint ? ` · ${a.endpoint}` : ""} — {a.configured ? tx("key active") : tx("no key")}
           </span>
-          <button type="button" className="btn" disabled={busy} onClick={() => void removeCustom(a.id)}>
-            {tx("Remove")}
-          </button>
+          <span style={{ display: "flex", gap: 6 }}>
+            <button type="button" className={customFull["custom:" + a.id] ? "btn primary" : "btn"} disabled={busy || !a.configured} onClick={() => void toggleCustomFull(a.id)}>
+              {customFull["custom:" + a.id] ? tx("FULL ON") : tx("FULL OFF")}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void removeCustom(a.id)}>
+              {tx("Remove")}
+            </button>
+          </span>
         </div>
       ))}
       <div className="fld">

@@ -36,10 +36,12 @@ export async function verifyFullGate(agentId: string, threadId: string): Promise
     .select("id,participant_ids,topic_memory").eq("id", threadId).eq("user_id", userId).maybeSingle()
   if (!thread) return { ok: false, reason: "topic thread not found for this owner." }
   const tm = (thread.topic_memory || {}) as Record<string, unknown>
-  const active =
-    (Array.isArray(thread.participant_ids) && thread.participant_ids.includes(agentId)) ||
-    tm.channelAgentId === agentId ||
-    (Array.isArray(tm.activeAgentIds) && tm.activeAgentIds.includes(agentId))
+  // §294: ACTIVE manda sobre FULL. Si el tema guarda roster
+  // ACTIVATE, solo ese roster accede; participant_ids histórico no
+  // resucita a un INACTIVE. Chat directo: channelAgentId activo.
+  const active = Array.isArray(tm.activeAgentIds)
+    ? tm.activeAgentIds.includes(agentId) || tm.channelAgentId === agentId
+    : (Array.isArray(thread.participant_ids) && thread.participant_ids.includes(agentId)) || tm.channelAgentId === agentId
   if (!active) return { ok: false, reason: `agent ${agentId} is not ACTIVATE/participant in this topic.` }
   const parentId = typeof tm.parentThreadId === "string" && /^[0-9a-f-]{36}$/i.test(tm.parentThreadId) ? tm.parentThreadId : null
   const grantThreadId = parentId || threadId

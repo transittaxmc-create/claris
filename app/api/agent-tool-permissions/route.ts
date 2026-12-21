@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
-import { FULL_ACCESS_TOOLS, GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, LEGACY_FULL_ACCESS_TOOLS, SALA_SQL_PENDING_MESSAGE, fullGrantFallbackKeys, isSalaSqlPendingError, latestGrantRows, salaFullSwitchRows } from "@/lib/crm/agent-grants"
+import { FULL_ACCESS_TOOLS, GRANT_AGENTS, GRANT_READ_TOOLS, GRANT_WRITE_TOOLS, LEGACY_FULL_ACCESS_TOOLS, SALA_SQL_PENDING_MESSAGE, fullGrantFallbackKeys, isFullAgentId, isSalaSqlPendingError, latestGrantRows, salaFullSwitchRows } from "@/lib/crm/agent-grants"
 import { readFullSwitchRows, writeFullSwitches } from "@/lib/crm/service-keys"
 
 export const runtime = "nodejs"
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
   const auth = await authClient()
   if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "authentication_required" ? 401 : 503 })
   const threadId = new URL(req.url).searchParams.get("threadId") || ""
-  if (!validId(threadId)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
+  if (threadId && !validId(threadId)) return NextResponse.json({ error: "invalid_thread_id" }, { status: 400 })
   // §245 corrección: FULL es por agente, no por tema — se lee la
   // decisión más reciente entre TODOS los hilos del dueño, para
   // que el switch se quede al cerrar/reabrir y sincronice entre
@@ -69,13 +69,13 @@ export async function POST(req: Request) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return NextResponse.json({ error: "invalid_body" }, { status: 400 })
   const body = raw as Record<string, unknown>
   const threadId = typeof body.threadId === "string" ? body.threadId : ""
-  const agentIds = Array.isArray(body.agentIds) ? body.agentIds.filter((v): v is string => typeof v === "string" && GRANT_AGENTS.has(v)) : []
+  const agentIds = Array.isArray(body.agentIds) ? body.agentIds.filter((v): v is string => typeof v === "string" && isFullAgentId(v)) : []
   const agentId = typeof body.agentId === "string" ? body.agentId : agentIds[0] || ""
   const toolKey = typeof body.toolKey === "string" ? body.toolKey : ""
   // §162: "full.access" es el UNICO switch de la Sala — enciende o
   // apaga las cuatro herramientas de ese agente en una sola accion.
   const toolKeys = toolKey === "full.access" ? [...FULL_ACCESS_TOOLS] : [toolKey]
-  if (!validId(threadId) || !AGENTS.has(agentId) || !toolKeys.every((k) => READ_TOOLS.has(k) || WRITE_TOOLS.has(k)) || typeof body.enabled !== "boolean") {
+  if ((!validId(threadId) && !agentId.startsWith("custom:")) || !isFullAgentId(agentId) || !toolKeys.every((k) => READ_TOOLS.has(k) || WRITE_TOOLS.has(k)) || typeof body.enabled !== "boolean") {
     return NextResponse.json({ error: "invalid_read_permission" }, { status: 400 })
   }
 
@@ -98,6 +98,11 @@ export async function POST(req: Request) {
   // nunca bloquea el switch: la decisión de Miguel ya quedó
   // guardada y el ejecutor FULL la respeta igual que la tabla.
   const vehicleSaved = toolKey === "full.access" ? await writeFullSwitches({ [agentId]: body.enabled as boolean }) : false
+  if (agentId.startsWith("custom:") && toolKey === "full.access") {
+    if (!vehicleSaved) return NextResponse.json({ error: "permission_save_failed" }, { status: 503 })
+    const rows = salaFullSwitchRows({ [agentId]: { enabled: body.enabled, at: new Date().toISOString() } })
+    return NextResponse.json({ permission: rows[0], permissions: rows, serverSaved: true })
+  }
   const serverSavedReply = () => {
     const rows = salaFullSwitchRows({ [agentId]: { enabled: body.enabled, at: new Date().toISOString() } })
     return NextResponse.json({ permission: rows[0], permissions: rows, legacyFallback: true, serverSaved: true })
