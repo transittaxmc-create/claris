@@ -858,8 +858,8 @@ test("§131 Classic Ryde earnings popup (example 1): the breakdown closes by the
   assert.equal(trip.earnings, 59) // Base Fare
   assert.equal(trip.toll, 7.46) // Tolls & Parking
   assert.equal(trip.platformFee, 2.95) // Owed to Base
-  assert.equal(round2(grossOf(trip)), 59) // §277: 59 + reembolso 7.46 − toll pagado 7.46
-  assert.equal(round2(netOf(trip)), 56.05) // 59 − fee 2.95
+  assert.equal(round2(grossOf(trip)), 66.46) // §291 fare+toll due // §277: 59 + reembolso 7.46 − toll pagado 7.46
+  assert.equal(round2(netOf(trip)), 63.51) // §291 due − fee
   assert.equal(trip.ref, "2462161")
   assert.equal(tripDateOf(trip), "2026-11-25")
   // El popup SÍ trae número (su Job #): ninguna marca de «sin referencia».
@@ -1328,11 +1328,11 @@ test("§132 totals check (Miguel, same call): platform groups and the day Gross 
     nowIso: "2026-11-25T22:00:00.000Z",
     fallbackTime: "09:00",
   })
-  assert.equal(round2(grossOf(popupTrip)), 59) // §277
-  assert.equal(round2(netOf(popupTrip)), 56.05)
+  assert.equal(round2(grossOf(popupTrip)), 66.46) // §291
+  assert.equal(round2(netOf(popupTrip)), 63.51)
   const popupGroups = groupByPlatform(dayTrips([popupTrip], "2026-11-25"))
-  assert.equal(round2(popupGroups[0].gross), 59) // §277
-  assert.equal(round2(popupGroups[0].net), 56.05)
+  assert.equal(round2(popupGroups[0].gross), 66.46) // §291
+  assert.equal(round2(popupGroups[0].net), 63.51)
 })
 
 test("§132 wiring: batch upload with a queue, the general multi-trip reader, and the inbox backfill are all connected", async () => {
@@ -1472,8 +1472,8 @@ test("§136 field-by-field — Classic Ryde earnings popup (example 1): every vi
   assert.equal(trip.earnings, 59.0)
   assert.equal(trip.toll, 7.46)
   assert.equal(trip.platformFee, 2.95)
-  assert.equal(grossOf(trip), 59) // §277: reembolso y pago se cancelan
-  assert.equal(round2(netOf(trip)), 56.05)
+  assert.equal(grossOf(trip), 66.46) // §291 fare+toll due
+  assert.equal(round2(netOf(trip)), 63.51)
   // §136: la hora de recogida queda guardada como DATO del registro.
   assert.equal((trip.raw as any).pickupTime, "11:15 AM")
   // El canal «CH», sin casilla propia, vive en la transcripción — no se pierde.
@@ -1742,8 +1742,8 @@ test("§138 printed toll: it lands in the trip's TOLL line — added into the br
   const popupTrip = buildTripFromPlatformIncome({ id: "trip-popup-toll", entryId: "income-popup-toll", amount: 63.51, date: "2026-11-25", draft: classicRydePopupDraft(), nowIso: "2026-11-25T17:00:00.000Z", fallbackTime: "09:00" })
   assert.equal(round2(popupTrip.toll), 7.46, "the printed toll is recorded in the trip's TOLL line")
   assert.equal(round2(popupTrip.earnings), 59, "the fare stays whole")
-  assert.equal(round2(grossOf(popupTrip)), 59, "§277 fare + toll reimbursed − toll paid")
-  assert.equal(round2(netOf(popupTrip)), 56.05)
+  assert.equal(round2(grossOf(popupTrip)), 66.46, "§291 fare + toll = amount due")
+  assert.equal(round2(netOf(popupTrip)), 63.51)
   // Uber con toll impreso: queda registrado en su línea TOLL y el total
   // NO lo duplica (el toll de Uber ya viene dentro de lo que paga).
   const uberToll: PlatformIncomeDraft = {
@@ -1805,13 +1805,13 @@ test("§138 the question's YES: the toll joins the trip's TOLL line — on top o
     { platform: dispatch.platform, lineItems: dispatch.lineItems, grossAmount: 59, netAmount: 59, displayedTotal: undefined },
     { plazaName: "Queens Midtown Tunnel", amount: 7.46 },
   )
-  assert.equal(added.amountDelta, -7.46) // §277: el toll pagado descuenta
+  assert.equal(added.amountDelta, 7.46) // §291: toll añadido suma al amount due
   const draftWithToll: PlatformIncomeDraft = { ...dispatch, lineItems: added.lineItems, grossAmount: added.grossAmount, netAmount: added.netAmount }
-  const trip = buildTripFromPlatformIncome({ id: "trip-route-toll", entryId: "income-route-toll", amount: 51.54, date: "2026-11-24", draft: draftWithToll, nowIso: "2026-11-24T22:00:00.000Z", fallbackTime: "09:00" })
+  const trip = buildTripFromPlatformIncome({ id: "trip-route-toll", entryId: "income-route-toll", amount: 66.46, date: "2026-11-24", draft: draftWithToll, nowIso: "2026-11-24T22:00:00.000Z", fallbackTime: "09:00" })
   assert.equal(round2(trip.toll), 7.46, "the accepted toll is in the trip's TOLL line")
   assert.equal(round2(trip.earnings), 59, "the fare stays whole")
-  assert.equal(round2(grossOf(trip)), 51.54, "§277 fare − toll paid by Miguel")
-  assert.equal(round2(netOf(trip)), 51.54)
+  assert.equal(round2(grossOf(trip)), 66.46, "§291 fare + toll = amount due")
+  assert.equal(round2(netOf(trip)), 66.46)
   // Uber: SÍ a la pregunta → la línea entra pero los totales NO se
   // mueven (regla 19-oct: su toll vive en su línea, sin duplicar).
   const uberAdded = applyRouteTollAddition(

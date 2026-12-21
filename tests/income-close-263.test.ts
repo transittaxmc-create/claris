@@ -30,7 +30,7 @@ function trip(partial: Partial<Trip>): Trip {
 }
 
 function squares(b: ReturnType<typeof incomeCloseBreakdown>) {
-  const sum = Math.round((b.base + b.tollsReimbursed - b.tollsPaid + b.tips - b.fees) * 100) / 100
+  const sum = Math.round((b.base + b.tolls + b.tips - b.fees) * 100) / 100 // §291 Fare+Tolls+Tips−Fees=due
   assert.equal(sum, b.net, `Base ${b.base} + Tolls ${b.tolls} + Tips ${b.tips} − Fees ${b.fees} != Net ${b.net}`)
 }
 
@@ -68,10 +68,10 @@ test("§263 Uber con tip y toll separados: Fare $42.50 + Tolls $6.50 + Tips $8.0
   squares(b)
 })
 
-test("§263/§277 voucher Classic Ryde con toll impreso reembolsado: Fare $59 + Tolls $7.46 − Tolls pagado $7.46 − Fees $2.95 = $56.05", () => {
+test("§263/§291 voucher Classic Ryde toll incluido: Fare $59 + Tolls $7.46 − Fees $2.95 = $63.51 due", () => {
   const t = trip({ platform: "Classic Ryde", isVoucher: true, earnings: 59, toll: 7.46, tollReimbursed: 7.46, platformFee: 2.95 })
   const b = incomeCloseBreakdown([t])
-  assert.deepEqual(b, { base: 59, tolls: 0, tollsPaid: 7.46, tollsReimbursed: 7.46, tips: 0, fees: 2.95, net: 56.05, count: 1 })
+  assert.deepEqual(b, { base: 59, tolls: 7.46, tollsPaid: 7.46, tollsReimbursed: 7.46, tips: 0, fees: 2.95, net: 63.51, count: 1 })
   squares(b)
 })
 

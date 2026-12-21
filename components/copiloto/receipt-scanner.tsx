@@ -12,7 +12,7 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
-import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, mergeTollNote, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, mergeTollNote, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, scanTollMath, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
 import { detectRouteTollsFromGeometry, placeDetectedRouteTolls, type DetectedRouteToll } from "./toll-detect"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
@@ -359,13 +359,15 @@ export function ReceiptScanner({
     setIncomeLines(nextLines)
     const positive = Math.round(nextLines.filter((l) => Number(l.amount) > 0).reduce((s, l) => s + Number(l.amount || 0), 0) * 100) / 100
     const negativeAbs = Math.round(Math.abs(nextLines.filter((l) => Number(l.amount) < 0).reduce((s, l) => s + Number(l.amount || 0), 0)) * 100) / 100
-    // §277: toll detectado o añadido por Miguel (no impreso) lo pagó
-    // él: sale del bruto y entra en deducciones — el neto lo descuenta,
-    // nunca lo suma como ingreso. El toll impreso (reembolso) sí suma.
-    const paidToll = Math.round(nextLines.filter((l) => l.kind === "toll" && /^(Detected from route|Added by)/.test(String(l.note || ""))).reduce((sum, l) => sum + Number(l.amount || 0), 0) * 100) / 100
-    const signed = Math.round((positive - negativeAbs - 2 * paidToll) * 100) / 100
-    setIncomeGross(positive - paidToll ? (positive - paidToll).toFixed(2) : "")
-    setIncomeDeductions((negativeAbs + paidToll).toFixed(2))
+    // §291 (Miguel, 2026-12-21): AMOUNT = lo que ellos le van a pagar.
+    // Toll detectado/añadido no sumado en el documento SUMA al due
+    // ($50.00 + $7.46 = $57.46); toll impreso ya está en las líneas y
+    // no se suma otra vez. Neto contable = due − toll pagado, solo
+    // línea secundaria en pantalla. Nunca $42.54 en el caso foto.
+    const math = scanTollMath(nextLines, incomePlatform)
+    const signed = math.amountDue
+    setIncomeGross(positive ? positive.toFixed(2) : "")
+    setIncomeDeductions(negativeAbs.toFixed(2))
     setIncomeNet(signed ? signed.toFixed(2) : "")
     setIncomeDisplayed(signed ? signed.toFixed(2) : "")
     if (signed) setImporte(signed.toFixed(2))
@@ -761,7 +763,7 @@ export function ReceiptScanner({
             if (delta !== 0) setImporte((prev) => (prev === "" ? prev : (Math.round((Number(prev) + delta) * 100) / 100).toFixed(2)))
           })()
         } else if (printedToll) {
-          setRouteTollCheck("Toll from the document — route detection did not add another.")
+          setRouteTollCheck("Toll included in document total — not added again. Route detection did not add another.")
         }
         setIncomeDuration(draft.durationMinutes == null ? "" : String(draft.durationMinutes))
         setIncomeDistance(draft.distance == null ? "" : String(draft.distance))
@@ -1474,7 +1476,7 @@ export function ReceiptScanner({
                 <div className="mt-2 rounded-xl border p-3" style={{ borderColor: "#f59e0b", background: SURFACE }}>
                   {incomeLines.filter((line) => String(line.note || "").startsWith("Detected from route")).map((line) => (
                     <div key={line.id} className="flex items-start gap-2">
-                      <p className="flex-1 text-[12px] font-bold leading-snug" style={{ color: INK }}>Detected from route — {line.label} (${Number(line.amount).toFixed(2)} E-ZPass estimate) was added to the breakdown below and counted in the total. It is not printed on the document. Correct it in its box, or remove it before saving.</p>
+                      <p className="flex-1 text-[12px] font-bold leading-snug" style={{ color: INK }}>Detected from route — {line.label} (${Number(line.amount).toFixed(2)} E-ZPass estimate) was added to the breakdown below. Toll added — included in amount due. It is not printed on the document. Correct it in its box, or remove it before saving.</p>
                       <button type="button" onClick={() => removeDetectedToll(line.id)} className="shrink-0 rounded-lg px-3 py-2 text-[12px] font-extrabold active:scale-[0.98]" style={{ background: CARD, color: ERR, border: `1px solid ${LINE}` }}>Remove detected toll</button>
                     </div>
                   ))}
@@ -1497,11 +1499,11 @@ export function ReceiptScanner({
                     </div>
                   ))}
                   <button type="button" onClick={() => { const id = `line-${Date.now().toString(36)}`; setIncomeLineTexts((prev) => ({ ...prev, [id]: "0" })); applyIncomeLines([...incomeLines, { id, label: "Toll", kind: "toll", amount: 0, note: "Added by you at review — not printed on the document (§277)." }]) }} className="mt-2 rounded-lg px-3 py-2 text-[11px] font-extrabold active:scale-[0.98]" style={{ background: SURFACE, color: INK, border: `1px solid ${LINE}` }}>+ Add a line (tip, toll, fee…)</button>
-                  {incomeLines.length > 0 && <p className="mt-1.5 text-[11px] font-bold tabular-nums" style={{ color: SUB }}>Lines add to {sumMoneyLines(incomeLines).toFixed(2)} — Gross, Net and Displayed total follow the lines as you edit.</p>}
+                  {incomeLines.length > 0 && (() => { const m = scanTollMath(incomeLines, incomePlatform); return <p className="mt-1.5 text-[11px] font-bold tabular-nums" style={{ color: SUB }}>Amount due from platform/company: {m.amountDue.toFixed(2)}{m.tollCase === "added" ? ` — Toll added — included in amount due (${(m.amountDue - m.addedToll).toFixed(2)} + toll ${m.addedToll.toFixed(2)} = ${m.amountDue.toFixed(2)})` : m.tollCase === "included" ? ` — Toll included in document total — not added again (toll ${m.tollPaid.toFixed(2)})` : ""}{m.tollPaid > 0 ? ` · Toll you paid: ${m.tollPaid.toFixed(2)} · Net earning: ${m.netEarning.toFixed(2)}` : ""}</p> })()}
                 </div>
               )}
               {incomeListTrips.length === 0 && incomeSuspicious.length > 0 && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: "color-mix(in srgb, var(--n1-neg) 12%, transparent)", color: ERR }}>REVIEW: {incomeSuspicious.map((line) => `${line.label} $${Number(line.amount).toFixed(2)}`).join(", ")} is larger than the whole fare. Check the decimal before saving.</p>}
-              {incomeListTrips.length === 0 && incomeCheck && incomeSuspicious.length === 0 && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : incomeCheck.status === "balanced" && detectedTollSum > 0 ? "color-mix(in srgb, #f59e0b 16%, transparent)" : incomeCheck.status === "balanced" ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : incomeCheck.status === "balanced" && detectedTollSum > 0 ? "#f59e0b" : incomeCheck.status === "balanced" ? OK : SUB }}>{incomeCheck.status === "balanced" && detectedTollSum > 0 ? `Document lines reconcile to ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)}; detected route tolls subtract ${detectedTollSum.toFixed(2)} you paid, not printed on the document — net total ${(sumMoneyLines(incomeLines) - 2 * detectedTollSum).toFixed(2)}. Remove a detected toll if the route did not cross it.` : incomeCheck.status === "balanced" ? `✓ Line items reconcile exactly: they add to ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)}.` : incomeCheck.status === "discrepancy" ? `REVIEW: the lines above add to ${(incomeCheck.lineItemsCents / 100).toFixed(2)} but the document total is ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)} — ${incomeCheck.differenceCents! < 0 ? `missing ${Math.abs(incomeCheck.differenceCents! / 100).toFixed(2)}` : `${(incomeCheck.differenceCents! / 100).toFixed(2)} over`}. Add or fix a line in the breakdown; Save still works with the amounts shown.` : "No explicit comparable total — review source values."}</p>}
+              {incomeListTrips.length === 0 && incomeCheck && incomeSuspicious.length === 0 && <p className="mt-2 rounded-lg p-2 text-[11px] font-bold" style={{ background: incomeCheck.status === "discrepancy" ? "color-mix(in srgb, var(--n1-neg) 12%, transparent)" : incomeCheck.status === "balanced" && detectedTollSum > 0 ? "color-mix(in srgb, #f59e0b 16%, transparent)" : incomeCheck.status === "balanced" ? "color-mix(in srgb, var(--n1-pos) 12%, transparent)" : SURFACE, color: incomeCheck.status === "discrepancy" ? ERR : incomeCheck.status === "balanced" && detectedTollSum > 0 ? "#f59e0b" : incomeCheck.status === "balanced" ? OK : SUB }}>{incomeCheck.status === "balanced" && detectedTollSum > 0 ? `Document lines reconcile to ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)}. Toll added — included in amount due: ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)} + toll ${detectedTollSum.toFixed(2)} = ${(sumMoneyLines(incomeLines)).toFixed(2)} they will pay you. Toll you paid: ${detectedTollSum.toFixed(2)} · Net earning: ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)}. Remove a detected toll if the route did not cross it.` : incomeCheck.status === "balanced" ? `✓ Line items reconcile exactly: they add to ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)}.` : incomeCheck.status === "discrepancy" ? `REVIEW: the lines above add to ${(incomeCheck.lineItemsCents / 100).toFixed(2)} but the document total is ${((incomeCheck.expectedCents ?? 0) / 100).toFixed(2)} — ${incomeCheck.differenceCents! < 0 ? `missing ${Math.abs(incomeCheck.differenceCents! / 100).toFixed(2)}` : `${(incomeCheck.differenceCents! / 100).toFixed(2)} over`}. Add or fix a line in the breakdown; Save still works with the amounts shown.` : "No explicit comparable total — review source values."}</p>}
               {incomeListTrips.length === 0 && incomeAmountDerived && <p className="mt-2 rounded-lg p-2 text-[10px] font-bold" style={{ background: SURFACE, color: ERR }}>No source total was visible. Ledger amount is calculated from the visible line items; verify it before saving.</p>}
               {platformIncome.uncertainFields.length > 0 && <p className="mt-2 text-[10px]" style={{ color: ERR }}>Uncertain: {platformIncome.uncertainFields.join(", ")}</p>}
               {platformIncome.unrecognizedFields.length > 0 && <p className="mt-1 text-[10px]" style={{ color: FAINT }}>Other visible details: {platformIncome.unrecognizedFields.join(" · ")}</p>}

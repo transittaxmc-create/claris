@@ -586,18 +586,19 @@ export function grossOf(t: Trip): number {
   // Regla de Miguel (2026-10-19): en Uber/Lyft el peaje ya viene incluido en
   // lo que pagan — se registra en la casilla TOLLS para control, pero NO se
   // suma ni se resta (ya vive dentro de earnings).
-  // §277 (Miguel, 2026-12-15 12:44 EST): «los tolls wrong no discount».
-  // Fuera de Uber/Lyft, Charges es lo que le pagan y el toll salió de su
-  // bolsillo: se DESCUENTA. Solo suma la porción que el documento imprime
-  // como reembolso (tollReimbursed); el resto resta.
+  // §291 (Miguel, 2026-12-21): AMOUNT/due = lo que ellos le van a
+  // pagar = fare + toll. Toll ya incluido en el total del documento
+  // vive en su línea y no se suma otra vez (earnings es fare sin
+  // toll); toll detectado no sumado se añade encima. Neto contable
+  // = due − toll pagado, línea secundaria, nunca el receivable.
+  // Foto: $50.00 + $7.46 = $57.46 due; neto $50.00. Nunca $42.54.
   if (t.platform === "Uber" || t.platform === "Lyft") return Math.round((t.earnings + t.extraCash + t.tips) * 100) / 100
   const toll = Number(t.toll) || 0
-  const reimbursed = Math.min(Math.max(Number(t.tollReimbursed) || 0, 0), Math.max(toll, 0))
-  return Math.round((t.earnings + t.extraCash + t.tips + reimbursed - toll) * 100) / 100
+  return Math.round((t.earnings + t.extraCash + t.tips + toll) * 100) / 100
 }
 
 export function netOf(t: Trip): number {
-  return grossOf(t) - t.platformFee
+  return Math.round((grossOf(t) - t.platformFee) * 100) / 100
 }
 
 export function money(n: number): string {

@@ -382,7 +382,13 @@ export function incomeTripAmounts(draft: PlatformIncomeDraft, fallbackAmount: nu
   // §277: toll impreso en el documento = reembolso que suma; toll
   // detectado por ruta o añadido por Miguel (no impreso) lo pagó él y
   // se descuenta en grossOf. La nota de la línea lleva la procedencia.
-  const tollReimbursed = Math.max(0, round2cents(lines.filter((l) => l.kind === "toll" && !/^(Detected from route|Added by)/.test(String(l.note || ""))).reduce((s, l) => s + (Number(l.amount) || 0), 0)))
+  // §291: fuera de Uber/Lyft todo toll de línea vive en el amount
+  // due (impreso ya incluido, detectado añadido encima). En
+  // Uber/Lyft el toll ya viene dentro del fare: solo el impreso
+  // cuenta como reembolsado dentro de earnings, sin duplicar.
+  const tollReimbursed = draft.platform === "uber" || draft.platform === "lyft"
+    ? Math.max(0, round2cents(lines.filter((l) => l.kind === "toll" && !/^(Detected from route|Added by)/.test(String(l.note || ""))).reduce((s, l) => s + (Number(l.amount) || 0), 0)))
+    : toll
   const positive = round2cents(lines.filter((l) => (Number(l.amount) || 0) > 0).reduce((s, l) => s + (Number(l.amount) || 0), 0))
   const negativeAbs = round2cents(Math.abs(lines.filter((l) => (Number(l.amount) || 0) < 0).reduce((s, l) => s + (Number(l.amount) || 0), 0)))
   const netTarget = round2cents(Number(fallbackAmount) || 0)
@@ -1523,6 +1529,46 @@ export function markVoucherWithoutReference(draft: PlatformIncomeDraft): Platfor
 // sube el monto del registro (0 en Uber/Lyft).
 // ---------------------------------------------------------------------------
 
+
+// §291: matemática visible del escáner. amountDue = lo que la
+// plataforma/compañía le va a pagar (receivable, una vez). Toll
+// detectado/añadido no impreso suma al due; toll impreso ya vive en
+// las líneas del documento y NO se suma otra vez. tollPaid = gasto
+// que Miguel pagó; netEarning = due − tollPaid, solo secundario.
+// Uber/Lyft: el toll ya viene dentro del fare pagado, no suma.
+export interface ScanTollMath {
+  amountDue: number
+  addedToll: number
+  printedToll: number
+  tollPaid: number
+  netEarning: number
+  tollCase: "added" | "included" | "none"
+}
+export function scanTollMath(
+  lines: Array<{ kind: string; amount: number; note?: string }>,
+  platform?: string,
+): ScanTollMath {
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  const list = Array.isArray(lines) ? lines : []
+  const isAdded = (l: { kind: string; note?: string }) =>
+    l.kind === "toll" && /^(Detected from route|Added by)/.test(String(l.note || ""))
+  const addedToll = r2(list.filter(isAdded).reduce((s, l) => s + Number(l.amount || 0), 0))
+  const printedToll = r2(list.filter((l) => l.kind === "toll" && !isAdded(l)).reduce((s, l) => s + Number(l.amount || 0), 0))
+  const positive = r2(list.filter((l) => Number(l.amount) > 0).reduce((s, l) => s + Number(l.amount || 0), 0))
+  const negativeAbs = r2(Math.abs(list.filter((l) => Number(l.amount) < 0).reduce((s, l) => s + Number(l.amount || 0), 0)))
+  const tollInFare = platform === "uber" || platform === "lyft"
+  const amountDue = r2(positive - negativeAbs - (tollInFare ? addedToll : 0))
+  const tollPaid = r2(addedToll + printedToll)
+  return {
+    amountDue,
+    addedToll,
+    printedToll,
+    tollPaid,
+    netEarning: r2(amountDue - tollPaid),
+    tollCase: addedToll > 0 && !tollInFare ? "added" : tollPaid > 0 ? "included" : "none",
+  }
+}
+
 export interface RouteTollAddition {
   lineItems: PlatformIncomeLine[]
   grossAmount?: number
@@ -1554,15 +1600,18 @@ export function applyRouteTollAddition(
   if (!countsInTotals || !(amount > 0)) {
     return { lineItems, grossAmount: input.grossAmount, netAmount: input.netAmount, displayedTotal: input.displayedTotal, amountDelta: 0 }
   }
-  // §277: el toll de ruta lo pagó Miguel — el bruto (Charges) no se
-  // mueve y el neto/total mostrado BAJA por el toll. Nunca suma.
-  const drop = (v: number | undefined) => (v == null ? v : Math.round((v - amount) * 100) / 100)
+  // §291 (Miguel, 2026-12-21): AMOUNT = lo que ellos le van a pagar.
+  // Toll no impreso/no sumado en el documento se AÑADE: fare + toll =
+  // amount due (foto: $50.00 + $7.46 = $57.46). El neto contable
+  // ($57.46 − $7.46 toll pagado = $50.00) es línea secundaria, nunca
+  // el Amount. §277 restaba el toll y daba $42.54: corregido.
+  const add = (v: number | undefined) => (v == null ? v : Math.round((v + amount) * 100) / 100)
   return {
     lineItems,
-    grossAmount: input.grossAmount,
-    netAmount: drop(input.netAmount),
-    displayedTotal: drop(input.displayedTotal),
-    amountDelta: -amount,
+    grossAmount: add(input.grossAmount),
+    netAmount: add(input.netAmount),
+    displayedTotal: add(input.displayedTotal),
+    amountDelta: amount,
   }
 }
 

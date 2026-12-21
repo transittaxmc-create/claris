@@ -137,8 +137,10 @@ export function incomeCloseBreakdown(trips: Trip[]): IncomeCloseBreakdown {
       // base (Fare) sale sin el toll. No se descuenta dos veces.
       tollsReimbursed += toll
     } else {
+      // §291: el toll suma al amount due (fare + toll); reembolsado
+      // en el due, pagado por Miguel como gasto separado.
       tollsPaid += toll
-      tollsReimbursed += Math.min(Math.max(Number(t.tollReimbursed) || 0, 0), Math.max(toll, 0))
+      tollsReimbursed += toll
     }
     tips += Number(t.tips) || 0
     fees += Number(t.platformFee) || 0
@@ -150,8 +152,10 @@ export function incomeCloseBreakdown(trips: Trip[]): IncomeCloseBreakdown {
   const feesR = round2(fees)
   const netR = round2(net)
   return {
-    base: round2(netR - reimbR + paidR - tipsR + feesR),
-    tolls: round2(reimbR - paidR),
+    // §291: Fare + Tolls + Tips − Fees = amount due (net). Foto:
+    // $50.00 + $7.46 = $57.46. Neto contable = due − tollsPaid.
+    base: round2(netR - reimbR - tipsR + feesR),
+    tolls: reimbR,
     tollsPaid: paidR,
     tollsReimbursed: reimbR,
     tips: tipsR,

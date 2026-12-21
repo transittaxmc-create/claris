@@ -13,27 +13,27 @@ function trip(p: Partial<Trip>): Trip {
   return { id: "x", platform: "Aventus Ride", isVoucher: true, earnings: 0, extraCash: 0, tips: 0, toll: 0, platformFee: 0, pickup: "", dropoff: "", time: "10:00", ref: "", status: "pending", ...p } as Trip
 }
 
-test("§277 foto de Miguel: Aventus $190 − toll $7.46 = $182.54; otro $58 − $7.46 = $50.54; día Fare $248 − Tolls $14.92 = Net $233.08", () => {
+test("§291 foto: Aventus $190 + toll $7.46 = $197.46 due (neto $190); otro $58 + $7.46 = $65.46; día Fare $248 + Tolls $14.92 = Due $262.92, neto contable $248", () => {
   const a = trip({ earnings: 190, toll: 7.46 })
   const b = trip({ platform: "Classic Ryde", earnings: 58, toll: 7.46 })
-  assert.equal(netOf(a), 182.54)
-  assert.equal(netOf(b), 50.54)
+  assert.equal(netOf(a), 197.46)
+  assert.equal(netOf(b), 65.46)
   const day = incomeCloseBreakdown([a, b])
   assert.equal(day.base, 248)
   assert.equal(day.tollsPaid, 14.92)
-  assert.equal(day.tollsReimbursed, 0)
-  assert.equal(day.net, 233.08)
-  assert.equal(Math.round((day.base + day.tollsReimbursed - day.tollsPaid + day.tips - day.fees) * 100) / 100, day.net)
+  assert.equal(day.tollsReimbursed, 14.92)
+  assert.equal(day.net, 262.92)
+  assert.equal(Math.round((day.base + day.tolls + day.tips - day.fees) * 100) / 100, day.net)
 })
 
-test("§277 toll impreso como reembolso en el voucher: Charges $59 + reembolso $7.46 − toll pagado $7.46 − fee $2.95 = $56.05", () => {
+test("§291 toll impreso incluido: Charges $59 + toll $7.46 − fee $2.95 = $63.51 due, no se suma otra vez", () => {
   const t = trip({ platform: "Classic Ryde", earnings: 59, toll: 7.46, tollReimbursed: 7.46, platformFee: 2.95 })
-  assert.equal(netOf(t), 56.05)
+  assert.equal(netOf(t), 63.51)
   const b = incomeCloseBreakdown([t])
   assert.equal(b.base, 59)
   assert.equal(b.tollsReimbursed, 7.46)
   assert.equal(b.tollsPaid, 7.46)
-  assert.equal(b.net, 56.05)
+  assert.equal(b.net, 63.51)
 })
 
 test("§277 Uber/Lyft sin cambio: el toll ya viene dentro del pago, ni suma ni resta dos veces", () => {
@@ -50,7 +50,7 @@ test("§277 scanner: toll detectado (no impreso) nace pagado por Miguel; toll im
     { id: "c", label: "Charges", kind: "base_fare", amount: 190 },
     { id: "t", label: "Queens Midtown Tunnel", kind: "toll", amount: 7.46, note: "Detected from route — Queens Midtown Tunnel ($7.46 E-ZPass estimate)." },
   ] }, 182.54)
-  assert.deepEqual(detected, { earnings: 190, tips: 0, toll: 7.46, tollReimbursed: 0, platformFee: 0 })
+  assert.deepEqual(detected, { earnings: 190, tips: 0, toll: 7.46, tollReimbursed: 7.46, platformFee: 0 })
   const printed = incomeTripAmounts({ ...base, platform: "classic_ryde", lineItems: [
     { id: "c", label: "Charges", kind: "base_fare", amount: 59 },
     { id: "t", label: "Tolls & Parking", kind: "toll", amount: 7.46 },
@@ -68,8 +68,8 @@ test("§277 borrar funciona: viaje $197.46 borrado no resucita por la bajada del
   const wrong = trip({ id: "trip-197", earnings: 190, toll: 7.46, raw: { platformIncomeId: "entry-197" } })
   const keep = trip({ id: "trip-58", platform: "Classic Ryde", earnings: 58, toll: 7.46 })
   // Antes de borrar el día suma los dos; después solo el que queda.
-  assert.equal(incomeCloseBreakdown([wrong, keep]).net, 233.08)
-  assert.equal(incomeCloseBreakdown([keep]).net, 50.54)
+  assert.equal(incomeCloseBreakdown([wrong, keep]).net, 262.92)
+  assert.equal(incomeCloseBreakdown([keep]).net, 65.46)
   // Ítem sellado al borrar con el id enterrado + tumba: nunca candidato.
   const entry = { id: "entry-197", amount: 197.46, date: "2026-12-15", tripBackfilledAt: "2026-12-15T18:00:00Z", tripBackfilledTripId: "trip-197",
     platformIncome: { schemaVersion: 1, platform: "aventus_ride", platformIdentified: true, documentType: "voucher", pickup: "A", dropoff: "B", lineItems: [{ id: "c", label: "Charges", kind: "base_fare", amount: 190 }], unrecognizedFields: [], uncertainFields: [] } }
