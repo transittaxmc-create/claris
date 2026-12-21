@@ -204,7 +204,7 @@ export async function consultGithub(
       return {
         ok: true,
         source: "github",
-        data: { path: data.path, sha: data.sha, size: data.size, content: content.slice(0, 12000) },
+        data: { path: data.path, sha: data.sha, size: data.size, content /* §292: íntegro, sin corte — rangos en repo_read */ },
       }
     }
     const items = (Array.isArray(data) ? data : [data]).map((i) => {

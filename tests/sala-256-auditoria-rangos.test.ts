@@ -9,7 +9,7 @@ import {
 
 test("§256 mensajes.tsx completo por rangos, sin perder ni duplicar líneas", () => {
   const content = readFileSync(new URL("../components/copiloto/crm/mensajes.tsx", import.meta.url), "utf8")
-  assert.equal(Buffer.byteLength(content), 120839)
+  assert.equal(Buffer.byteLength(content), 124956)
   const chunks: string[] = []
   let start: number | undefined = 1
   let guard = 0

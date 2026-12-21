@@ -2,7 +2,7 @@ import "server-only"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { fullAccessOn, type GrantRow } from "@/lib/crm/agent-grants"
 import { validWritePath } from "@/lib/crm/agent-actions"
-import { auditRangeEvidence, extractFileInventory, sliceRepoReadRange, type AuditTarget, type FullToolCall } from "@/lib/crm/agent-full-tools"
+import { auditRangeEvidence, CRM_CHAT_AUDIT_BATCH, extractFileInventory, isAuditReadablePath, redactAuditSecrets, sliceRepoReadRange, type AuditTarget, type FullToolCall } from "@/lib/crm/agent-full-tools"
 import { consultGithub, consultSupabase, consultVercel, readFullSwitchRows, readServiceConfig, recordAgentAudit, type ServiceKeys } from "@/lib/crm/service-keys"
 import { AGENT_REGISTRY_PATHS, agentInventoryContext, extractAgentInventory, extractGrantAgentIds } from "@/lib/crm/agent-registry-inventory"
 
@@ -92,9 +92,10 @@ export async function preloadAuditTarget(
   const gate = await verifyFullGate(agentId, threadId)
   if (!gate.ok) return { ok: false, reason: gate.reason }
   if (!gate.keys.githubToken) return { ok: false, reason: "GitHub master key missing in Settings → SERVICE KEYS." }
+  if (!isAuditReadablePath(target.path)) return { ok: false, reason: `DENIED repo_read ${target.path}: outside audit allowlist (secrets/env never read).` }
   const r = await consultGithub(gate.keys, "read_file", target.path)
   if (!r.ok) return { ok: false, reason: `FAILED repo_read ${target.path}: ${r.error}` }
-  const content = String((r.data as { content?: string }).content || "")
+  const content = redactAuditSecrets(String((r.data as { content?: string }).content || ""))
   if (!content) return { ok: false, reason: `FAILED repo_read ${target.path}: empty content` }
   const totalLines = content.split("\n").length
   void recordAgentAudit([{ at: new Date().toISOString(), agent: agentId, kind: "read", text: `FULL audit preload ${target.path} ${totalLines} lines` }])
@@ -103,6 +104,29 @@ export async function preloadAuditTarget(
     totalLines,
     evidence: `${auditRangeEvidence(content, target.path)}\n${extractFileInventory(content, target.path)}`,
   }
+}
+
+/**
+ * §292 lote 1 auditoría: árbol recursivo (rutas/pantallas/
+ * componentes) + Chat de CRM precargado por rangos con evidencia
+ * firmada. Miguel 2026-12-21 14:47 EST «All agente»: todo agente
+ * configurado/activo con FULL verificado por su ID.
+ */
+export async function preloadCodeAuditBatch(
+  agentId: string,
+  threadId: string,
+): Promise<{ ok: true; evidence: string } | { ok: false; reason: string }> {
+  const gate = await verifyFullGate(agentId, threadId)
+  if (!gate.ok) return { ok: false, reason: gate.reason }
+  if (!gate.keys.githubToken) return { ok: false, reason: "GitHub master key missing in Settings → SERVICE KEYS." }
+  const tree = await executeFullTool({ tool: "repo_tree", args: { offset: 0, limit: 400 } }, agentId, threadId, { workAuthorized: true, publishAuthorized: false })
+  const parts: string[] = [tree]
+  for (const path of CRM_CHAT_AUDIT_BATCH) {
+    const pre = await preloadAuditTarget({ path, label: path }, agentId, threadId)
+    parts.push(pre.ok ? pre.evidence : `FAILED preload ${path}: ${pre.reason}`)
+  }
+  void recordAgentAudit([{ at: new Date().toISOString(), agent: agentId, kind: "read", text: "FULL §292 code audit batch 1 CRM Chat preloaded" }])
+  return { ok: true, evidence: parts.join("\n") }
 }
 
 export async function executeFullTool(
@@ -149,28 +173,48 @@ export async function executeFullTool(
         if (!q) return "FAILED repo_search: empty query."
         const r = await gh(keys, `/search/code?q=${encodeURIComponent(q)}+repo:${REPO}&per_page=20`)
         if (!r.ok) return `FAILED repo_search: GitHub HTTP ${r.status} ${clip(r.data, 400)}`
-        const items = ((r.data.items as Array<Record<string, unknown>>) || []).map((i) => i.path)
+        const items = ((r.data.items as Array<Record<string, unknown>>) || []).map((i) => String(i.path || "")).filter((x) => isAuditReadablePath(x))
         audit("read", `FULL repo_search: ${q}`)
         return `OK repo_search "${q}" (${r.data.total_count} hits): ${clip(items)}`
       }
       case "repo_tree": {
         if (!keys.githubToken) return "DENIED repo_tree: GitHub master key missing in Settings → SERVICE KEYS."
-        const path = String(args.path || "").replace(/^\/+/, "")
-        const r = await consultGithub(keys, "list", path)
-        audit("read", `FULL repo_tree: ${path || "/"}`)
-        return r.ok ? `OK repo_tree ${path || "/"}: ${clip(r.data)}` : `FAILED repo_tree: ${r.error}`
+        // §292: árbol RECURSIVO real (rutas/pantallas/componentes)
+        // por lotes con nextOffset; antes solo un nivel/60 ítems.
+        const prefix = String(args.path || "").replace(/^\/+/, "").replace(/\/$/, "")
+        if (prefix && (prefix.includes("..") || prefix.includes("\\"))) return "DENIED repo_tree: invalid path."
+        const ref = await gh(keys, `/repos/${REPO}/git/ref/heads/main`)
+        const sha = (ref.data.object as { sha?: string } | undefined)?.sha
+        if (!ref.ok || !sha) return `FAILED repo_tree: main ref HTTP ${ref.status}`
+        const commit = await gh(keys, `/repos/${REPO}/git/commits/${sha}`)
+        const treeSha = (commit.data.tree as { sha?: string } | undefined)?.sha
+        if (!treeSha) return "FAILED repo_tree: base tree missing."
+        const treeRes = await gh(keys, `/repos/${REPO}/git/trees/${treeSha}?recursive=1`)
+        if (!treeRes.ok) return `FAILED repo_tree: GitHub HTTP ${treeRes.status}`
+        const all = ((treeRes.data.tree as Array<Record<string, unknown>>) || [])
+          .filter((i) => i.type === "blob")
+          .map((i) => String(i.path || ""))
+          .filter((x) => isAuditReadablePath(x) && (!prefix || x.startsWith(prefix + "/")))
+          .sort()
+        const offset = Math.max(0, Math.floor(Number(args.offset) || 0))
+        const limit = Math.min(600, Math.max(50, Math.floor(Number(args.limit) || 400)))
+        const batch = all.slice(offset, offset + limit)
+        const nextOffset = offset + limit < all.length ? offset + limit : null
+        audit("read", `FULL repo_tree recursive ${prefix || "/"} ${offset}-${offset + batch.length}/${all.length}`)
+        return `OK repo_tree recursive ${prefix || "/"} · files ${offset + (batch.length ? 1 : 0)}–${offset + batch.length} of ${all.length} · nextOffset=${nextOffset === null ? "null (COMPLETE)" : nextOffset} · main ${sha.slice(0, 8)}:\n${batch.join("\n")}`
       }
       case "repo_read": {
         if (!keys.githubToken) return "DENIED repo_read: GitHub master key missing in Settings → SERVICE KEYS."
         const paths = (Array.isArray(args.paths) ? args.paths : [args.path]).map(String).slice(0, 6)
         const out: string[] = []
         for (const p of paths) {
+          if (!isAuditReadablePath(p)) { out.push(`--- ${p}: DENIED outside audit allowlist (secrets/env/binaries never read) ---`); continue }
           const r = await consultGithub(keys, "read_file", p)
           if (!r.ok) { out.push(`--- ${p}: FAILED ${r.error} ---`); continue }
           // §256: lectura por rangos con evidencia de tramo. Un
           // archivo grande ya no llega «truncado» en silencio: cada
           // lectura dice líneas X–Y de Z y el siguiente tramo exacto.
-          const range = sliceRepoReadRange(String((r.data as { content?: string }).content || ""), args)
+          const range = sliceRepoReadRange(redactAuditSecrets(String((r.data as { content?: string }).content || "")), args)
           const next = range.nextStartLine
             ? `nextStartLine=${range.nextStartLine} (sigue leyendo repo_read {paths:["${p}"], startLine:${range.nextStartLine}} hasta completar)`
             : "COMPLETO (nextStartLine=null)"
@@ -301,9 +345,11 @@ export async function executeFullTool(
         return r.ok ? `OK supabase_tables (live): ${clip(r.data, 6000)}` : `FAILED supabase_tables: ${r.error} (Supabase URL+service key in Settings → SERVICE KEYS)`
       }
       case "supabase_query": {
-        const r = await consultSupabase(keys, "query", String(args.table || ""), Number(args.limit || 5))
-        audit("read", `FULL supabase_query ${String(args.table || "")}`)
-        return r.ok ? `OK supabase_query (live): ${clip(r.data, 8000)}` : `FAILED supabase_query: ${r.error}`
+        // §292: datos de clientes/dinero fuera de la auditoría de
+        // código salvo orden expresa concreta de Miguel. Esquema/
+        // policies: supabase_tables + repo_read supabase/migrations.
+        audit("denied", `FULL supabase_query denied (data out of audit scope) ${String(args.table || "")}`)
+        return "DENIED supabase_query: client/money data is out of code-audit scope without Miguel express order. Schema/policies: supabase_tables + repo_read supabase/migrations/*.sql."
       }
       case "supabase_write": {
         if (!keys.supabaseUrl || !keys.supabaseServiceKey) return "DENIED supabase_write: Supabase URL+service key missing in Settings → SERVICE KEYS."

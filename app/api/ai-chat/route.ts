@@ -7,8 +7,8 @@ import { parseOwnerActionApprovals } from "@/lib/crm/agent-action-authorization"
 import { signAgentProvenance } from "@/lib/crm/agent-provenance"
 import { customNameAliasId, getBuiltInAgentKey, getCloudflareCredentials, getCustomAgent, getOllamaModel, OLLAMA_DEFAULT_MODEL, OLLAMA_DEFAULT_MODEL_NAME, readAgentBrief, resolveMetaRoutes, OPENROUTER_FREE_PACKAGE, ZAI_FREE_PACKAGE, GROQ_FREE_PACKAGE, CLOUDFLARE_FREE_PACKAGE, SILICONFLOW_FREE_PACKAGE, MISTRAL_FREE_PACKAGE, COHERE_PACKAGE, POLLINATIONS_FREE_PACKAGE, SCALEWAY_FREE_PACKAGE, ALIBABA_FREE_PACKAGE, REQUESTY_FREE_PACKAGE, VERCEL_GATEWAY_FREE_PACKAGE, NETMIND_PACKAGE, ANTIGRAVITY_AGENT_ID, ANTIGRAVITY_INTERACTIONS_ENDPOINT } from "@/lib/crm/agent-keys"
 import { buildServiceContext, executeAgentActions } from "@/lib/crm/service-keys"
-import { AUDIT_REPORT_ORDER, auditReplyProblems, auditReportMissing, extractFullToolCalls, forcedRepoSearchQuery, isAuditInstruction, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath, resolveAuditTarget } from "@/lib/crm/agent-full-tools"
-import { executeFullTool, preloadAuditTarget, verifyFullGate } from "@/lib/crm/full-tool-executor"
+import { AUDIT_REPORT_ORDER, auditReplyProblems, auditReportMissing, CODE_AUDIT_ORDER, CRM_CHAT_AUDIT_BATCH, extractFullToolCalls, forcedRepoSearchQuery, isAuditInstruction, isCodeAuditInstruction, isExplicitFullToolInstruction, isFullAccessRefusal, isGenericNoResultReply, isPublishInstruction, isWorkInstruction, missingKeyDeniedMessage, pickRepoReadPath, resolveAuditTarget } from "@/lib/crm/agent-full-tools"
+import { executeFullTool, preloadAuditTarget, preloadCodeAuditBatch, verifyFullGate } from "@/lib/crm/full-tool-executor"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 import { buildSalaBridgeRequestRow } from "@/lib/crm/sala-bridge"
@@ -2075,7 +2075,10 @@ async function postJson(req: Request) {
       // §256: orden de auditoría/inventario — el turno no cierra
       // con hallazgos repetidos ni «let me search»: reporte
       // estructurado completo o declaración exacta de lo que falta.
-      const auditOrder = isAuditInstruction(lastUserText)
+      const auditOrder = isAuditInstruction(lastUserText) || isCodeAuditInstruction(lastUserText)
+      // §292: auditoría de código DeepSeek — lote 1 Chat CRM +
+      // árbol recursivo precargados por el servidor.
+      const codeAudit = provider !== "muse" && isCodeAuditInstruction(lastUserText) // §292 All agente
       // §257: el servidor resuelve el tema a su archivo y lo
       // precarga completo por rangos; el agente redacta sobre esa
       // evidencia firmada, no elige otro archivo.
@@ -2084,7 +2087,15 @@ async function postJson(req: Request) {
       let auditTotalLines = 0
       let auditPreloadDelivered = false
       let auditBlocker = ""
-      if (auditTarget) {
+      if (codeAudit) {
+        const batch = await preloadCodeAuditBatch(provider, threadId)
+        if (batch.ok) {
+          auditPreloadEvidence = batch.evidence
+          toolEvidence.push("§292 code audit batch 1 CRM Chat + recursive tree preloaded")
+        } else {
+          auditBlocker = batch.reason
+        }
+      } else if (auditTarget) {
         const pre = await preloadAuditTarget(auditTarget, provider, threadId)
         if (pre.ok) {
           auditPreloadEvidence = pre.evidence
@@ -2135,7 +2146,7 @@ async function postJson(req: Request) {
         }
         const results: string[] = []
         let serverOrder = auditForced
-          ? `${AUDIT_REPORT_ORDER}\nYour previous reply was NOT delivered as the audit: problems: ${auditMissing.join(", ") || "server preload not yet answered"}. ` +
+          ? `${codeAudit ? CODE_AUDIT_ORDER + "\n" : ""}${AUDIT_REPORT_ORDER}\nYour previous reply was NOT delivered as the audit: problems: ${auditMissing.join(", ") || "server preload not yet answered"}. ` +
             (auditTarget
               ? `The server resolved Miguel's topic to ${auditTarget.path} (${auditTotalLines} lines) and preloaded it COMPLETE by ranges; evidence below is signed by the server. Audit THAT file only, cite its real lines, never claim a read that did not happen, never repeat earlier findings as a new audit.\n${auditPreloadEvidence}\n`
               : "Continue now with repo_read ranges and the complete structured report.\n")
@@ -2188,7 +2199,8 @@ async function postJson(req: Request) {
           // otro archivo se rechaza sin ejecutar.
           if (auditTarget && call.tool === "repo_read") {
             const paths = (Array.isArray(call.args.paths) ? call.args.paths : [call.args.path]).map(String)
-            if (paths.some((x) => x !== auditTarget.path)) {
+            const allowedAuditPaths = codeAudit ? new Set<string>(CRM_CHAT_AUDIT_BATCH) : new Set([auditTarget.path])
+            if (paths.some((x) => !allowedAuditPaths.has(x) && !(codeAudit && /^(app|components|lib|supabase\/migrations|docs|tests)\//.test(x)))) {
               results.push(`REJECTED repo_read: Miguel's audit target is ${auditTarget.path}; reading ${paths.join(", ")} does not complete this request.`)
               continue
             }

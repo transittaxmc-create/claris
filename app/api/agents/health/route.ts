@@ -19,11 +19,14 @@ export const dynamic = "force-dynamic"
 async function fullProof(provider: string, body: Record<string, unknown>): Promise<string | null> {
   if (body.fullProof !== true || typeof body.threadId !== "string" || !body.threadId) return null
   try {
-    const out = await executeFullTool(
-      { tool: "repo_read", args: { paths: ["package.json"], startLine: 1, endLine: 5 } },
-      provider, body.threadId, { workAuthorized: false, publishAuthorized: false },
-    )
-    return String(out).slice(0, 400)
+    // §292 All agente: prueba real por agente — árbol recursivo,
+    // lectura Chat CRM con líneas y .env denegado, con su ID.
+    const tree = await executeFullTool({ tool: "repo_tree", args: { offset: 0, limit: 50 } }, provider, body.threadId, { workAuthorized: false, publishAuthorized: false })
+    const read = await executeFullTool({ tool: "repo_read", args: { paths: ["components/copiloto/crm/mensajes.tsx", ".env"], startLine: 1, endLine: 5 } }, provider, body.threadId, { workAuthorized: false, publishAuthorized: false })
+    const treeLine = String(tree).split("\n")[0]
+    const readLine = String(read).split("\n").find((l) => l.includes("mensajes.tsx")) || String(read).split("\n")[0]
+    const denied = String(read).includes("DENIED outside audit allowlist") ? ".env DENIED" : ".env NOT DENIED"
+    return `${treeLine} · ${readLine} · ${denied}`.slice(0, 500)
   } catch { return "FAILED repo_read: proof could not run" }
 }
 
@@ -167,7 +170,7 @@ export async function POST(req: Request) {
     const ok = responseModel === resolved.model && typeof reply === "string" && reply.trim().length > 0
     return NextResponse.json({
       provider: "meta", tested: true, ok, route: resolved.route, source: resolved.source,
-      requestedModel: resolved.model, responseModel, elapsedMs,
+      requestedModel: resolved.model, responseModel, elapsedMs, fullProof: await fullProof("meta", body),
       ...(ok ? {} : { error: responseModel !== resolved.model ? "model_mismatch" : "empty_response" }),
     }, { status: ok ? 200 : 502 })
   } catch {

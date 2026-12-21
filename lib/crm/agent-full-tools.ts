@@ -398,10 +398,76 @@ export function auditReplyProblems(reply: string, target: AuditTarget, totalLine
   return [...new Set(problems)]
 }
 
+
+/**
+ * §292 FULL LECTURA DEEPSEEK (Miguel 2026-12-21 14:45–14:46 EST:
+ * «habilitar lectura de código de Copiloto V7 para DeepSeek en la
+ * sala AI Team, auditoría completa» + «Full access»). Causa raíz
+ * de la brecha: consultGithub cortaba TODO archivo a 12.000
+ * caracteres (mensajes.tsx = 124.956 bytes llegaba truncado y la
+ * evidencia §257 decía «completo») y repo_tree solo listaba un
+ * nivel con 60 ítems. Ahora: contenido íntegro por rangos,
+ * árbol recursivo por lotes, allowlist de lectura de auditoría
+ * con secretos denegados y valores redactados. Clientes/dinero/
+ * keys fuera salvo orden expresa concreta de Miguel.
+ */
+const AUDIT_READ_PREFIXES = ["app/", "components/", "lib/", "supabase/migrations/", "supabase/proposals/", "docs/", "tests/"]
+const AUDIT_READ_ROOT_FILES = new Set(["package.json", "tsconfig.json", "next.config.mjs", "postcss.config.mjs", "components.json", "README.md"])
+const AUDIT_DENY_RE = /(^|\/)(\.env[^/]*|[^/]*(secret|credential|private[-_]?key)[^/]*|id_rsa[^/]*|\.git\/|node_modules\/)/i
+const AUDIT_BINARY_RE = /\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|mp3|mp4|mov|woff2?|ttf|pem|key|p12|pfx|der|crt)$/i
+
+/** Ruta legible en auditoría FULL: allowlist del repo, sin
+ *  traversal, sin secretos/env/binarios. Denegada = no se lee. */
+export function isAuditReadablePath(path: string): boolean {
+  const p = String(path || "").trim().replace(/^\/+/, "")
+  if (!p || p.includes("..") || p.includes("\\") || p.includes("\0")) return false
+  if (AUDIT_DENY_RE.test(p) || AUDIT_BINARY_RE.test(p)) return false
+  if (AUDIT_READ_ROOT_FILES.has(p)) return true
+  if (/^AI_INSTRUCTIONS[\w-]*\.md$/.test(p)) return true
+  return AUDIT_READ_PREFIXES.some((pre) => p.startsWith(pre)) && /\.(tsx?|mjs|json|md|sql|css)$/.test(p)
+}
+
+/** Redacta valores secretos que aparezcan dentro de código
+ *  legible: la auditoría lee lógica, nunca llaves. */
+export function redactAuditSecrets(content: string): string {
+  return String(content || "")
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}/g, "$1[REDACTED]")
+    .replace(/\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]{10,})/g, "[REDACTED]")
+    .replace(/\beyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[REDACTED-JWT]")
+    .replace(/((?:api[_-]?key|secret|token|password|service[_-]?key|private[_-]?key)["']?\s*[:=]\s*["'])[^"']{8,}(["'])/gi, "$1[REDACTED]$2")
+}
+
+/** Orden de auditoría de código completa / lectura FULL. */
+export function isCodeAuditInstruction(text: string): boolean {
+  const t = String(text || "")
+  return isAuditInstruction(t) || /\b(lectura de c[oó]digo|leer el (repo|c[oó]digo)|[áa]rbol de rutas|full access|habilitar lectura)\b/i.test(t)
+}
+
+/** Lote 1 de la auditoría §292: Chat de CRM — componente,
+ *  handler de envío y carga de mensajes. El servidor lo precarga;
+ *  DeepSeek no pide rutas a Miguel. */
+export const CRM_CHAT_AUDIT_BATCH = [
+  "components/copiloto/crm/mensajes.tsx",
+  "app/api/crm/messages/approve/route.ts",
+  "app/api/crm/send/route.ts",
+  "app/api/crm/send/dispatch/route.ts",
+  "app/api/crm/state/route.ts",
+  "lib/crm/message-info.ts",
+  "lib/crm/classify-inbound.ts",
+  "lib/crm/draft-reply.ts",
+] as const
+
+export const CODE_AUDIT_ORDER =
+  "SERVER ORDER (§292 FULL code audit, Miguel 2026-12-21): you read the Copiloto V7 repo YOURSELF with your tools — never ask Miguel for paths, files or console errors. " +
+  "Batch order: (1) repo_tree recursive for routes/screens/components, (2) CRM Chat batch first (component + send handler + message loading, preloaded below with signed ranges), then the rest of pages by batches with repo_read ranges until nextStartLine=null. " +
+  "Logic files complete: send handlers, data loading, calculations (amounts/totals/taxes/dates/commissions), validations and permissions. Data/API config and schema/policies from supabase/migrations + supabase_tables (schema only). Runtime/console errors from vercel_logs. " +
+  "Secrets, keys, client and money DATA are out of scope: .env/secret paths are DENIED by the server and secret values in code arrive redacted — report the denial, never work around it. " +
+  "Write/deploy only under Miguel's instruction this turn and the existing switches."
+
 export const FULL_TOOLS_PROMPT = [
   "FULL REAL ACCESS IS ON for you (Miguel opened your FULL switch). You are NOT a dummy chat: the server gives you real tools and executes them with master keys that never reach you.",
   "To use a tool, end your reply with fenced blocks, one per call, max 4:",
   "```copiloto-tool\n{\"tool\":\"repo_search\",\"args\":{\"query\":\"FULL_ACCESS_TOOLS\"}}\n```",
-  "Tools: registry {} (agent inventory with IDs/grants) · repo_search {query} · repo_tree {path?} · repo_read {paths:[...], startLine?, endLine?} (real file contents BY LINE RANGE: result names lines X–Y of Z and nextStartLine — for large files keep reading ranges until nextStartLine is null; never ask Miguel for a path — search first) · repo_write {files:[{path,content}],message,branch?} (complete files, one commit to a review branch + PR; requires Miguel's work instruction this turn) · repo_write_main {files:[{path,content}],message} (commit DIRECTLY to main; ONLY if Miguel authorized publishing/push to main this turn — Vercel production deploy then triggers from main) · ci_status {pr} · compile_status {pr} (CI checks/jobs = compile+tests evidence; Vercel build logs via vercel_logs) · pr_merge {pr} (ONLY if Miguel authorized publishing this work) · vercel_deployments {} · vercel_logs {deploymentId} · vercel_deploy {ref} (publish authorization required) · supabase_tables {} · supabase_query {table,limit} · supabase_write {table,op:insert|update|delete,row?,match?} (work instruction required).",
+  "Tools: registry {} (agent inventory with IDs/grants) · repo_search {query} · repo_tree {path?, offset?, limit?} (RECURSIVE tree of routes/screens/components by batches: result names batch X–Y of Z and nextOffset — keep calling until nextOffset=null) · repo_read {paths:[...], startLine?, endLine?} (COMPLETE real file contents BY LINE RANGE, audit allowlist app/components/lib/supabase-migrations/docs/tests; .env/secret paths DENIED, secret values redacted: result names lines X–Y of Z and nextStartLine — for large files keep reading ranges until nextStartLine is null; never ask Miguel for a path — search first) · repo_write {files:[{path,content}],message,branch?} (complete files, one commit to a review branch + PR; requires Miguel's work instruction this turn) · repo_write_main {files:[{path,content}],message} (commit DIRECTLY to main; ONLY if Miguel authorized publishing/push to main this turn — Vercel production deploy then triggers from main) · ci_status {pr} · compile_status {pr} (CI checks/jobs = compile+tests evidence; Vercel build logs via vercel_logs) · pr_merge {pr} (ONLY if Miguel authorized publishing this work) · vercel_deployments {} · vercel_logs {deploymentId} · vercel_deploy {ref} (publish authorization required) · supabase_tables {} (schema only) · supabase_query {table,limit} (DENIED for client/money data without Miguel express order; schema/policies come from migrations + supabase_tables) · supabase_write {table,op:insert|update|delete,row?,match?} (work instruction required).",
   "The server runs your tools and returns verified TOOL RESULTS in the next turn of this same request; then you continue: read evidence, fix errors in a loop (write → compile_status/ci_status → correct → repo_write_main/pr_merge + vercel_deploy only with Miguel's publish word), and only claim done with commit/PR/check/deployment evidence. Never say you have no code access while FULL is on — use the tools. If a tool result says DENIED with a cause, report that exact cause; never invent access or results.",
 ].join("\n")
