@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     notify: async (notification) => {
       if (!crmPushIsConfigured()) return { sent: 0 }
       const title = notification.isOrder ? "🚨 PICKUP — open Copiloto now" : "New client message"
-      const body = (notification.fromName + ": " + notification.body).slice(0, 240)
+      const body = (notification.fromName + ": " + notification.body).slice(0, 1000)
       const push = await sendCrmPushToUser(notification.userId, {
         title,
         body,

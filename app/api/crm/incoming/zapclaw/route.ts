@@ -569,7 +569,7 @@ export async function POST(req: Request) {
           const who = String(data.contact_saved_name || data.contact_name || fromPhone || "WhatsApp")
           const push = await sendCrmPushToUser(ownerId, {
             title: isPickupAlert({ body, lane: filing.lane, fn: filing.fn, direction: "inbound" }) ? "🚨 PICKUP — open Copiloto now" : filing.fn === "taxes" ? "New WhatsApp message · Taxes" : "New WhatsApp message",
-            body: (who + ": " + body).slice(0, 240),
+            body: (who + ": " + body).slice(0, 1000),
             url: "/",
             tag: "crm-zapclaw-" + messageId,
           })
