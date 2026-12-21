@@ -92,6 +92,7 @@ import { canEditOrDeleteReservation, healReturnLegPatch, isReturnLeg, isRoundTri
 import { calcPrice, competitiveFare, specialFareMatch, type FareForm } from "@/lib/crm/fare"
 import { autoReplyText, matchAutoReply } from "@/lib/crm/auto-replies"
 import { clearEditedDraft, loadEditedDraft, saveEditedDraft } from "@/lib/crm/edited-draft"
+import { clearOpenTrip, rememberOpenTrip } from "@/lib/crm/open-trip"
 import { buildDraftReply, detectMessageLanguage } from "@/lib/crm/draft-reply"
 import { getLocalPhotoDataUrl, signedPhotoUrl } from "@/lib/crm/crm-photos"
 import { crmSupabaseBrowser } from "@/lib/crm/supabase-browser"
@@ -269,6 +270,9 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
      en el otro teléfono se ve igual aquí, sin esperar el pull de
      15 s ni avisar a nadie. */
   useEffect(() => { ctx.refreshCloud() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  /* §288B: el viaje abierto se recuerda para que BACK/RETRY de la
+     pantalla de error vuelvan a ESTE viaje, nunca a TODAY. */
+  useEffect(() => { rememberOpenTrip(id) }, [id])
   const [notesDraft, setNotesDraft] = useState<string | null>(null)
   /* Popup de mensaje MANUAL desde el viaje (decisión de Miguel,
      2026-12-01 ~20:26 EST): el texto nace de un preseteado por etapa
@@ -474,12 +478,40 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     return () => clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r?.id])
+  /* §288B (Miguel 2026-12-21 10:28 EST, foto Samsung): este
+     useEffect vivía DESPUÉS del return de viaje cerrado. Al
+     completar el viaje con el detalle abierto, el render cerrado
+     llamaba menos hooks que el abierto y React tumbaba la
+     pantalla al error boundary («Something interrupted this
+     screen»). Todos los hooks van ANTES de cualquier return
+     anticipado; el efecto ya se guarda solo si no hay reserva. */
+  /* §174: pin con tono — doble sonido de viaje, una vez por sesión,
+     si el retorno sigue pendiente sin hora por chequear. */
+  useEffect(() => {
+    if (!r || !isReturnLeg(r) || r.returnTime) return
+    const key = `claris_return_tone_${r.id}`
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1") } catch {}
+    try {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (!AC) return
+      const ac = new AC()
+      void ac.resume()
+      ;[0, 0.35].forEach((off) => {
+        const o = ac.createOscillator(); const g = ac.createGain()
+        o.frequency.value = 880; g.gain.value = 0.08
+        o.connect(g); g.connect(ac.destination)
+        o.start(ac.currentTime + off); o.stop(ac.currentTime + off + 0.22)
+      })
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r?.id, r?.leg, r?.returnTime])
+
   if (!r) {
     return (
       <div className="tdscreen">
         <div className="tdwrap">
           <div className="td-head">
-            <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
+            <button type="button" className="td-back" onClick={() => { clearOpenTrip(); ctx.patchUi({ resSel: null }) }}>{I.back} {tx("Back")}</button>
             <div className="td-title">{tx("Trip Detail")}</div>
             <span style={{ minWidth: 86 }} />
           </div>
@@ -507,7 +539,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       <div className="tdscreen">
         <div className="tdwrap">
           <div className="td-head">
-            <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
+            <button type="button" className="td-back" onClick={() => { clearOpenTrip(); ctx.patchUi({ resSel: null }) }}>{I.back} {tx("Back")}</button>
             <div className="td-title">{tx("Trip Detail")}</div>
             <span style={{ minWidth: 86 }} />
           </div>
@@ -666,7 +698,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
       const calc215 = calcPrice(fareForm)
       routeMins = calc215.mins || 0
       routeMi = calc215.mi || 0
-      const comp215 = competitiveFare([r.marketUber, r.marketLyft, r.marketEmpower, r.marketThroo], calc215.tlcReference)
+      const comp215 = competitiveFare([r.marketUber, r.marketLyft, r.marketEmpower, r.marketThroo])
       suggestedGeneral = comp215 ? comp215.suggested : calc215.total
       specialPrice = specialFareMatch(ctx.clients.find((c) => c.id === r.clientId), calc215.za, calc215.zb)?.price || 0
     } catch { routeMins = 0 }
@@ -731,27 +763,6 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
 
   trackRef.current = () => { void trackFlight() }
 
-  /* §174: pin con tono — doble sonido de viaje, una vez por sesión,
-     si el retorno sigue pendiente sin hora por chequear. */
-  useEffect(() => {
-    if (!r || !isReturnLeg(r) || r.returnTime) return
-    const key = `claris_return_tone_${r.id}`
-    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, "1") } catch {}
-    try {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (!AC) return
-      const ac = new AC()
-      void ac.resume()
-      ;[0, 0.35].forEach((off) => {
-        const o = ac.createOscillator(); const g = ac.createGain()
-        o.frequency.value = 880; g.gain.value = 0.08
-        o.connect(g); g.connect(ac.destination)
-        o.start(ac.currentTime + off); o.stop(ac.currentTime + off + 0.22)
-      })
-    } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [r?.id, r?.leg, r?.returnTime])
-
   /* Botones de etapa POR TARJETA, como en la foto de Miguel, y
      cambian de estado al presionarlos (decisión 2026-12-01). */
   function pressPickup() {
@@ -780,6 +791,8 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
     /* §172: viaje completado = link de tracking apagado. */
     try { localStorage.removeItem(`claris_track_${r!.id}`) } catch {}
     void fetch("/api/crm/tracking", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "stop", reservationId: r!.id }) }).catch(() => {})
+    /* §288B: Completed sube a la nube YA, no en la próxima sync. */
+    window.setTimeout(() => window.dispatchEvent(new CustomEvent("copiloto:flush-reservations")), 50)
     ctx.toast(tx(press.returnLeg ? "Outbound done — return trip stays open" : "Marked Completed"))
     if (!r!.paid) ctx.patchUi({ paySel: r!.id })
   }
@@ -1077,7 +1090,7 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
         {/* Header — FULL ROUTE arriba a la derecha, EN la fila del
             header como en el diseño original de ChatGPT */}
         <div className="td-head">
-          <button type="button" className="td-back" onClick={() => ctx.patchUi({ resSel: null })}>{I.back} {tx("Back")}</button>
+          <button type="button" className="td-back" onClick={() => { clearOpenTrip(); ctx.patchUi({ resSel: null }) }}>{I.back} {tx("Back")}</button>
           <div className="td-title">{tx("Trip Detail")}</div>
           <button type="button" className="td-routebar" onClick={openFullRoute}>
             {tx("FULL ROUTE")} {I.pin}

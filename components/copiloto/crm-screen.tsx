@@ -211,6 +211,20 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
   const ownerId = session?.user?.id || ""
 
   const patchUi = useCallback((p: Partial<UiState>) => setUi((u) => ({ ...u, ...p })), [])
+  /* §288B: BACK/RETRY de la pantalla de error vuelven con
+     /?trip=<id> — ese viaje se reabre aquí, nunca TODAY pelado. */
+  useEffect(() => {
+    try {
+      const tripId = new URLSearchParams(window.location.search).get("trip")
+      if (tripId) {
+        patchUi({ resSel: tripId })
+        const u = new URL(window.location.href)
+        u.searchParams.delete("trip")
+        window.history.replaceState(null, "", u.toString())
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // §102 (2026-12-05): exclusión mutua de capas con el panel de Amani
   // (amani.tsx) — si el panel se abre, se cierra cualquier hoja; si una
   // hoja se abre, se le avisa al panel que se cierre. Una sola capa a
