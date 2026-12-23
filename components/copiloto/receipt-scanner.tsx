@@ -12,7 +12,7 @@ import { archiveReceipt, findReceiptDuplicate, hashImage, loadReceipts } from ".
 import { loadExpenses } from "./storage"
 import { findBillByInvoiceNo } from "./bill-payments"
 import { T } from "@/lib/theme-tokens"
-import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, mergeTollNote, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, scanTollMath, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
+import { applyLearnedIncomeFormat, applyRouteTollAddition, ensureIncomeLineItems, evidenceArchiveTooLarge, INCOME_CATEGORIES, INCOME_PLATFORM_VALUES, incomeDraftFromCollapsedGroup, incomeDraftFromListRow, isPlatformIncomeDuplicate, cleanRouteStops, routeWaypoints, learnIncomeFingerprint, loadLearnedIncomeFingerprints, markVoucherWithoutReference, mergeTollNote, normalizeIncomeCurrency, platformIncomeDuplicateKey, reconcilePlatformIncome, registerPlatformForIncome, scanTollMath, saveLearnedIncomeFingerprints, suggestIncomeCategory, type IncomeCollapsedGroup, type IncomeDocumentType, type IncomeListTripRow, type IncomePlatform, type PlatformIncomeDraft } from "./platform-income"
 import { detectRouteTollsFromGeometry, placeDetectedRouteTolls, type DetectedRouteToll } from "./toll-detect"
 import { SelectorLogo } from "./selector-logo"
 import { applyIncomeUploadFailure, applyIncomeUploadSuccess, deleteLocalIncomeCapture, incomeCaptureDueAt, newIncomeCapture, storeLocalIncomeCapture, type LocalIncomeCapture } from "./income-evidence-store"
@@ -230,6 +230,7 @@ export function ReceiptScanner({
   const [incomeStartTime, setIncomeStartTime] = useState("")
   const [incomeEndTime, setIncomeEndTime] = useState("")
   const [incomePickup, setIncomePickup] = useState("")
+  const [incomeStops, setIncomeStops] = useState<string[]>([])
   const [incomeDropoff, setIncomeDropoff] = useState("")
   const [incomeDuration, setIncomeDuration] = useState("")
   const [incomeDistance, setIncomeDistance] = useState("")
@@ -573,7 +574,7 @@ export function ReceiptScanner({
           documentType: (["trip_receipt", "trip_summary", "earnings_summary", "weekly_statement", "adjustment", "voucher", "trip_list"].includes(String(r.documentType)) ? r.documentType : "unknown") as IncomeDocumentType,
           date: typeof r.date === "string" ? r.date : undefined,
           time: r.time, requestTime: r.requestTime, timeToPickup: r.timeToPickup, pickupTime: r.pickupTime, dropoffTime: r.dropoffTime, voucherNo: r.voucherNo, confirmationNo: r.confirmationNo, referenceId: r.referenceId, invoiceNo: typeof r.invoiceNo === "string" ? r.invoiceNo : undefined, startTime: r.startTime, endTime: r.endTime,
-          pickup: r.pickup, dropoff: r.dropoff,
+          pickup: r.pickup, stops: cleanRouteStops(r.stops).length ? cleanRouteStops(r.stops) : undefined, dropoff: r.dropoff,
           passengerName: typeof r.passenger === "string" ? r.passenger : undefined,
           durationMinutes: r.durationMinutes != null && Number.isFinite(Number(r.durationMinutes)) ? Number(r.durationMinutes) : undefined,
           distance: r.distance != null && Number.isFinite(Number(r.distance)) ? Number(r.distance) : undefined,
@@ -636,6 +637,7 @@ export function ReceiptScanner({
                 date: typeof row?.date === "string" ? row.date : undefined,
                 time: typeof row?.time === "string" ? row.time : undefined,
                 pickup: typeof row?.pickup === "string" ? row.pickup : undefined,
+                stops: cleanRouteStops(row?.stops).length ? cleanRouteStops(row?.stops) : undefined,
                 dropoff: typeof row?.dropoff === "string" ? row.dropoff : undefined,
                 netAmount: Math.round(net * 100) / 100,
                 // §132: si la foto enseña el desglose o los números de
@@ -693,6 +695,7 @@ export function ReceiptScanner({
         setIncomeStartTime(draft.startTime || "")
         setIncomeEndTime(draft.endTime || "")
         setIncomePickup(draft.pickup || "")
+        setIncomeStops(cleanRouteStops(draft.stops))
         setIncomeDropoff(draft.dropoff || "")
         // §272 (Miguel, 2026-12-15 11:46 EST): «si no lo puse y lo
         // detectó, que lo ponga». Si el documento NO trae toll (o lo
@@ -728,7 +731,7 @@ export function ReceiptScanner({
               const res = await fetch("/api/crm/tomtom/route", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ waypoints: [{ address: withState(draft.pickup || "") }, { address: withState(draft.dropoff || "") }] }),
+                body: JSON.stringify({ waypoints: routeWaypoints(draft).map((address) => ({ address: withState(address) })) }),
               })
               const data = res.ok ? await res.json().catch(() => null) : null
               if (data && Array.isArray(data.geometry) && data.geometry.length > 1) {
@@ -1072,6 +1075,7 @@ export function ReceiptScanner({
           startTime: incomeStartTime || undefined,
           endTime: incomeEndTime || undefined,
           pickup: incomePickup || undefined,
+          stops: cleanRouteStops(incomeStops).length ? cleanRouteStops(incomeStops) : undefined,
           dropoff: incomeDropoff || undefined,
           durationMinutes: incomeDuration.trim() ? Number(incomeDuration) : undefined,
           distance: incomeDistance.trim() ? Number(incomeDistance) : undefined,
@@ -1464,6 +1468,12 @@ export function ReceiptScanner({
                   <label className="mt-2 block text-[10px] font-bold" style={{ color: SUB }}>Pickup
                     <input value={incomePickup} onChange={(e) => setIncomePickup(e.target.value)} placeholder="—" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} />
                   </label>
+                  {/* §296: cada parada impresa en su línea, en orden de ruta — el round trip se ve completo. */}
+                  {incomeStops.map((stop, i) => (
+                    <label key={i} className="mt-2 block text-[10px] font-bold" style={{ color: SUB }}>Stop {i + 1}
+                      <input value={stop} onChange={(e) => setIncomeStops(incomeStops.map((s, j) => (j === i ? e.target.value : s)))} placeholder="—" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} />
+                    </label>
+                  ))}
                   <label className="mt-2 block text-[10px] font-bold" style={{ color: SUB }}>Drop-off
                     <input value={incomeDropoff} onChange={(e) => setIncomeDropoff(e.target.value)} placeholder="—" className="mt-1 w-full rounded-lg px-2 py-2 text-sm" style={{ background: CARD, color: INK, border: `1px solid ${LINE}` }} />
                   </label>

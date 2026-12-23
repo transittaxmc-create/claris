@@ -480,6 +480,8 @@ export type Trip = {
   tollReimbursed?: number
   platformFee: number
   pickup: string
+  /** §296: paradas intermedias en orden (round trip: pickup → stops → dropoff). */
+  stops?: string[]
   dropoff: string
   // Puntos GPS capturados (entry/storage los usan de verdad).
   pickupLoc?: LocationPoint

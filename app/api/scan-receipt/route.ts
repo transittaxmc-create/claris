@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 import { getBuiltInAgentKey, resolveMetaRoutes } from "@/lib/crm/agent-keys"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
-import { ensureIncomeLineItems, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
+import { cleanRouteStops, ensureIncomeLineItems, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
 import { scanAttemptTimeoutMs, scanBackoffMs } from "@/components/copiloto/scan-retry"
 
 export const runtime = "nodejs"
@@ -47,6 +47,7 @@ interface AnalysisResult {
   time?: string
   passenger?: string
   pickup?: string
+  stops?: string[]
   dropoff?: string
   voucherNo?: string
   confNo?: string
@@ -66,7 +67,7 @@ interface AnalysisResult {
   // varios vouchers/recibos en una foto): una fila por viaje VISIBLE, y
   // la fila trae también el desglose y los números de ESE viaje cuando
   // la foto los enseña.
-  listTrips?: Array<{ tripId?: string; date?: string; time?: string; pickup?: string; dropoff?: string; netAmount?: number; grossAmount?: number; deductionsTotal?: number; displayedTotal?: number; voucherNo?: string; confirmationNo?: string; referenceId?: string; passenger?: string; pickupTime?: string; dropoffTime?: string }>
+  listTrips?: Array<{ tripId?: string; date?: string; time?: string; pickup?: string; stops?: string[]; dropoff?: string; netAmount?: number; grossAmount?: number; deductionsTotal?: number; displayedTotal?: number; voucherNo?: string; confirmationNo?: string; referenceId?: string; passenger?: string; pickupTime?: string; dropoffTime?: string }>
   // §131: grupos de día COLAPSADOS de esa lista (el total se ve, los
   // jobs no): información visible que no se pierde ni se inventa.
   collapsedGroups?: Array<{ date?: string; trips?: number; total?: number }>
@@ -175,21 +176,22 @@ export async function POST(req: Request) {
 4. amount: The total amount this trip pays — the trip charge / fare for the service — as a float (e.g.: 62.00). No currency symbols or commas. Bases label it differently: it may appear as "Charges", "Fare", "Trip Fare", "Trip Amount", "Total", "Amount" or "Price", or next to the voucher number. If several money amounts appear, use the trip's TOTAL charge/fare — not the platform fee, not a toll, not a partial line item. If no amount is visible anywhere on the screen, return 0.
 5. passenger: The passenger name exactly as printed (e.g.: "Benjamin, Reign").
 6. pickup: The FULL pickup address exactly as printed, on ONE line, keeping street, cross streets in parentheses and city (e.g.: "88-55 199th St (State Hwy 25 / 89th Ave) Hollis, QU").
-7. dropoff: The FULL drop-off address exactly as printed, on ONE line, same rule.
-8. voucherNo: The Voucher number exactly as printed (e.g.: "1919809030-A"). If there is no voucher line, return null.
-9. confNo: The confirmation number (the "Conf#" value, digits only as printed, e.g.: "2460096"). If none, return null.
-10. refId: The "RefId" value exactly as printed (e.g.: "1919809030-414812132"). If none, return null.
-11. fop: The "FOP" text exactly as printed (e.g.: "CH 1 MEDICAL ANSWERING SERVICES"). If none, return null.
-12. pax: Number of passengers from "Pax/Lug" (the number BEFORE the slash) as an integer. If not shown, return null.
-13. lug: Number of luggage pieces from "Pax/Lug" (the number AFTER the slash) as an integer. If not shown, return null.
-14. classType: The "Class" value exactly as printed (e.g.: "SD"). If none, return null.
-15. dispatchPhone: The dispatch phone number exactly as printed. If none, return null.
-16. confidence: Decimal number from 0.0 to 1.0 indicating your certainty.
-17. platformIdentified: true ONLY if the platform / base is identified FROM EVIDENCE VISIBLE IN THE DOCUMENT ITSELF — the brand or base name or logo is printed on the screen, or the document is a platform-specific format that NAMES the base. If the company name does NOT appear anywhere in the document, return false — even if you believe you can guess the base from the layout, the dispatch phone number or the addresses. Guessing is FORBIDDEN: some payment screens (for example a "Ready to Pay" summary) show NO platform name at all.
-18. platformEvidence: If platformIdentified is true, quote the exact visible evidence (e.g.: "Header shows 'Classic Ryde'"). If platformIdentified is false, return null.
-19. platformFee: If the document shows a platform commission / fee charged for THIS job (for example an "Owed to Base", "Commission" or "Service fee" line with its amount), return that amount as a float. If no fee line is shown for the job, return null.
+7. stops: EVERY intermediate stop printed between Pickup and DropOff (lines labeled "Stop", "Stop 1", "Via", or any address line between them), in route order, each FULL address exactly as printed on ONE line. A round trip prints Pickup, then a Stop, then DropOff back at the pickup address — return that Stop here; NEVER drop it and never merge it into pickup/dropoff. Empty array when no stop is printed.
+8. dropoff: The FULL drop-off address exactly as printed, on ONE line, same rule.
+9. voucherNo: The Voucher number exactly as printed (e.g.: "1919809030-A"). If there is no voucher line, return null.
+10. confNo: The confirmation number (the "Conf#" value, digits only as printed, e.g.: "2460096"). If none, return null.
+11. refId: The "RefId" value exactly as printed (e.g.: "1919809030-414812132"). If none, return null.
+12. fop: The "FOP" text exactly as printed (e.g.: "CH 1 MEDICAL ANSWERING SERVICES"). If none, return null.
+13. pax: Number of passengers from "Pax/Lug" (the number BEFORE the slash) as an integer. If not shown, return null.
+14. lug: Number of luggage pieces from "Pax/Lug" (the number AFTER the slash) as an integer. If not shown, return null.
+15. classType: The "Class" value exactly as printed (e.g.: "SD"). If none, return null.
+16. dispatchPhone: The dispatch phone number exactly as printed. If none, return null.
+17. confidence: Decimal number from 0.0 to 1.0 indicating your certainty.
+18. platformIdentified: true ONLY if the platform / base is identified FROM EVIDENCE VISIBLE IN THE DOCUMENT ITSELF — the brand or base name or logo is printed on the screen, or the document is a platform-specific format that NAMES the base. If the company name does NOT appear anywhere in the document, return false — even if you believe you can guess the base from the layout, the dispatch phone number or the addresses. Guessing is FORBIDDEN: some payment screens (for example a "Ready to Pay" summary) show NO platform name at all.
+19. platformEvidence: If platformIdentified is true, quote the exact visible evidence (e.g.: "Header shows 'Classic Ryde'"). If platformIdentified is false, return null.
+20. platformFee: If the document shows a platform commission / fee charged for THIS job (for example an "Owed to Base", "Commission" or "Service fee" line with its amount), return that amount as a float. If no fee line is shown for the job, return null.
 
-Respond with ONLY a valid JSON object with these exact keys: company, date, time, amount, passenger, pickup, dropoff, voucherNo, confNo, refId, fop, pax, lug, classType, dispatchPhone, confidence, platformIdentified, platformEvidence, platformFee.`
+Respond with ONLY a valid JSON object with these exact keys: company, date, time, amount, passenger, pickup, stops, dropoff, voucherNo, confNo, refId, fop, pax, lug, classType, dispatchPhone, confidence, platformIdentified, platformEvidence, platformFee.`
       : esPlatformIncome
       ? `You are an expert platform-earnings document analyst. This is an INCOME screenshot or photo from a driver/delivery platform. It is not an expense receipt and not a dispatch booking. Extract EVERY legible field and EVERY separate money row. Do not assume all screenshots from one platform share the same layout.
 
@@ -201,7 +203,8 @@ Return a JSON object with these exact keys:
 - documentType: "trip_receipt" | "trip_summary" | "earnings_summary" | "weekly_statement" | "adjustment" | "voucher" | "trip_list" | "unknown". A medical transportation/platform voucher that represents driver income is still an INCOME document; use "voucher". A screen listing SEVERAL jobs with their own job numbers and amounts (an earnings list) is "trip_list" — see the listTrips key and the CLASSIC RYDE guide below. MORE GENERALLY (§132): if ONE photo or screenshot shows SEVERAL SEPARATE TRIPS — each one its own trip with its own total (trip cards on an earnings screen of ANY platform, several vouchers or receipts photographed together, a multi-trip payout screen) — it is also "trip_list": return EVERY visible trip in listTrips, one row per trip, never just the first one. A photo of a single trip is never "trip_list".
 - requestTime: request/accepted time if printed.
 - timeToPickup: preserve source wording such as "6 min" or "0.8 mi / 4 min".
-- pickupTime and dropoffTime: pickup and drop-off times; do not substitute request time.
+- pickupTime and dropoffTime: pickup and drop-off times; do not substitute request time. EXCEPTION — dispatch screens (Conf#/RefId/Company/Charges): the printed "Time" line IS the scheduled pickup time, so return it in BOTH time and pickupTime (never leave pickupTime empty when that Time line is printed; the ETA is never the pickup time).
+- stops: EVERY intermediate stop printed between Pickup and DropOff (lines labeled "Stop", "Stop 1", "Stop 2", "Via", or any address line between them), in route order, each the COMPLETE address exactly as printed on ONE line. A round trip prints Pickup, then a Stop, then DropOff back at the pickup address — that Stop MUST be returned here; never drop it, never merge it into pickup/dropoff, and never treat pickup = dropoff as "no route". Empty array when no stop is printed.
 - voucherNo, confirmationNo, referenceId, invoiceNo: exact visible identifiers. invoiceNo is ONLY a number the document labels Invoice / Invoice # / Bill number; a Trip ID, confirmation or reference number is NEVER copied into invoiceNo, and vice versa — each identifier in its own key. ALWAYS return EVERY number the document prints — voucher number, confirmation number, reference id, invoice number, job/order number: they are saved as part of the record, never optional, never dropped. An App #, Folio or invoice number with no better-fitting key goes in referenceId.
 - passenger: the passenger / rider name exactly as printed when the document shows one (dispatch screens do); otherwise null.
 - date: YYYY-MM-DD when visible, otherwise null.
@@ -211,7 +214,7 @@ Return a JSON object with these exact keys:
 - distance: numeric distance only when visible.
 - distanceUnit: "mi" | "km" | "unknown".
 - tripId: trip/order/earning identifier when visible, copied exactly.
-- listTrips: ONLY when the image shows SEVERAL SEPARATE TRIPS (documentType "trip_list"): an array with ONE object per VISIBLE trip — { tripId: the trip's job/order/voucher number digits exactly as printed, date: that trip's date as YYYY-MM-DD (its day-header date on a grouped list), time: the trip's time as printed, pickup, dropoff, netAmount: the trip's own total (what that trip pays the driver) }. Read EVERY visible trip — a photo with three trips returns three rows, never only the first. When the photo ALSO shows that trip's own breakdown or identifiers, include them in its row: grossAmount, deductionsTotal, displayedTotal, voucherNo, confirmationNo, referenceId, passenger, pickupTime, dropoffTime — only what is actually printed for THAT trip. displayedTotal at the TOP level: when the screen prints ONE grand total covering all the visible trips, return it as displayedTotal so the rows' sum can be checked against it; when it prints none, leave displayedTotal null. Otherwise omit listTrips or return an empty array. NEVER invent a job row for a collapsed day header whose jobs are not visible.
+- listTrips: ONLY when the image shows SEVERAL SEPARATE TRIPS (documentType "trip_list"): an array with ONE object per VISIBLE trip — { tripId: the trip's job/order/voucher number digits exactly as printed, date: that trip's date as YYYY-MM-DD (its day-header date on a grouped list), time: the trip's time as printed, pickup, stops (every intermediate Stop printed for that trip, route order), dropoff, netAmount: the trip's own total (what that trip pays the driver) }. Read EVERY visible trip — a photo with three trips returns three rows, never only the first. When the photo ALSO shows that trip's own breakdown or identifiers, include them in its row: grossAmount, deductionsTotal, displayedTotal, voucherNo, confirmationNo, referenceId, passenger, pickupTime, dropoffTime — only what is actually printed for THAT trip. displayedTotal at the TOP level: when the screen prints ONE grand total covering all the visible trips, return it as displayedTotal so the rows' sum can be checked against it; when it prints none, leave displayedTotal null. Otherwise omit listTrips or return an empty array. NEVER invent a job row for a collapsed day header whose jobs are not visible.
 - collapsedGroups: ONLY for that same list screen: one object per COLLAPSED day header whose jobs are NOT visible — { date: the header date as YYYY-MM-DD, trips: the header's printed trip count, total: the header's printed total }. That money was seen and must not be lost; it is recorded for review without inventing any job. Omit when every group is expanded.
 - lineItems: array preserving EVERY separate earning, adjustment and withholding row (up to 100). Each item has id, exact visible label, kind, amount, currency, note, confidence. Never combine tips, bonuses, incentives, surge, tolls, fees, taxes or deductions into base fare. For a deduction/fee/tax that reduces driver payout, encode amount as NEGATIVE even if source prints an unsigned positive amount; note the exact printed amount and wording. Amounts added to earnings are positive. Preserve adjustment sign. Do not manufacture rows.
 - grossAmount, deductionsTotal, netAmount, displayedTotal: values explicitly shown, PLUS their arithmetic completion when every component row is visible: grossAmount = the sum of the positive component rows, deductionsTotal = the sum of the withholding rows (0 when the document shows none), netAmount = grossAmount − deductionsTotal. Never invent a component row that is not visible, and never emit a printed subtotal as its own row.
@@ -221,7 +224,7 @@ Return a JSON object with these exact keys:
   * CLASSIC RYDE (a medical-transportation base; Limosys-style driver app) — the base's name is usually NOT printed on its earnings screens, so platformIdentified is false there unless the name is actually visible; the LAYOUT still maps exactly the same way. §136: this SAME Limosys-style layout also serves other bases (Aventus Ride, Eco Ride, Limosys) — if one of THOSE names is printed in the document, that printed platform is the answer (aventus_ride / eco_ride / limosys) and this guide still maps the money rows; never let the layout rename a document whose name is printed. Three screens:
     - EARNINGS DETAIL POPUP (one job; a header like "11/25/26 - 11:15 AM" over "Job #2462161 CH", then the route with a time beside each address, then money rows): the "Job #" digits → tripId. The header date → date (YYYY-MM-DD); the time beside the pickup address → pickupTime; the time beside the dropoff address → dropoffTime. The route addresses COMPLETE as printed, with their city lines. Money rows: "Base Fare" → base_fare line (positive); "Tolls & Parking" → toll line (positive); "Owed to Base" — usually printed in parentheses, e.g. ($2.95) — → fee line, NEGATIVE (it is what the driver owes the base). "Grand Total" → grossAmount. "Amount Earned" → netAmount AND displayedTotal. reconcileBasis "net". documentType "voucher". Check with the printed example: 59.00 + 7.46 = 66.46 (Grand Total) and 66.46 − 2.95 = 63.51 (Amount Earned).
     - "READY TO PAY" LIST (jobs grouped under day headers like "11/24/26 · 5 Trips · $239.12", each visible row showing a time, a # job number, pickup, dropoff and one amount): documentType "trip_list" and return listTrips with one object per VISIBLE job row — the row's amount is its Amount Earned (the driver's NET for that job; there is no breakdown on this screen). Each row's date is its day-header date, and each row's pickup and dropoff COMPLETE as printed on that row. displayedTotal = the printed total of the day group whose rows are visible. A COLLAPSED day header (its jobs not visible) contributes NO rows — never invent a job number for it — but DO return it in collapsedGroups with its date, trip count and printed total: that money was seen and is recorded for review, unidentified.
-    - DISPATCH SCREEN reached through THIS income reader (the assigned job: "Conf#", "RefId", "Company", "Voucher", "Charges"): the Company line names the base — return THAT base as platform with platformIdentified true (Classic Ryde → "classic_ryde", Aventus Ride → "aventus_ride", Eco Ride → "eco_ride", Limosys → "limosys"). Conf# → tripId AND confirmationNo; Voucher → voucherNo; RefId → referenceId — ALL of them, always: they are part of the record. "Charges" → ONE base_fare line with that amount (the job's base charge, before the earnings split — the Amount Earned arrives on the earnings screens). The passenger name → passenger AND sourceText. Pickup and dropoff COMPLETE as printed, cross streets in parentheses and city included. documentType "voucher". Date and time come from the screen's Time line.
+    - DISPATCH SCREEN reached through THIS income reader (the assigned job: "Conf#", "RefId", "Company", "Voucher", "Charges"): the Company line names the base — return THAT base as platform with platformIdentified true (Classic Ryde → "classic_ryde", Aventus Ride → "aventus_ride", Eco Ride → "eco_ride", Limosys → "limosys"). Conf# → tripId AND confirmationNo; Voucher → voucherNo; RefId → referenceId — ALL of them, always: they are part of the record. "Charges" → ONE base_fare line with that amount (the job's base charge, before the earnings split — the Amount Earned arrives on the earnings screens). The passenger name → passenger AND sourceText. Pickup, EVERY Stop line between them (in stops, route order — a round trip's Stop is never dropped), and DropOff COMPLETE as printed, cross streets in parentheses and city included. documentType "voucher". Date and time come from the screen's Time line, and that Time is also pickupTime.
 - currency: visible currency code/symbol normalized to ISO when unambiguous; otherwise null.
 - reconcileBasis: "gross" | "net" | "displayed" only if the document explicitly makes clear that the lineItems sum corresponds to that total; otherwise null.
 - unrecognizedFields: visible labels/values you cannot map safely.
@@ -510,6 +513,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
           date: /^\d{4}-\d{2}-\d{2}$/.test(rowDate) ? rowDate : undefined,
           time: cleanText(row?.time, 40),
           pickup: cleanText(row?.pickup),
+          stops: cleanRouteStops(row?.stops).length ? cleanRouteStops(row?.stops) : undefined,
           dropoff: cleanText(row?.dropoff),
           netAmount,
           grossAmount,
@@ -559,6 +563,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         startTime: cleanText((parsed as any).startTime, 40),
         endTime: cleanText((parsed as any).endTime, 40),
         pickup: cleanText(parsed.pickup),
+        stops: cleanRouteStops((parsed as any).stops).length ? cleanRouteStops((parsed as any).stops) : undefined,
         dropoff: cleanText(parsed.dropoff),
         passenger: cleanText(parsed.passenger, 120),
         durationMinutes: finiteMoney((parsed as any).durationMinutes),
@@ -583,6 +588,10 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         readerRoute,
         readerNote,
       }
+      // §296: en un voucher/despacho la línea Time impresa ES la hora de
+      // recogida — si el lector la dejó solo en time, pickupTime la toma
+      // (foto de Miguel 2026-12-23: Time 1:25 PM y Pickup time vacío).
+      if (!result.pickupTime && result.time && result.documentType === "voucher") result.pickupTime = result.time
       // §129: cierre determinista del desglose — si el modelo dejó
       // Gross/Deductions/Net en null pero el documento trae las líneas,
       // se completan aquí con la aritmética de las líneas visibles (la
@@ -670,6 +679,7 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         time: /^\d{1,2}:\d{2}$/.test(String(parsed.time || "")) ? String(parsed.time) : undefined,
         passenger: cleanText(parsed.passenger, 120),
         pickup: cleanText(parsed.pickup),
+        stops: cleanRouteStops((parsed as any).stops).length ? cleanRouteStops((parsed as any).stops) : undefined,
         dropoff: cleanText(parsed.dropoff),
         voucherNo: cleanText(parsed.voucherNo, 40),
         confNo: cleanText(parsed.confNo, 40),

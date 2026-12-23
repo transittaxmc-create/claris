@@ -419,6 +419,18 @@ export function TripEditSheet({
               className="rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-2 text-sm text-white outline-none placeholder:text-neutral-600"
             />
           </label>
+          {/* §296: paradas intermedias en orden — el round trip completo, editable. */}
+          {(draft.stops || []).map((stop, i) => (
+            <label key={i} className="flex flex-col gap-1">
+              <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">STOP {i + 1}</span>
+              <input
+                value={stop}
+                onChange={(e) => set("stops", (draft.stops || []).map((s, j) => (j === i ? e.target.value : s)))}
+                placeholder="Stop address"
+                className="rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-2 text-sm text-white outline-none placeholder:text-neutral-600"
+              />
+            </label>
+          ))}
           <label className="flex flex-col gap-1">
             <span className="font-barlow-condensed text-[10px] font-bold tracking-wider text-neutral-400">DROPOFF</span>
             <input

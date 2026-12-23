@@ -181,14 +181,9 @@ function TripCard({
     received: receivedOf(trip),
     diff: diffOf(trip),
   }
-  const route =
-    trip.pickup && trip.dropoff
-      ? `${trip.pickup} → ${trip.dropoff}`
-      : trip.dropoff
-        ? `— → ${trip.dropoff}`
-        : trip.pickup
-          ? `${trip.pickup} → —`
-          : "— → —"
+  // §296: la ruta completa con paradas — el round trip se ve entero.
+  const routeParts = [trip.pickup, ...(Array.isArray(trip.stops) ? trip.stops : []), trip.dropoff].filter(Boolean)
+  const route = routeParts.length ? routeParts.join(" → ") : "— → —"
   return (
     <button
       type="button"

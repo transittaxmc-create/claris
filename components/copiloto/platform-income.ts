@@ -140,6 +140,8 @@ export interface PlatformIncomeDraft {
   passengerName?: string
   amountDerivedFromLineItems?: boolean
   pickup?: string
+  /** §296: paradas intermedias impresas (líneas "Stop"), en orden de ruta. Round trip = pickup → stops → dropoff (que puede ser el mismo pickup). */
+  stops?: string[]
   dropoff?: string
   durationMinutes?: number
   distance?: number
@@ -171,6 +173,25 @@ export function toCents(value: unknown): number | null {
   const n = Number(value)
   if (!Number.isFinite(n)) return null
   return Math.round((n + Number.EPSILON) * 100)
+}
+
+/** §296: sanea paradas impresas — texto limpio, en orden, sin vacíos ni duplicados consecutivos. */
+export function cleanRouteStops(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  for (const item of value.slice(0, 12)) {
+    const raw = typeof item === "string" ? item : (item && typeof item === "object" ? String((item as { address?: unknown }).address || "") : "")
+    const s = raw.replace(/\s+/g, " ").trim().slice(0, 300)
+    if (s && s.toLowerCase() !== "null" && out[out.length - 1] !== s) out.push(s)
+  }
+  return out
+}
+
+/** §296: ruta completa en orden — pickup → cada parada → drop-off. El regreso del round trip (dropoff = pickup) se conserva: solo se colapsan duplicados consecutivos. */
+export function routeWaypoints(route: { pickup?: string; stops?: string[]; dropoff?: string }): string[] {
+  const parts = [route.pickup || "", ...cleanRouteStops(route.stops), route.dropoff || ""]
+    .map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean)
+  return parts.filter((s, i) => i === 0 || s !== parts[i - 1])
 }
 
 export function reconcilePlatformIncome(draft: PlatformIncomeDraft): IncomeReconciliation {
@@ -771,6 +792,7 @@ export function applyIncomeScanToOpenTrip(
   }
   if (identified) next.platform = registerPlatformForIncome(draft.platform)
   if (!next.pickup && draft.pickup) next.pickup = draft.pickup
+  if (!cleanRouteStops(next.stops).length && cleanRouteStops(draft.stops).length) next.stops = cleanRouteStops(draft.stops)
   if (!next.dropoff && draft.dropoff) next.dropoff = draft.dropoff
   if (!next.ref) next.ref = draft.tripId || draft.voucherNo || draft.confirmationNo || draft.referenceId || ""
   // §262: la nota de tolls entra al viaje abierto sin duplicar la suya.
@@ -1034,6 +1056,7 @@ export function buildTripFromPlatformIncome(input: {
     tollReimbursed: amounts.tollReimbursed,
     platformFee: amounts.platformFee,
     pickup: draft.pickup || "",
+    stops: cleanRouteStops(draft.stops).length ? cleanRouteStops(draft.stops) : undefined,
     dropoff: draft.dropoff || "",
     time,
     ref: draft.tripId || draft.voucherNo || draft.confirmationNo || draft.referenceId || "",
@@ -1061,6 +1084,7 @@ export function buildTripFromPlatformIncome(input: {
       // de dejada son DATOS del registro del viaje, como los números del
       // voucher — quedan guardadas en el viaje tal cual las imprime el
       // documento (la hora del viaje, `time`, ya sale de pickupTime).
+      ...(cleanRouteStops(draft.stops).length ? { stops: cleanRouteStops(draft.stops) } : {}),
       ...(draft.pickupTime ? { pickupTime: draft.pickupTime } : {}),
       ...(draft.dropoffTime ? { dropoffTime: draft.dropoffTime } : {}),
     },
@@ -1092,6 +1116,7 @@ export interface IncomeListTripRow {
   date?: string
   time?: string
   pickup?: string
+  stops?: string[]
   dropoff?: string
   /** El Amount Earned de la fila: el neto del conductor, sin desglose. */
   netAmount: number
@@ -1139,6 +1164,7 @@ export function incomeDraftFromListRow(input: {
     pickupTime: row.pickupTime || row.time,
     dropoffTime: row.dropoffTime,
     pickup: row.pickup,
+    stops: cleanRouteStops(row.stops).length ? cleanRouteStops(row.stops) : undefined,
     dropoff: row.dropoff,
     tripId: row.tripId,
     voucherNo: row.voucherNo,
@@ -1384,6 +1410,7 @@ export function mergeIncomeDraftEnrichment(
   fill("startTime")
   fill("endTime")
   fill("pickup")
+  if (!cleanRouteStops(merged.stops).length && cleanRouteStops(incoming.stops).length) merged.stops = cleanRouteStops(incoming.stops)
   fill("dropoff")
   fill("durationMinutes")
   fill("distance")
@@ -1757,6 +1784,7 @@ export function attachPlatformIncomeEvidence(
         ? registerPlatformForIncome(merged.platform)
         : trip.platform,
     pickup: trip.pickup || merged.pickup || "",
+    stops: cleanRouteStops(trip.stops).length ? cleanRouteStops(trip.stops) : (cleanRouteStops(merged.stops).length ? cleanRouteStops(merged.stops) : undefined),
     dropoff: trip.dropoff || merged.dropoff || "",
     ref: trip.ref || merged.tripId || merged.voucherNo || merged.confirmationNo || merged.referenceId || "",
     notes: mergeTollNote(trip.notes, merged.lineItems, merged.sourceText) || trip.notes,
