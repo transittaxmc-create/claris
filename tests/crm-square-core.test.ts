@@ -176,9 +176,11 @@ test("SMS approval is persisted in the owner-scoped cloud outbox with a separate
  assert.match(sendRoute,/send_state: "queued"/)
  assert.match(sendRoute,/\.or\("send_state\.is\.null,send_state\.eq\.,send_state\.eq\.failed"\)/)
  assert.match(sendRoute,/message_already_dispatched/)
- assert.match(sendRoute,/getCrmMfaSession/)
+ // §297: queueing uses the owner session like approving; MFA stays
+ // on Square/payment actions, not on the SMS outbox transition.
+ assert.match(sendRoute,/getCrmSession\(\)/)
+ assert.doesNotMatch(sendRoute,/getCrmMfaSession/)
  assert.match(sendRoute,/crmSupabaseAdmin/)
- assert.match(sendRoute,/mfa_required/)
 })
 
 

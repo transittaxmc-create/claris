@@ -85,9 +85,12 @@ export type QueueOutcome =
   | { kind: "queued" }
   | { kind: "queued_on_sync" }
   | { kind: "no_phone" }
-  | { kind: "failed"; reason: "too_long" | "bad_phone" | "generic" }
+  // §297: every refusal carries the server's real error code so the
+  // screen can say WHY queueing failed instead of a generic
+  // "try again" that can never succeed (2026-12-23 VIBE case).
+  | { kind: "failed"; reason: "too_long" | "bad_phone" | "generic"; error: string }
 
-type SendResponse = { ok: boolean; json: () => Promise<unknown> }
+type SendResponse = { ok: boolean; status?: number; json: () => Promise<unknown> }
 export type SendFetch = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: string },
@@ -118,14 +121,14 @@ export async function queueApproval(args: {
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
     if (res.ok && data.ok) return { outcome: { kind: "queued" }, phone }
     if (data.error === "message_not_in_cloud") return { outcome: { kind: "queued_on_sync" }, phone }
-    if (data.error === "text_too_long") return { outcome: { kind: "failed", reason: "too_long" }, phone }
-    if (data.error === "invalid_phone") return { outcome: { kind: "failed", reason: "bad_phone" }, phone }
-    return { outcome: { kind: "failed", reason: "generic" }, phone }
+    if (data.error === "text_too_long") return { outcome: { kind: "failed", reason: "too_long", error: data.error }, phone }
+    if (data.error === "invalid_phone") return { outcome: { kind: "failed", reason: "bad_phone", error: data.error }, phone }
+    return { outcome: { kind: "failed", reason: "generic", error: String(data.error || ("http_" + res.status)) }, phone }
   } catch {
     // Sin red: si la fila aún no subió, la cola entra con la sync
     // (mismo criterio que tenía la pantalla); si ya estaba en la
     // nube, es un fallo de verdad y se dice.
     if (!args.isSynced) return { outcome: { kind: "queued_on_sync" }, phone }
-    return { outcome: { kind: "failed", reason: "generic" }, phone }
+    return { outcome: { kind: "failed", reason: "generic", error: "network_unreachable" }, phone }
   }
 }

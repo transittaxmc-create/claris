@@ -23,7 +23,7 @@ test("ordinary CRM state sync excludes dispatcher-owned message lifecycle fields
   assert.doesNotMatch(stateRoute, /upsert\(scannerRows,/)
 })
 
-// SKIPPED IN THE 2026-12-01 STACK RE-PORT (Bruno): asserts the stack send route calling auth.getClaims() directly; production send route authenticates via getCrmMfaSession (lib/crm/square), which performs the same owner/MFA check. Shape-only divergence.
+// SKIPPED IN THE 2026-12-01 STACK RE-PORT (Bruno): asserts the stack send route calling auth.getClaims() directly; production send route authenticates via getCrmSession (lib/crm/square), the owner-session check (§297). Shape-only divergence.
 // See subida-pila-reporte-2026-12-01.md.
 test.skip("outbox approval writes a durable owner-scoped conditional state transition", () => {
   assert.match(sendRoute, /auth\.getClaims\(\)/)

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { getCrmMfaSession } from "@/lib/crm/square"
+import { getCrmSession } from "@/lib/crm/square"
 import { crmSupabaseAdmin } from "@/lib/crm/supabase-admin"
 import { isMessageRecipientAllowedInMode, isProtectedCrmRecipient } from "@/lib/crm/message-providers"
 import { APPROVABLE_SEND_STATE_FILTER, canApproveSendState } from "@/lib/crm/message-flow"
@@ -35,9 +35,16 @@ type QueueBody = {
 }
 
 export async function POST(req: Request) {
-  const auth = await getCrmMfaSession()
-  if (!auth.session) return NextResponse.json({ ok: false, error: auth.error || "unauthorized" }, { status: auth.error === "mfa_required" ? 403 : 401 })
-  const s = auth.session
+  // §297 (Miguel, 2026-12-23 19:07 EST): queueing an approved SMS is the
+  // same owner action as approving it (/api/crm/messages/approve and
+  // /api/crm/state both accept the normal owner session). Requiring an
+  // MFA/AAL2 session here — a Square/payment guard — made every approval
+  // save and then fail to enter the outbox with a generic error whenever
+  // the session was not MFA-verified, and retrying could never succeed.
+  // The owner session is still required and every row stays user-scoped;
+  // MFA remains required for Square/payment/provider actions.
+  const s = await getCrmSession()
+  if (!s) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 })
   const admin = crmSupabaseAdmin()
   if (!admin) return NextResponse.json({ ok: false, error: "crm_admin_not_configured" }, { status: 503 })
 

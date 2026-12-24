@@ -979,6 +979,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   /* §288: edición visible — EDIT grande, SAVE EDIT persiste,
    * CANCEL EDIT vuelve al texto anterior sin enviar nada. */
   const [editing288, setEditing288] = useState(false)
+  const [queueBusy297, setQueueBusy297] = useState(false)
   const editSnapshotRef = useRef("")
   const replyTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const beginEdit288 = () => {
@@ -1878,9 +1879,34 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
           {(
             <div className="msgbar-main">
               {m.direction !== "outbound" && ((m.status === "approved" && !draftDirty) || m.status === "sent") ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", minWidth: 0 }}>
+              {/* §297 (Miguel, 2026-12-23 19:07 EST, photo): APPROVED —
+                  NOT IN OUTBOX YET showed only EDIT and RETURN TO
+                  PENDING, no way to queue. This state now carries its
+                  own clear APPROVE & QUEUE: exact saved text, exact
+                  number, one queue attempt per tap, no duplicates
+                  (the server transition is conditional/idempotent). */}
+              {m.status === "approved" && ["", "failed"].includes(m.sendState) && ["sms_transport", "wa_business_transport"].includes(m.lane) && (
+                <button
+                  type="button"
+                  className="btn primary"
+                  style={{ minHeight: 60, fontSize: 16.5, fontWeight: 900, borderRadius: 14, width: "100%", minWidth: 0, whiteSpace: "normal" }}
+                  disabled={queueBusy297 || !(m.approvedReply || draft).trim()}
+                  onClick={async () => {
+                    if (queueBusy297) return
+                    const text = (m.approvedReply || draft).trim()
+                    if (!window.confirm(tx("Send this exact message?") + "\n\n" + text + "\n\n" + tx("To:") + " " + formatPhoneDisplay(contactPhone))) return
+                    setQueueBusy297(true)
+                    try { await ctx.approveMessage(m, text) } finally { setQueueBusy297(false) }
+                  }}
+                >
+                  {tx(queueBusy297 ? "QUEUEING…" : "APPROVE & QUEUE")}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn"
+                style={{ width: "100%", minWidth: 0 }}
                 onClick={() => {
                   // P2-02: también para `sent` (Reenviar) — vuelve a
                   // pendiente limpiando el rastro de envío, con su
@@ -1900,6 +1926,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
               >
                 {tx("RETURN TO PENDING")}
               </button>
+              </div>
             ) : (
               <button
                 type="button"

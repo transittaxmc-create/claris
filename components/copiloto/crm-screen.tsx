@@ -1135,6 +1135,10 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
           return false
         }
       }
+      // §297: say the REAL reason queueing failed, with its code, so a
+      // retry is never invited blind (2026-12-23: an MFA guard on the
+      // queue route hid behind this generic line).
+      const queueError = outcome.kind === "failed" ? outcome.error : ""
       const why =
         outcome.kind === "no_phone"
           ? tx("No phone number for this message — the approval is saved, but the send can't be queued until the client has a phone on file.")
@@ -1142,7 +1146,17 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
             ? tx("The reply is too long to queue (1,600 characters max). The approval is saved; shorten it and approve again.")
             : outcome.reason === "bad_phone"
               ? tx("That phone number can't be dialed — the approval is saved. Fix the client's phone and approve again.")
-              : tx("Could not queue the send. The approval is saved; try again.")
+              : queueError === "unauthorized"
+                ? tx("Your sign-in session expired, so the send could not be queued. Sign in again, then tap APPROVE & QUEUE. The approval and exact text are saved; nothing was sent.")
+                : queueError === "message_already_queued"
+                  ? tx("This message is already in the outbox with a different text. Nothing new was queued; check the outbox before approving again.")
+                  : queueError === "message_already_dispatched"
+                    ? tx("This message was already dispatched. Nothing was queued again.")
+                    : queueError === "protected_recipient_requires_specific_approval"
+                      ? tx("This recipient needs your specific approval before queueing. Nothing was queued.")
+                      : queueError === "network_unreachable"
+                        ? tx("No connection to the cloud, so the send could not be queued. The approval and exact text are saved; tap APPROVE & QUEUE when the connection returns.")
+                        : tx("Could not queue the send. The approval is saved; try again.") + (queueError ? " (" + queueError + ")" : "")
       saveMessage({ ...stamped, sendError: why })
       toast(why)
       return false
@@ -1196,13 +1210,14 @@ export function CRMScreen({ openMessagesNonce = 0 }: { openMessagesNonce?: numbe
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ messageId: m.id, to, text }),
             })
-            const data = (await res.json().catch(() => ({}))) as { ok?: boolean }
-            if (!res.ok || !data.ok) throw new Error("queue failed")
+            const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+            if (!res.ok || !data.ok) throw new Error(data.error || "queue failed")
             const queued = { ...m, sendState: "queued", sendError: "", updatedAt: new Date().toISOString() }
             saveMessage(queued)
             return queued
-          } catch {
-            const failed = { ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages."), updatedAt: new Date().toISOString() }
+          } catch (e) {
+            const code = e instanceof Error && e.message ? e.message : "queue failed"
+            const failed = { ...m, sendState: "failed", sendError: tx("Could not enter the outbox — tap to retry from Messages.") + " (" + code + ")", updatedAt: new Date().toISOString() }
             saveMessage(failed)
             return failed
           }

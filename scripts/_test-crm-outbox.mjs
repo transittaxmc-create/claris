@@ -163,13 +163,13 @@ console.log("— Motivos exactos y red caída —")
   const { fetchFn } = fakeServer(new Set(["m-1"]))
   const m = { id: "m-1", fromPhone: "5165550134", body: "Hi.", clientId: "" }
   const long = await queueApproval({ message: m, clients: [], reply: "x".repeat(1601), isSynced: true, fetchFn })
-  check("texto de 1601 → failed/too_long (no el aviso genérico)", long.outcome, { kind: "failed", reason: "too_long" })
+  check("texto de 1601 → failed/too_long (no el aviso genérico)", long.outcome, { kind: "failed", reason: "too_long", error: "text_too_long" })
 
   const down = async () => { throw new Error("network down") }
   const notSynced = await queueApproval({ message: m, clients: [], reply: "Hi.", isSynced: false, fetchFn: down })
   check("sin red y fila sin subir → queued_on_sync", notSynced.outcome, { kind: "queued_on_sync" })
   const synced = await queueApproval({ message: m, clients: [], reply: "Hi.", isSynced: true, fetchFn: down })
-  check("sin red y fila en la nube → failed/generic (la aprobación queda guardada)", synced.outcome, { kind: "failed", reason: "generic" })
+  check("sin red y fila en la nube → failed/generic (la aprobación queda guardada)", synced.outcome, { kind: "failed", reason: "generic", error: "network_unreachable" })
 }
 
 rmSync(tmp, { recursive: true, force: true })
