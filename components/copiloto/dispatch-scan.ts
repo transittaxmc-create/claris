@@ -27,6 +27,7 @@ export type DispatchScan = {
   amount: number
   passenger?: string
   pickup?: string
+  stops?: string[]
   dropoff?: string
   voucherNo?: string
   confNo?: string
@@ -102,6 +103,7 @@ export async function scanDispatchPhoto(file: File): Promise<DispatchScan> {
           amount: Number(r.amount) || 0,
           passenger: r.passenger || undefined,
           pickup: r.pickup || undefined,
+          stops: Array.isArray(r.stops) ? r.stops.map((x: unknown) => String(x || "").trim()).filter(Boolean) : undefined,
           dropoff: r.dropoff || undefined,
           voucherNo: r.voucherNo || undefined,
           confNo: r.confNo || undefined,
@@ -157,6 +159,7 @@ export function applyDispatchToTrip(scan: DispatchScan, base: Trip): Trip {
   }
   if (scan.amount > 0) next.earnings = Math.round(scan.amount * 100) / 100
   if (scan.pickup) next.pickup = scan.pickup
+  if (scan.stops?.length) next.stops = scan.stops
   if (scan.dropoff) next.dropoff = scan.dropoff
   if (scan.time) next.time = scan.time
   // El número de voucher es la identidad del trabajo: va en REF / INVOICE.

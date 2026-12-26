@@ -2199,7 +2199,12 @@ export function CopilotoApp() {
               try {
                 const file = await pickupScanInboxFile(inboxIds[0])
                 setInboxFile(file)
-                setScannerIncome(false)
+                // §298b (Miguel probó 2026-12-25 22:33: «no distingue
+                // la fecha ni nada»): la foto del buzón es un screenshot
+                // de TRABAJO (reserva/plataforma) y abre en INGRESO.
+                // Abría en gasto: el lector de recibos no conoce fecha
+                // relativa ni recogida y nunca producía la reservación.
+                setScannerIncome(true)
                 setScannerOpen(true)
               } catch {
                 refreshScanInbox()

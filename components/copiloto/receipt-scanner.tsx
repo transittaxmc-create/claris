@@ -711,7 +711,11 @@ export function ReceiptScanner({
         setRouteTollDetected([])
         setRouteTollCheck("")
         const printedToll = draft.lineItems.some((line) => line.kind === "toll" && Number(line.amount) > 0)
-        if (!printedToll && draft.documentType !== "trip_list" && draft.pickup && draft.dropoff) {
+        // §298b: reserva FUTURA (Tomorrow) — el monto impreso es el
+        // total que pagará la plataforma; el toll aún no existe y
+        // detectarlo por ruta inflaría ese total. Sin chequeo.
+        const isFutureReservation = Boolean(draft.date && String(draft.date).slice(0, 10) > localDateKey(new Date()))
+        if (!printedToll && !isFutureReservation && draft.documentType !== "trip_list" && draft.pickup && draft.dropoff) {
           const timeText = draft.pickupTime || draft.time || ""
           const m = timeText.match(/(\d{1,2}):(\d{2})\s*([AaPp][Mm])?/)
           const when = draft.date ? new Date(`${String(draft.date).slice(0, 10)}T12:00:00`) : new Date()

@@ -405,10 +405,12 @@ test("§127 wiring: TODAY gains ONE small income-scan button next to SCAN — sa
   assert.ok(!entryScreen.includes(">SCAN</span>"), "§137: the SCAN pill label is gone")
 
   // Cableado: TODAY pasa onScanIncome; el escáner recibe la preselección;
-  // TODA otra apertura (SCAN, EXPENSES, MONEY, buzón) resetea el flag.
+  // EXPENSES/MONEY resetean el flag. §298b: el buzón NO resetea — la foto
+  // recibida es screenshot de trabajo y abre en INGRESO (abrir en gasto
+  // fue el fallo que Miguel probó 2026-12-25 22:33).
   assert.ok(appRoot.includes("onScanIncome={() => {"), "EntryScreen must receive onScanIncome")
   assert.ok(appRoot.includes('initialDireccion={scannerIncome ? "ingreso" : undefined}'), "ReceiptScanner must receive the income preselection")
-  assert.ok((appRoot.match(/setScannerIncome\(false\)/g) || []).length >= 4, "every non-income opening must reset scannerIncome")
+  assert.ok((appRoot.match(/setScannerIncome\(false\)/g) || []).length >= 3, "expense openings must reset scannerIncome")
 
   // El escáner abre en ingreso con el MISMO estado que produce tocar
   // INCOME hoy: direccion "ingreso", modo confirmado, categoría Other Income.
