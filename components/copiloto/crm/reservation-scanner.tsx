@@ -1,5 +1,5 @@
 "use client"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { CrmCtx } from "./ctx"
 import { rowToMessage } from "@/lib/crm/crm-cloud"
 import type { CRMMessage } from "./types"
@@ -13,6 +13,8 @@ function readFile(file: File): Promise<Img> {
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("file_read_failed"));reader.onload=()=>resolve({mimeType:file.type,data:String(reader.result),name:file.name});reader.readAsDataURL(file)})
 }
 export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
+  const cameraInput = useRef<HTMLInputElement>(null)
+  const libraryInput = useRef<HTMLInputElement>(null)
   const [images,setImages]=useState<Img[]>([])
   const [items,setItems]=useState<Extracted[]>([])
   const [scanToken,setScanToken]=useState("")
@@ -90,8 +92,13 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   }
   return <div className="card" style={{padding:12,marginTop:10}}>
     <div className="lab">{tx("AI RESERVATION SCANNER")}</div>
-    <p style={{fontSize:12,color:"var(--muted)"}}>{tx("Upload dispatch screenshots in batches. Review and edit every extracted field before saving.")}</p>
-    <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>{void upload(e.target.files);e.currentTarget.value=""}} />
+    <p style={{fontSize:12,color:"var(--muted)"}}>{tx("Take a dispatch photo with the camera, or choose existing screenshots. Review and edit every extracted field before saving.")}</p>
+    <input ref={cameraInput} type="file" accept="image/*" capture="environment" style={{display:"none"}} aria-label={tx("Take dispatch photo")} onChange={e=>{void upload(e.target.files);e.currentTarget.value=""}} />
+    <input ref={libraryInput} type="file" accept="image/jpeg,image/png,image/webp" multiple style={{display:"none"}} aria-label={tx("Choose dispatch screenshots")} onChange={e=>{void upload(e.target.files);e.currentTarget.value=""}} />
+    <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
+      <button type="button" className="btn primary" onClick={()=>cameraInput.current?.click()}>{tx("Take photo")}</button>
+      <button type="button" className="btn" onClick={()=>libraryInput.current?.click()}>{tx("Choose files")}</button>
+    </div>
     {images.length>0&&<div style={{fontSize:12,marginTop:6}}>{images.length} {tx("images selected")} <button className="btn" onClick={()=>{setImages([]);setItems([]);setReview(false);setSavedItems({});setBatchId("")}}>{tx("Clear")}</button><ul>{images.map((im,i)=><li key={i}>{i+1}. {im.name}</li>)}</ul></div>}
     {error&&<p style={{color:"var(--red)",fontSize:12}}>{error}</p>}
     <button className="btn primary" style={{marginTop:8}} disabled={!images.length||busy} onClick={()=>void scan()}>{busy?tx("Scanning…"):tx("Extract bookings")}</button>
