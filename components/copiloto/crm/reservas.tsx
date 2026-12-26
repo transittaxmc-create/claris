@@ -345,7 +345,14 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     if (suggested > 0) setDraft((d) => (d.fare === suggested ? d : { ...d, fare: suggested }))
   }, [suggested, editingWithPrice])
 
-  const requiredOk = !!(draft.clientId && draft.serviceDate && draft.pickupTime && draft.pickupAddress.trim() && draft.dropoffAddress.trim())
+  const requiredMissing = [
+    !draft.clientId ? tx("Client") : "",
+    !draft.serviceDate ? tx("Date") : "",
+    !draft.pickupTime.trim() ? tx("Time") : "",
+    !draft.pickupAddress.trim() ? tx("Pickup address") : "",
+    !draft.dropoffAddress.trim() ? tx("Drop-off address") : "",
+  ].filter(Boolean)
+  const requiredOk = requiredMissing.length === 0
 
   async function gpsFor(field: "pickupAddress" | "dropoffAddress") {
     try {
@@ -924,6 +931,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
           <label>{tx("PHOTOS")}</label>
           <CrmPhotosBlock photos={draft.photos} kind="reservations" recordId={draft.id} userId={ctx.ownerId} onChange={(photos) => set({ photos })} />
         </div>
+        {!requiredOk && <div className="addr-msg" role="status" style={{ marginBottom: 8 }}>{tx("SAVE is waiting for:")} {requiredMissing.join(" · ")}</div>}
         {error && <div style={{ color: "var(--red)", fontSize: 12.5, fontWeight: 600 }}>{error}</div>}
         {dupFound && (
           <button
