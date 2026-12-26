@@ -124,7 +124,9 @@ test("past platform screenshots and scans without a pickup do not create CRM res
 })
 
 
-test("the app reports inbox authentication failures instead of silently showing an empty inbox", async () => {
+test("the app polls for shortcut uploads while foregrounded and reports inbox authentication failures", async () => {
+  assert.match(app, /window\.setInterval\([\s\S]*?10_000\)/)
+  assert.match(app, /window\.clearInterval\(poll\)/)
   const originalFetch = globalThis.fetch
   globalThis.fetch = (async () => new Response(JSON.stringify({ error: "owner_only" }), {
     status: 403,
