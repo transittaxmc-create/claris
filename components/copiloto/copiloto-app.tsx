@@ -242,6 +242,7 @@ export function CopilotoApp() {
   // Buzón de fotos del escáner (atajo de iOS): ids esperando en el buzón,
   // la foto ya recogida lista para el escáner, y si Miguel descartó el aviso.
   const [inboxIds, setInboxIds] = useState<string[]>([])
+  const [scanInboxError, setScanInboxError] = useState<string | null>(null)
   const [inboxFile, setInboxFile] = useState<File | null>(null)
   const [inboxDismissed, setInboxDismissed] = useState(false)
 
@@ -582,8 +583,14 @@ export function CopilotoApp() {
 
   const refreshScanInbox = useCallback(() => {
     checkScanInbox()
-      .then((list) => setInboxIds(list.map((x) => x.id)))
-      .catch(() => {})
+      .then((list) => {
+        setInboxIds(list.map((x) => x.id))
+        setScanInboxError(null)
+      })
+      .catch((error) => {
+        setInboxIds([])
+        setScanInboxError(error instanceof Error ? error.message : "inbox_check_failed")
+      })
   }, [])
 
   // Revisa el buzón al abrir la app y cada vez que vuelve a primer plano.
@@ -2235,6 +2242,12 @@ export function CopilotoApp() {
             </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {scanInboxError && !scannerOpen && (
+        <div role="status" className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 rounded-xl border border-red-400/40 bg-[var(--s1)] px-4 py-3 text-xs text-[var(--ink)] shadow-lg">
+          Screenshot inbox unavailable: {scanInboxError}. Sign in to the CRM owner account and check the inbox configuration.
         </div>
       )}
 
