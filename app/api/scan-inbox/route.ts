@@ -1,70 +1,71 @@
 import { NextResponse } from "next/server"
-import { del, get, list, put } from "@vercel/blob"
+import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
 
 export const dynamic = "force-dynamic"
+export const runtime = "nodejs"
 
 /**
- * Buzón de fotos para el escáner (Miguel, 2026-11-13): el atajo de iOS
- * manda el screenshot por POST (con la llave SCAN_INBOX_KEY en el header
- * x-scan-key) y la app lo recoge al abrir: GET sin id lista lo pendiente
+ * Buzón de fotos para el escáner (§298, Miguel 2026-12-25: la reserva
+ * no salía en Copiloto porque el screenshot no tenía puerta de entrada).
+ *
+ * El atajo de iPhone (Take Screenshot, SIN Save to Photo Album) manda el
+ * screenshot por POST con la llave SCAN_INBOX_KEY en el header
+ * x-scan-key; la app lo recoge al abrir: GET sin id lista lo pendiente
  * y GET ?id=<uuid> entrega la foto UNA sola vez (recoger = borrar).
- * Las fotos viven en un store privado de Vercel Blob (prefijo
- * "scan-inbox/"), nunca en el documento de finanzas. Higiene automática:
- * nada dura más de 20 minutos ni se acumulan más de 3 fotos.
+ *
+ * ALMACÉN (§298): el store de Vercel Blob "copiloto-scan-inbox" está
+ * suspendido por límites de la cuenta — probado en vivo 2026-12-25:
+ * POST con llave → 502 write_failed. El buzón vive ahora en la tabla
+ * bank_state del Supabase CRM (fila id='scan_inbox', RLS sin políticas,
+ * solo service_role), el mismo patrón que la marca sync_request.
+ * Sin compra nueva y sin tocar el documento de finanzas.
+ * Higiene: nada dura más de 20 minutos ni se acumulan más de 3 fotos.
  *
  * POST {image: dataURL} con header x-scan-key → {ok:true}
  * GET → {pending:[{id, uploadedAt}]} (más vieja primero)
  * GET ?id=<uuid> → bytes de la foto (y se borra del buzón)
  */
 
-const PREFIX = "scan-inbox/"
-const SUFFIX = ".jpg"
+const TABLE = "bank_state"
+const ROW_ID = "scan_inbox"
 const MAX_IMAGE_CHARS = 6_000_000
 const MAX_AGE_MS = 20 * 60 * 1000
 const MAX_KEEP = 3
 
-function tokenMissing() {
-  return !process.env.BLOB_READ_WRITE_TOKEN
+type InboxPhoto = {
+  id: string
+  image: string
+  contentType: string
+  uploadedAt: string
 }
 
-function pathnameOf(id: string) {
-  return `${PREFIX}${id}${SUFFIX}`
+type Admin = NonNullable<Awaited<ReturnType<typeof crmSupabaseAdminReady>>>
+
+function freshPhotos(photos: InboxPhoto[]): InboxPhoto[] {
+  const now = Date.now()
+  const sorted = [...photos]
+    .filter((p) => p && typeof p.id === "string" && typeof p.image === "string")
+    .sort((a, b) => new Date(a.uploadedAt).getTime() - new Date(b.uploadedAt).getTime())
+    .filter((p) => now - new Date(p.uploadedAt).getTime() <= MAX_AGE_MS)
+  return sorted.slice(Math.max(0, sorted.length - MAX_KEEP))
 }
 
-function idOf(pathname: string) {
-  return pathname.slice(PREFIX.length, pathname.length - SUFFIX.length)
+async function readPhotos(admin: Admin): Promise<InboxPhoto[] | null> {
+  const { data, error } = await admin.from(TABLE).select("data").eq("id", ROW_ID).maybeSingle()
+  if (error) return null
+  const photos = (data?.data as { photos?: unknown } | null)?.photos
+  return Array.isArray(photos) ? (photos as InboxPhoto[]) : []
 }
 
-/** Borra fotos vencidas (>20 min) y el excedente (más de 3, las más viejas). */
-async function sweep() {
-  try {
-    const { blobs } = await list({ prefix: PREFIX })
-    if (!blobs.length) return
-    const sorted = [...blobs].sort(
-      (a, b) => new Date(a.uploadedAt).getTime() - new Date(b.uploadedAt).getTime(),
-    )
-    const now = Date.now()
-    const toDelete: string[] = []
-    const fresh = sorted.filter((b) => {
-      if (now - new Date(b.uploadedAt).getTime() > MAX_AGE_MS) {
-        toDelete.push(b.url)
-        return false
-      }
-      return true
-    })
-    if (fresh.length > MAX_KEEP) {
-      for (const b of fresh.slice(0, fresh.length - MAX_KEEP)) toDelete.push(b.url)
-    }
-    if (toDelete.length) await del(toDelete)
-  } catch {
-    // La higiene nunca tumba la operación principal.
-  }
+async function writePhotos(admin: Admin, photos: InboxPhoto[]): Promise<boolean> {
+  const now = new Date().toISOString()
+  const { error } = await admin
+    .from(TABLE)
+    .upsert({ id: ROW_ID, data: { photos }, updated_at: now }, { onConflict: "id" })
+  return !error
 }
 
 export async function POST(req: Request) {
-  if (tokenMissing()) {
-    return NextResponse.json({ error: "inbox_not_configured" }, { status: 503 })
-  }
   const key = req.headers.get("x-scan-key") || ""
   if (!process.env.SCAN_INBOX_KEY || key !== process.env.SCAN_INBOX_KEY) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 })
@@ -79,60 +80,63 @@ export async function POST(req: Request) {
   }
   const m = image.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i)
   if (!m) return NextResponse.json({ error: "invalid_image" }, { status: 400 })
-  try {
-    const buffer = Buffer.from(m[2], "base64")
-    const id = crypto.randomUUID()
-    await put(pathnameOf(id), buffer, { access: "private", contentType: m[1] })
-    await sweep()
-    return NextResponse.json({ ok: true })
-  } catch {
+  const admin = await crmSupabaseAdminReady()
+  if (!admin) {
+    return NextResponse.json({ error: "inbox_not_configured" }, { status: 503 })
+  }
+  const current = await readPhotos(admin)
+  if (current === null) {
     return NextResponse.json({ error: "write_failed" }, { status: 502 })
   }
+  const photo: InboxPhoto = {
+    id: crypto.randomUUID(),
+    image,
+    contentType: m[1],
+    uploadedAt: new Date().toISOString(),
+  }
+  const next = freshPhotos([...current, photo])
+  if (!(await writePhotos(admin, next))) {
+    return NextResponse.json({ error: "write_failed" }, { status: 502 })
+  }
+  return NextResponse.json({ ok: true })
 }
 
 export async function GET(req: Request) {
-  if (tokenMissing()) {
+  const admin = await crmSupabaseAdminReady()
+  if (!admin) {
     return NextResponse.json({ error: "inbox_not_configured" }, { status: 503 })
   }
   const id = String(new URL(req.url).searchParams.get("id") || "").trim()
+  const current = await readPhotos(admin)
+  if (current === null) {
+    return NextResponse.json({ error: "read_failed" }, { status: 502 })
+  }
+  const fresh = freshPhotos(current)
 
-  // Recoger una foto: se entrega una sola vez y se borra del buzón.
   if (id) {
     if (!/^[a-f0-9-]{36}$/.test(id)) {
       return NextResponse.json({ error: "invalid_id" }, { status: 400 })
     }
-    try {
-      const result = await get(pathnameOf(id), { access: "private" })
-      if (!result || result.statusCode !== 200 || !result.stream) {
-        return NextResponse.json({ error: "not_found" }, { status: 404 })
-      }
-      const bytes = Buffer.from(await new Response(result.stream).arrayBuffer())
-      const contentType = result.blob.contentType || "image/jpeg"
-      await del(result.blob.pathname).catch(() => {})
-      return new Response(bytes, {
-        headers: {
-          "Content-Type": contentType,
-          "Content-Length": String(bytes.length),
-          "Cache-Control": "no-store",
-        },
-      })
-    } catch {
-      return NextResponse.json({ error: "read_failed" }, { status: 502 })
+    const photo = fresh.find((p) => p.id === id)
+    if (!photo) {
+      if (fresh.length !== current.length) await writePhotos(admin, fresh).catch(() => false)
+      return NextResponse.json({ error: "not_found" }, { status: 404 })
     }
+    const m = photo.image.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i)
+    if (!m) return NextResponse.json({ error: "read_failed" }, { status: 502 })
+    const bytes = Buffer.from(m[2], "base64")
+    await writePhotos(admin, fresh.filter((p) => p.id !== id)).catch(() => false)
+    return new Response(bytes, {
+      headers: {
+        "Content-Type": photo.contentType || m[1],
+        "Content-Length": String(bytes.length),
+        "Cache-Control": "no-store",
+      },
+    })
   }
 
-  // Lista de fotos esperando (la app la consulta al abrir).
-  try {
-    await sweep()
-    const { blobs } = await list({ prefix: PREFIX })
-    const pending = [...blobs]
-      .sort((a, b) => new Date(a.uploadedAt).getTime() - new Date(b.uploadedAt).getTime())
-      .map((b) => ({
-        id: idOf(b.pathname),
-        uploadedAt: new Date(b.uploadedAt).toISOString(),
-      }))
-    return NextResponse.json({ pending })
-  } catch {
-    return NextResponse.json({ error: "read_failed" }, { status: 502 })
-  }
+  if (fresh.length !== current.length) await writePhotos(admin, fresh).catch(() => false)
+  return NextResponse.json({
+    pending: fresh.map((p) => ({ id: p.id, uploadedAt: p.uploadedAt })),
+  })
 }

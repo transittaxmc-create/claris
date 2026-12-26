@@ -35,11 +35,12 @@ import { findDispatchDuplicate, type DispatchScan } from "./dispatch-scan"
 import { requestOpenAccount } from "./account-flags"
 import { useShift } from "./shift"
 import { resolvePanelReservation, type PanelClientLike, type PanelReservationDraft, type PanelReservationOutcome } from "@/lib/crm/panel-reservation"
+import { buildPlatformScanReservation } from "@/lib/crm/platform-scan-reservation"
 import { guardarMovimiento, movimientoDeGasto } from "./cash-flow-store"
 import { purgeFinanceCloud, startFinanceCloud } from "./finance-cloud"
 import { executeCrmCloudReset, planCrmReset, readCrmRegistries, writeCrmResetRemainder } from "@/lib/crm/crm-reset"
 import { applyDifferenceToTrip, applyBankMatchesToTrips, normalizeTripStatus } from "./reconciliation"
-import { attachPlatformIncomeEvidence, buildTripFromPlatformIncome, findTripForPlatformIncome, incomeDraftsSameTrip, isTripLikeIncomeDraft, mergeIncomeDraftEnrichment, migratePlatformIncomeInbox, type PlatformIncomeDraft, type PlatformIncomeRecord } from "./platform-income"
+import { attachPlatformIncomeEvidence, buildTripFromPlatformIncome, findTripForPlatformIncome, incomeDraftsSameTrip, isTripLikeIncomeDraft, mergeIncomeDraftEnrichment, migratePlatformIncomeInbox, registerPlatformForIncome, type PlatformIncomeDraft, type PlatformIncomeRecord } from "./platform-income"
 import { recordTrip } from "./mileage-log"
 import { SEED_TRIPS, newTrip, stampExpense, applyExpenseUpdatesToExpenses, grossOf, netOf, tripDateOf, money, type Expense, type ExpenseDocType, type Trip, type ScheduledEntry } from "./types"
 import {
@@ -372,6 +373,38 @@ export function CopilotoApp() {
     tripsRef.current = [stamped, ...tripsRef.current]
     setTrips((prev) => (prev.some((t) => t.id === stamped.id) ? prev : [stamped, ...prev]))
     queueDualSync(stamped)
+    // §298 (Miguel, 2026-12-25): el trabajo de plataforma de hoy/mañana
+    // nace TAMBIÉN en CRM TRIPS, enlazado a este viaje. Sin cliente,
+    // sin mensajes, dinero contado una sola vez (aquí en Earnings).
+    // Si el CRM local no se puede leer/escribir, el viaje de dinero
+    // ya quedó guardado y esto nunca lo tumba.
+    try {
+      const rawRes = JSON.parse(localStorage.getItem("claris_crm_reservations_v1") || "[]")
+      const existingRes = Array.isArray(rawRes) ? (rawRes as Array<Record<string, unknown>>) : []
+      const outcome = buildPlatformScanReservation(existingRes, {
+        entryId,
+        tripId: stamped.id,
+        platformLabel: String(registerPlatformForIncome(draft.platform)),
+        serviceDate: date,
+        todayKey: localDateKey(new Date()),
+        pickupTime: draft.pickupTime || draft.time || stamped.time,
+        pickup: draft.pickup || stamped.pickup,
+        stops: draft.stops,
+        dropoff: draft.dropoff || stamped.dropoff,
+        amount,
+        duplicateKey: draft.duplicateKey,
+        confirmationNo: draft.confirmationNo,
+        voucherNo: draft.voucherNo,
+        nowIso: new Date().toISOString(),
+        newId: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `scan-res-${Date.now()}`,
+      })
+      if (outcome.kind === "created") {
+        localStorage.setItem(
+          "claris_crm_reservations_v1",
+          JSON.stringify([outcome.reservation, ...existingRes]),
+        )
+      }
+    } catch {}
     try {
       recordTrip(
         { pickup: stamped.pickup, dropoff: stamped.dropoff, platform: String(stamped.platform ?? ""), time: stamped.time },

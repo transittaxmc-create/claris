@@ -167,6 +167,15 @@ export async function POST(req: Request) {
     const esTrip = kind === "trip"
     const esPlatformIncome = kind === "platform-income"
 
+    // §298: el lector necesita HOY para resolver fechas relativas
+    // impresas ("Tomorrow at 1:30 PM" en una Upcoming Reservation).
+    const todayNY = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/New_York",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date())
+
     const prompt = esTrip
       ? `You are an expert dispatcher assistant. The attached image is a screenshot or photo of a TRIP DISPATCH screen from a car-service base app (for example Classic Ryde / Limosys-style driver screens). It shows ONE trip already assigned to the driver. Extract the following fields with maximum precision in strict JSON format:
 
@@ -207,7 +216,7 @@ Return a JSON object with these exact keys:
 - stops: EVERY intermediate stop printed between Pickup and DropOff (lines labeled "Stop", "Stop 1", "Stop 2", "Via", or any address line between them), in route order, each the COMPLETE address exactly as printed on ONE line. A round trip prints Pickup, then a Stop, then DropOff back at the pickup address — that Stop MUST be returned here; never drop it, never merge it into pickup/dropoff, and never treat pickup = dropoff as "no route". Empty array when no stop is printed.
 - voucherNo, confirmationNo, referenceId, invoiceNo: exact visible identifiers. invoiceNo is ONLY a number the document labels Invoice / Invoice # / Bill number; a Trip ID, confirmation or reference number is NEVER copied into invoiceNo, and vice versa — each identifier in its own key. ALWAYS return EVERY number the document prints — voucher number, confirmation number, reference id, invoice number, job/order number: they are saved as part of the record, never optional, never dropped. An App #, Folio or invoice number with no better-fitting key goes in referenceId.
 - passenger: the passenger / rider name exactly as printed when the document shows one (dispatch screens do); otherwise null.
-- date: YYYY-MM-DD when visible, otherwise null.
+- date: YYYY-MM-DD when visible, otherwise null. TODAY is ${todayNY} (America/New_York). RELATIVE DATES (§298): when the screen prints a relative day instead of a calendar date — "Today", "Tomorrow", "Tonight", a weekday name — resolve it against TODAY and return the real YYYY-MM-DD: "Tomorrow" is the day AFTER ${todayNY}, never today itself. UPCOMING RESERVATION screens (Uber/Lyft reserved trip: a big amount, "Tomorrow at 1:30 PM", "Be online by 1:00 PM", pickup address with its time, dropoff address with its time, "85 min (44.0 mi) trip"): documentType "voucher"; the big amount is the trip total — displayedTotal AND netAmount AND one base_fare line with that amount; date from the relative day; pickupTime = the pickup time beside the pickup address (NOT the "Be online by" time — that goes in sourceText exactly as printed); dropoffTime = the time beside the dropoff; durationMinutes and distance from the "85 min (44.0 mi)" line; the service class printed (for example "UberXL") goes in sourceText. Nothing the screen does not print is invented: no passenger name, no confirmation number.
 - time, startTime, endTime: visible times as printed (preserve timezone/AM-PM in sourceText if relevant).
 - pickup, dropoff: the COMPLETE origin and destination exactly as printed — including cross streets in parentheses and the city/borough (for example "1468 Madison Ave (E 99 St / E 101 St): NYC" and "85-52 151st St (85th Ave / 85th Dr) Jamaica, QU"); never shorten them and never drop the parenthetical cross streets; never infer what is not printed. EVERYTHING the document shows must be filled in — amounts, route, passenger, times, identifiers; only what the document truly does not show stays empty.
 - durationMinutes: total minutes as a number when a duration is visible — convert hours: "1 hr 28 min" = 88, "45 min" = 45. Never return 1.28 for 1 hr 28 min.
