@@ -79,6 +79,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     const extraNotes=[
       item.airport && !airportCode ? "Airport: "+String(item.airport) : "",
       item.sourcePlatform ? "Dispatch platform: "+String(item.sourcePlatform) : "",
+      item.sourcePlatform && !matchedClient ? "Client identification: Pending" : "",
       item.onlineBy ? "Online by: "+String(item.onlineBy) : "",
       item.bookingCreatedAt ? "Booking created: "+String(item.bookingCreatedAt) : "",
       item.estimatedArrival ? "Estimated arrival: "+String(item.estimatedArrival) : "",
