@@ -2,7 +2,7 @@
 import { useRef, useState } from "react"
 import type { CrmCtx } from "./ctx"
 import { rowToMessage } from "@/lib/crm/crm-cloud"
-import type { CRMMessage } from "./types"
+import type { CRMMessage, CRMReservation } from "./types"
 import { tx } from "./i18n"
 
 type Extracted = Record<string, unknown>
@@ -43,6 +43,35 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     finally {setBusy(false)}
   }
   function change(i:number,k:string,v:string) {setItems(old=>old.map((item,n)=>n===i?{...item,[k]:v}:item))}
+  function openBookingForm(i:number) {
+    const item=items[i]
+    const extraNotes=[
+      item.sourcePlatform ? `Dispatch platform: ${String(item.sourcePlatform)}` : "",
+      item.onlineBy ? `Online by: ${String(item.onlineBy)}` : "",
+      item.bookingCreatedAt ? `Booking created: ${String(item.bookingCreatedAt)}` : "",
+      item.estimatedArrival ? `Estimated arrival: ${String(item.estimatedArrival)}` : "",
+      item.distance ? `Distance: ${String(item.distance)}` : "",
+      item.duration ? `Duration: ${String(item.duration)}` : "",
+      item.reference ? `Reference: ${String(item.reference)}` : "",
+      item.notes ? String(item.notes) : "",
+    ].filter(Boolean).join("\n")
+    const numeric=(value:unknown)=>value===null||value===undefined||value===""?undefined:Number.isFinite(Number(value))?Number(value):undefined
+    const prefill:Partial<CRMReservation>={
+      passengerName:typeof item.passengerName==="string"?item.passengerName:"",
+      passengerPhone:typeof item.passengerPhone==="string"?item.passengerPhone:"",
+      serviceDate:typeof item.serviceDate==="string"?item.serviceDate:"",
+      pickupTime:typeof item.pickupTime==="string"?item.pickupTime:"",
+      pickupAddress:typeof item.pickupAddress==="string"?item.pickupAddress:"",
+      stopAddress:typeof item.stopAddress==="string"?item.stopAddress:"",
+      dropoffAddress:typeof item.dropoffAddress==="string"?item.dropoffAddress:"",
+      ...(numeric(item.passengers)!==undefined?{passengers:numeric(item.passengers)!}:{}),
+      ...(numeric(item.fare)!==undefined?{fare:numeric(item.fare)!}:{}),
+      ...(numeric(item.tolls)!==undefined?{tolls:numeric(item.tolls)!}:{}),
+      ...(extraNotes?{notes:extraNotes}:{}),
+    }
+    ctx.openReservationForm({prefill})
+    ctx.toast(tx("Review the extracted details and choose the CRM client before saving the booking."))
+  }
   function changeImageGroup(i:number,imageIndex:number,checked:boolean) {
     setItems(old=>old.map((item,n)=>{
       if(n!==i)return item
@@ -115,6 +144,9 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
           {tx("Image")} {n+1} · {image.name}
         </label>)}
       </div>
+      <button type="button" className="btn primary" style={{width:"100%",marginBottom:8}} onClick={()=>openBookingForm(i)}>
+        {tx("Continue to booking form")}
+      </button>
       {savedItems[i] ? <div className="notebox">{tx("Saved to AI Scanner inbox.")}</div> :
         <button className="btn primary" disabled={!ctx.signedIn||savingIndex!==null||!Array.isArray(item.imageIndices)||(item.imageIndices as number[]).length===0} onClick={()=>void saveToInbox(i)}>
           {savingIndex===i?tx("Saving private evidence…"):tx("Save to AI Scanner inbox")}
