@@ -10,6 +10,8 @@ const nextConfig = {
   // copia vieja de una versión de prueba más nueva (ver lib/version-check.ts).
   env: {
     NEXT_PUBLIC_BUILD_TIME: new Date().toISOString(),
+    // Expose Vercel's system commit SHA to the client-side version guard.
+    NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || "",
   },
 }
 
