@@ -72,7 +72,10 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       : phoneDigits.length>=7
         ? ctx.clients.find(client=>client.phone.replace(/\D/g,"").slice(-10)===phoneDigits.slice(-10))||null
         : null
+    const airportText=typeof item.airport==="string"?item.airport.toUpperCase():""
+    const airportCode=airportText.match(/\\b(JFK|LGA|EWR|ISP|BDL|HVN|HPN)\\b/)?.[1]||""
     const extraNotes=[
+      item.airport && !airportCode ? "Airport: "+String(item.airport) : "",
       item.sourcePlatform ? "Dispatch platform: "+String(item.sourcePlatform) : "",
       item.onlineBy ? "Online by: "+String(item.onlineBy) : "",
       item.bookingCreatedAt ? "Booking created: "+String(item.bookingCreatedAt) : "",
@@ -93,7 +96,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       pickupAddress:typeof item.pickupAddress==="string"?item.pickupAddress:"",
       stopAddress:typeof item.stopAddress==="string"?item.stopAddress:"",
       dropoffAddress:typeof item.dropoffAddress==="string"?item.dropoffAddress:"",
-      airport:typeof item.airport==="string"?item.airport:"",
+      airport:airportCode,
       airline:typeof item.airline==="string"?item.airline:"",
       flightNumber:typeof item.flightNumber==="string"?item.flightNumber:"",
       flightDate:typeof item.flightDate==="string"?item.flightDate:"",
