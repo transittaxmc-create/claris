@@ -174,3 +174,37 @@ test("does not infer an airport pickup from an airport drop-off", () => {
   }, 1)
   assert.equal(result?.pickupKind, null)
 })
+
+
+test("preserves platform and document classification plus all additional visible details", () => {
+  const result = sanitizeReservationScanBooking({
+    sourcePlatform: "Uber",
+    documentType: "trip_detail",
+    platformConfidence: 0.97,
+    visibleDetails: [
+      { label: "Driver earnings", value: "$24.50" },
+      { label: "Trip ID", value: "UB-123" },
+    ],
+    passengerName: null,
+    passengerPhone: null,
+  }, 1)
+  assert.equal(result?.sourcePlatform, "Uber")
+  assert.equal(result?.documentType, "trip_detail")
+  assert.equal(result?.platformConfidence, 0.97)
+  assert.deepEqual(result?.visibleDetails, [
+    { label: "Driver earnings", value: "$24.50" },
+    { label: "Trip ID", value: "UB-123" },
+  ])
+  assert.equal(result?.passengerName, null)
+  assert.equal(result?.passengerPhone, null)
+})
+
+test("bounds platform confidence and additional visible details", () => {
+  const result = sanitizeReservationScanBooking({
+    platformConfidence: 3,
+    visibleDetails: [{ label: "x".repeat(200), value: "y".repeat(1200) }],
+  }, 1)
+  assert.equal(result?.platformConfidence, 1)
+  assert.equal((result?.visibleDetails as Array<{label:string;value:string}>)[0].label.length, 120)
+  assert.equal((result?.visibleDetails as Array<{label:string;value:string}>)[0].value.length, 1000)
+})
