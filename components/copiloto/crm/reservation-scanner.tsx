@@ -4,6 +4,7 @@ import type { CrmCtx } from "./ctx"
 import { rowToMessage } from "@/lib/crm/crm-cloud"
 import type { CRMMessage, CRMReservation } from "./types"
 import { tx } from "./i18n"
+import { withCategory } from "@/lib/crm/person-category"
 
 type Extracted = Record<string, unknown>
 type Img = { mimeType: string; data: string; name: string }
@@ -72,6 +73,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       : phoneDigits.length>=10
         ? ctx.clients.find(client=>client.phone.replace(/\D/g,"").slice(-10)===phoneDigits.slice(-10))||null
         : null
+    if (matchedClient?.personCategory === "unclassified") ctx.saveClient(withCategory(matchedClient, "client"))
     const airportText=typeof item.airport==="string"?item.airport.toUpperCase():""
     const airportCode=airportText.match(/\b(JFK|LGA|EWR|ISP|BDL|HVN|HPN)\b/)?.[1]||""
     const extraNotes=[
