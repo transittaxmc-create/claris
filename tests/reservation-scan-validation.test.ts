@@ -135,3 +135,42 @@ test("signed scanner extraction snapshot is owner-bound, tamper-evident and shor
   assert.equal(verifyReservationScanToken(token, "owner-a", "synthetic-secret", 1, 1_000_100), null)
   assert.equal(verifyReservationScanToken(token, "owner-a", "synthetic-secret", 0, 1_000_000 + 30 * 60 * 1000 + 1), null)
 })
+
+test("keeps airport, flight, luggage, fare extras and wait fields for BOOKINGS", () => {
+  const result = sanitizeReservationScanBooking({
+    pickupKind: "airport",
+    airport: "JFK",
+    airline: "Delta",
+    flightNumber: "DL 123",
+    flightDate: "2026-12-26",
+    scheduledArrival: "9:35 PM",
+    terminal: "4",
+    gate: "B12",
+    passengers: 2,
+    luggageCount: 3,
+    fare: 85,
+    tolls: 8.5,
+    tipAmount: 10,
+    waitMinutes: 15,
+  }, 1)
+  assert.equal(result?.pickupKind, "airport")
+  assert.equal(result?.airport, "JFK")
+  assert.equal(result?.airline, "Delta")
+  assert.equal(result?.flightNumber, "DL 123")
+  assert.equal(result?.flightDate, "2026-12-26")
+  assert.equal(result?.scheduledArrival, "9:35 PM")
+  assert.equal(result?.terminal, "4")
+  assert.equal(result?.gate, "B12")
+  assert.equal(result?.luggageCount, 3)
+  assert.equal(result?.tipAmount, 10)
+  assert.equal(result?.waitMinutes, "15")
+})
+
+test("does not infer an airport pickup from an airport drop-off", () => {
+  const result = sanitizeReservationScanBooking({
+    pickupKind: "unknown",
+    pickupAddress: "10 Main St, Copiague, NY",
+    dropoffAddress: "JFK Airport, Queens, NY",
+  }, 1)
+  assert.equal(result?.pickupKind, null)
+})

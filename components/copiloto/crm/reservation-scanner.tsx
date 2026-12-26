@@ -4,11 +4,12 @@ import type { CrmCtx } from "./ctx"
 import { rowToMessage } from "@/lib/crm/crm-cloud"
 import type { CRMMessage, CRMReservation } from "./types"
 import { tx } from "./i18n"
+import { withCategory } from "@/lib/crm/person-category"
 
 type Extracted = Record<string, unknown>
 type Img = { mimeType: string; data: string; name: string }
-const keys = ["sourcePlatform","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","bookingCreatedAt","estimatedArrival","pickupAddress","stopAddress","dropoffAddress","passengers","fare","tolls","distance","duration","reference","notes"] as const
-const labels:Record<string,string>={passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",bookingCreatedAt:"Booking created",estimatedArrival:"Estimated arrival",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",passengers:"Passengers",fare:"Fare",tolls:"Tolls",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
+const keys = ["sourcePlatform","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","bookingCreatedAt","estimatedArrival","pickupKind","pickupAddress","stopAddress","dropoffAddress","airport","airline","flightNumber","flightDate","scheduledArrival","terminal","gate","passengers","luggageCount","fare","tolls","tipAmount","waitMinutes","distance","duration","reference","notes"] as const
+const labels:Record<string,string>={passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",bookingCreatedAt:"Booking created",estimatedArrival:"Estimated arrival",pickupKind:"Pickup type",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",airport:"Airport",airline:"Airline",flightNumber:"Flight number",flightDate:"Flight date",scheduledArrival:"Scheduled arrival",terminal:"Terminal",gate:"Gate",passengers:"Passengers",luggageCount:"Luggage count",fare:"Fare",tolls:"Tolls",tipAmount:"Tip",waitMinutes:"Wait minutes",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
 function readFile(file: File): Promise<Img> {
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("file_read_failed"));reader.onload=()=>resolve({mimeType:file.type,data:String(reader.result),name:file.name});reader.readAsDataURL(file)})
 }
@@ -62,32 +63,60 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   function change(i:number,k:string,v:string) {setItems(old=>old.map((item,n)=>n===i?{...item,[k]:v}:item))}
   function openBookingForm(i:number) {
     const item=items[i]
+    const passengerName=typeof item.passengerName==="string"?item.passengerName.trim():""
+    const passengerPhone=typeof item.passengerPhone==="string"?item.passengerPhone.trim():""
+    // This explicit action links an existing CRM identity or creates the
+    // passenger profile required by the BOOKINGS form before opening it.
+    const phoneDigits=passengerPhone.replace(/\D/g,"")
+    const matchedClient=passengerName
+      ? ctx.findOrCreateClient(passengerName,passengerPhone)
+      : phoneDigits.length>=10
+        ? ctx.clients.find(client=>client.phone.replace(/\D/g,"").slice(-10)===phoneDigits.slice(-10))||null
+        : null
+    if (matchedClient?.personCategory === "unclassified") ctx.saveClient(withCategory(matchedClient, "client"))
+    const airportText=typeof item.airport==="string"?item.airport.toUpperCase():""
+    const airportCode=airportText.match(/\b(JFK|LGA|EWR|ISP|BDL|HVN|HPN)\b/)?.[1]||""
     const extraNotes=[
-      item.sourcePlatform ? `Dispatch platform: ${String(item.sourcePlatform)}` : "",
-      item.onlineBy ? `Online by: ${String(item.onlineBy)}` : "",
-      item.bookingCreatedAt ? `Booking created: ${String(item.bookingCreatedAt)}` : "",
-      item.estimatedArrival ? `Estimated arrival: ${String(item.estimatedArrival)}` : "",
-      item.distance ? `Distance: ${String(item.distance)}` : "",
-      item.duration ? `Duration: ${String(item.duration)}` : "",
-      item.reference ? `Reference: ${String(item.reference)}` : "",
+      item.airport && !airportCode ? "Airport: "+String(item.airport) : "",
+      item.sourcePlatform ? "Dispatch platform: "+String(item.sourcePlatform) : "",
+      item.onlineBy ? "Online by: "+String(item.onlineBy) : "",
+      item.bookingCreatedAt ? "Booking created: "+String(item.bookingCreatedAt) : "",
+      item.estimatedArrival ? "Estimated arrival: "+String(item.estimatedArrival) : "",
+      item.distance ? "Distance: "+String(item.distance) : "",
+      item.duration ? "Duration: "+String(item.duration) : "",
+      item.reference ? "Reference: "+String(item.reference) : "",
       item.notes ? String(item.notes) : "",
     ].filter(Boolean).join("\n")
     const numeric=(value:unknown)=>value===null||value===undefined||value===""?undefined:Number.isFinite(Number(value))?Number(value):undefined
     const prefill:Partial<CRMReservation>={
-      passengerName:typeof item.passengerName==="string"?item.passengerName:"",
-      passengerPhone:typeof item.passengerPhone==="string"?item.passengerPhone:"",
+      clientId:matchedClient?.id||"",
+      passengerName,
+      passengerPhone,
       serviceDate:typeof item.serviceDate==="string"?item.serviceDate:"",
       pickupTime:typeof item.pickupTime==="string"?item.pickupTime:"",
+      pickupKind:item.pickupKind==="airport"?"airport":"standard",
       pickupAddress:typeof item.pickupAddress==="string"?item.pickupAddress:"",
       stopAddress:typeof item.stopAddress==="string"?item.stopAddress:"",
       dropoffAddress:typeof item.dropoffAddress==="string"?item.dropoffAddress:"",
-      ...(numeric(item.passengers)!==undefined?{passengers:numeric(item.passengers)!}:{}),
+      airport:airportCode,
+      airline:typeof item.airline==="string"?item.airline:"",
+      flightNumber:typeof item.flightNumber==="string"?item.flightNumber:"",
+      flightDate:typeof item.flightDate==="string"?item.flightDate:"",
+      scheduledArrival:typeof item.scheduledArrival==="string"?item.scheduledArrival:"",
+      terminal:typeof item.terminal==="string"?item.terminal:"",
+      gate:typeof item.gate==="string"?item.gate:"",
+      ...(numeric(item.passengers)!==undefined?{passengers:Math.max(1,numeric(item.passengers)!)}:{}),
+      ...(numeric(item.luggageCount)!==undefined?{luggageCount:Math.max(0,Math.floor(numeric(item.luggageCount)!))}:{}),
       ...(numeric(item.fare)!==undefined?{fare:numeric(item.fare)!}:{}),
       ...(numeric(item.tolls)!==undefined?{tolls:numeric(item.tolls)!}:{}),
+      ...(numeric(item.tipAmount)!==undefined?{tipAmount:numeric(item.tipAmount)!}:{}),
+      ...(numeric(item.waitMinutes)!==undefined?{waitMinutes:String(Math.max(0,numeric(item.waitMinutes)!))}:{}),
       ...(extraNotes?{notes:extraNotes}:{}),
     }
     ctx.openReservationForm({prefill})
-    ctx.toast(tx("Review the extracted details and choose the CRM client before saving the booking."))
+    ctx.toast(matchedClient
+      ? tx("Passenger linked to a CRM client. Review the details and save the booking.")
+      : tx("Choose a CRM client before saving. Complete any missing passenger details first."))
   }
   function changeImageGroup(i:number,imageIndex:number,checked:boolean) {
     setItems(old=>old.map((item,n)=>{

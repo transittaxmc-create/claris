@@ -241,7 +241,8 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   // Alarma anti-duplicado (C): la reservación existente con los
   // mismos datos clave — guardar se bloquea y se ofrece verla.
   const [dupFound, setDupFound] = useState<CRMReservation | null>(null)
-  const fareTouched = useRef(false)
+  // A fare extracted from a dispatch screenshot is source data, not a market estimate. Preserve it until the user edits it.
+  const fareTouched = useRef(ctx.ui.resPrefill?.fare !== undefined && ctx.ui.resPrefill?.fare !== null)
   const [surge, setSurge] = useState(false)
   // §208 ruta real TomTom para el precio (millas/minutos medidos).
   const [realRoute, setRealRoute] = useState<{ mi: number; mins: number; key: string } | null>(null)
@@ -345,7 +346,14 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     if (suggested > 0) setDraft((d) => (d.fare === suggested ? d : { ...d, fare: suggested }))
   }, [suggested, editingWithPrice])
 
-  const requiredOk = !!(draft.clientId && draft.serviceDate && draft.pickupTime && draft.pickupAddress.trim() && draft.dropoffAddress.trim())
+  const requiredMissing = [
+    !draft.clientId ? tx("Client") : "",
+    !draft.serviceDate ? tx("Date") : "",
+    !draft.pickupTime.trim() ? tx("Time") : "",
+    !draft.pickupAddress.trim() ? tx("Pickup address") : "",
+    !draft.dropoffAddress.trim() ? tx("Drop-off address") : "",
+  ].filter(Boolean)
+  const requiredOk = requiredMissing.length === 0
 
   async function gpsFor(field: "pickupAddress" | "dropoffAddress") {
     try {
@@ -469,7 +477,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
       })
     }
     close()
-    ctx.toast(tx("Reservation saved."))
+    ctx.toast(ctx.signedIn ? tx("Saved on this device. Check the cloud status banner for sync confirmation.") : tx("Saved on this device only. Sign in to sync it to your account."))
   }
 
   const addrField = (
@@ -595,7 +603,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             <option value="airport">{tx("Airport pickup")}</option>
           </select>
         </div>
-        {draft.pickupKind === "airport" && (
+        {(draft.pickupKind === "airport" || airportTrip) && (
           <div className="airportbox">
             <div className="fld">
               <label>{tx("Airport")}</label>
@@ -924,6 +932,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
           <label>{tx("PHOTOS")}</label>
           <CrmPhotosBlock photos={draft.photos} kind="reservations" recordId={draft.id} userId={ctx.ownerId} onChange={(photos) => set({ photos })} />
         </div>
+        {!requiredOk && <div className="addr-msg" role="status" style={{ marginBottom: 8 }}>{tx("SAVE is waiting for:")} {requiredMissing.join(" · ")}</div>}
         {error && <div style={{ color: "var(--red)", fontSize: 12.5, fontWeight: 600 }}>{error}</div>}
         {dupFound && (
           <button

@@ -1,10 +1,10 @@
 export const RESERVATION_SCAN_TEXT_FIELDS = [
   "sourcePlatform", "passengerName", "passengerPhone", "serviceDate", "pickupTime",
-  "onlineBy", "bookingCreatedAt", "estimatedArrival", "pickupAddress", "stopAddress", "dropoffAddress", "distance", "duration",
+  "onlineBy", "bookingCreatedAt", "estimatedArrival", "pickupKind", "pickupAddress", "stopAddress", "dropoffAddress", "airport", "airline", "flightNumber", "flightDate", "scheduledArrival", "terminal", "gate", "waitMinutes", "distance", "duration",
   "reference", "notes",
 ] as const
 
-export const RESERVATION_SCAN_NUMBER_FIELDS = ["passengers", "fare", "tolls"] as const
+export const RESERVATION_SCAN_NUMBER_FIELDS = ["passengers", "luggageCount", "fare", "tolls", "tipAmount"] as const
 
 export function matchesReservationImageSignature(bytes: Uint8Array, mime: string): boolean {
   if (mime === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
@@ -35,6 +35,8 @@ export function sanitizeReservationScanBooking(value: unknown, imageCount: numbe
       ? number
       : null
   }
+  booking.pickupKind = source.pickupKind === "airport" ? "airport" : source.pickupKind === "standard" ? "standard" : null
+  if (typeof source.waitMinutes === "number" && Number.isFinite(source.waitMinutes) && source.waitMinutes >= 0 && source.waitMinutes <= 10000) booking.waitMinutes = String(source.waitMinutes)
   booking.missingFields = Array.isArray(source.missingFields)
     ? source.missingFields.filter((item): item is string => typeof item === "string").slice(0, 30).map(item => item.slice(0, 120))
     : []
