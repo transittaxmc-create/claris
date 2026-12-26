@@ -54,7 +54,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       item.duration ? `Duration: ${String(item.duration)}` : "",
       item.reference ? `Reference: ${String(item.reference)}` : "",
       item.notes ? String(item.notes) : "",
-    ].filter(Boolean).join("\\n")
+    ].filter(Boolean).join("\n")
     const numeric=(value:unknown)=>value===null||value===undefined||value===""?undefined:Number.isFinite(Number(value))?Number(value):undefined
     const prefill:Partial<CRMReservation>={
       passengerName:typeof item.passengerName==="string"?item.passengerName:"",
