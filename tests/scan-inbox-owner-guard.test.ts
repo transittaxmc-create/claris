@@ -2,6 +2,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { normalizeReservationScan, type ReservationScanFields } from "../lib/crm/reservation-scan-normalize.ts"
+import { buildPlatformScanReservation } from "../lib/crm/platform-scan-reservation.ts"
 
 const route = readFileSync(new URL("../app/api/scan-inbox/route.ts", import.meta.url), "utf8")
 const app = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
@@ -68,4 +69,55 @@ test("a scanned reservation requires local verification and server acknowledgeme
   assert.match(app, /result\.written\?\.reservations\?\.includes/)
   assert.match(app, /cloud confirmation failed/)
   assert.doesNotMatch(app.slice(app.indexOf("function createTripFromScannedIncome"), app.indexOf("function settleIncomeFill")), /upsertMessages|send\/dispatch|send\(/)
+})
+
+
+test("a future platform screenshot creates one CRM TRIPS reservation linked to Earnings without creating a customer or payment", () => {
+  const input = {
+    entryId: "scan-entry-1",
+    tripId: "platform-income-scan-entry-1",
+    platformLabel: "Uber",
+    serviceDate: "2026-12-26",
+    todayKey: "2026-12-25",
+    pickupTime: "1:30 PM",
+    pickup: "Cottage Walk, Babylon",
+    dropoff: "E 72nd St, New York",
+    amount: 84.86,
+    duplicateKey: "uber-confirm-123",
+    nowIso: "2026-12-25T23:00:00.000Z",
+    newId: "reservation-scan-1",
+  }
+  const first = buildPlatformScanReservation([], input)
+  assert.equal(first.kind, "created")
+  if (first.kind !== "created") return
+  assert.equal(first.reservation.serviceDate, "2026-12-26")
+  assert.equal(first.reservation.pickupAddress, "Cottage Walk, Babylon")
+  assert.equal(first.reservation.pickupTime, "1:30 PM")
+  assert.equal(first.reservation.dropoffAddress, "E 72nd St, New York")
+  assert.equal(first.reservation.fare, 84.86)
+  assert.equal(first.reservation.passengerName, "Uber")
+  assert.equal(first.reservation.clientId, "")
+  assert.equal(first.reservation.passengerPhone, "")
+  assert.equal(first.reservation.paid, false)
+  assert.match(String(first.reservation.notes), /Linked Earnings trip: platform-income-scan-entry-1/)
+  const duplicate = buildPlatformScanReservation([first.reservation], input)
+  assert.deepEqual(duplicate, { kind: "duplicate", existingId: "reservation-scan-1" })
+})
+
+test("past platform screenshots and scans without a pickup do not create CRM reservations", () => {
+  const base = {
+    entryId: "scan-entry-2",
+    tripId: "platform-income-scan-entry-2",
+    platformLabel: "Uber",
+    serviceDate: "2026-12-24",
+    todayKey: "2026-12-25",
+    pickupTime: "1:30 PM",
+    pickup: "Cottage Walk, Babylon",
+    dropoff: "E 72nd St, New York",
+    amount: 84.86,
+    nowIso: "2026-12-25T23:00:00.000Z",
+    newId: "reservation-scan-2",
+  }
+  assert.deepEqual(buildPlatformScanReservation([], base), { kind: "skip", reason: "past_trip" })
+  assert.deepEqual(buildPlatformScanReservation([], { ...base, serviceDate: "2026-12-26", pickup: "" }), { kind: "skip", reason: "missing_pickup" })
 })
