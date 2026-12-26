@@ -1,4 +1,8 @@
 import { fareNotVisible } from "./scanner-guard"
+import {
+  platformEarningsRecordNote,
+  resolvePlatformEarnings,
+} from "./platform-earnings"
 
 export const RESERVATION_SCAN_TEXT_FIELDS = [
   "sourcePlatform", "passengerName", "passengerPhone", "serviceDate", "pickupTime",
@@ -6,7 +10,7 @@ export const RESERVATION_SCAN_TEXT_FIELDS = [
   "reference", "notes",
 ] as const
 
-export const RESERVATION_SCAN_NUMBER_FIELDS = ["passengers", "luggageCount", "fare", "tolls", "tipAmount"] as const
+export const RESERVATION_SCAN_NUMBER_FIELDS = ["passengers", "luggageCount", "fare", "tolls", "tipAmount", "passengerPayment", "platformDeductions", "yourEarnings"] as const
 
 export function matchesReservationImageSignature(bytes: Uint8Array, mime: string): boolean {
   if (mime === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
@@ -58,6 +62,44 @@ export function sanitizeReservationScanBooking(value: unknown, imageCount: numbe
     booking.fare = null
     const missing = booking.missingFields as string[]
     if (!missing.some((f) => /\bfare\b/i.test(f))) booking.missingFields = [...missing, "fare"]
+  }
+  // §300 LENTE — estructura passenger payment (Lyft/Uber earnings
+  // detail): el gross de Miguel es Your earnings (net + tips),
+  // nunca lo que la plataforma cobró al pasajero. En la reserva,
+  // fare = net sin tip y tipAmount aparte, para que Charge
+  // (fare + tolls + tip) sea Your earnings una sola vez. Passenger
+  // payment y deducciones quedan de récord en notas (Libro/1099).
+  if (typeof booking.passengerPayment === "number") {
+    const dedTotal = typeof booking.platformDeductions === "number" ? booking.platformDeductions : null
+    const result = resolvePlatformEarnings({
+      passengerPayment: booking.passengerPayment,
+      deductions: dedTotal != null && dedTotal > 0 ? [{ label: "Platform deductions", amount: dedTotal }] : [],
+      tips: typeof booking.tipAmount === "number" ? booking.tipAmount : null,
+      yourEarnings: typeof booking.yourEarnings === "number" ? booking.yourEarnings : null,
+    })
+    if (result.gross != null && result.netBeforeTip != null) {
+      booking.fare = result.netBeforeTip
+      booking.yourEarnings = result.gross
+      const missing = (booking.missingFields as string[]).filter((f) => !/\bfare\b/i.test(f))
+      booking.missingFields = missing
+      if (result.requiresReview) {
+        const uncertain = booking.uncertainFields as string[]
+        if (!uncertain.some((f) => /earnings/i.test(f))) booking.uncertainFields = [...uncertain, "yourEarnings"]
+      }
+    } else {
+      // Falta un componente: POR CONFIRMAR, nunca passenger payment
+      // como fare.
+      booking.fare = null
+      const missing = booking.missingFields as string[]
+      if (!missing.some((f) => /\bfare\b/i.test(f))) booking.missingFields = [...missing, "fare"]
+    }
+    const recordNote = platformEarningsRecordNote(
+      result,
+      typeof booking.sourcePlatform === "string" && booking.sourcePlatform ? booking.sourcePlatform : "Platform",
+    )
+    if (recordNote && !String(booking.notes || "").includes("earnings record (§300)")) {
+      booking.notes = [booking.notes, recordNote].filter(Boolean).join("\n")
+    }
   }
   // §299 — aerolínea declarada incierta/ausente por el lector no
   // se guarda como hecho: nada inferido del terminal o aeropuerto.

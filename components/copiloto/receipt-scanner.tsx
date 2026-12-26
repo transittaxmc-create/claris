@@ -585,6 +585,8 @@ export function ReceiptScanner({
           deductionsTotal: Number.isFinite(Number(r.deductionsTotal)) && r.deductionsTotal != null ? Number(r.deductionsTotal) : undefined,
           netAmount: Number.isFinite(Number(r.netAmount)) && r.netAmount != null ? Number(r.netAmount) : undefined,
           displayedTotal: Number.isFinite(Number(r.displayedTotal)) && r.displayedTotal != null ? Number(r.displayedTotal) : undefined,
+          passengerPayment: Number.isFinite(Number(r.passengerPayment)) && r.passengerPayment != null ? Number(r.passengerPayment) : undefined,
+          yourEarnings: Number.isFinite(Number(r.yourEarnings)) && r.yourEarnings != null ? Number(r.yourEarnings) : undefined,
           currency: normalizeIncomeCurrency(r.currency), reconcileBasis: r.reconcileBasis || null,
           unrecognizedFields: Array.isArray(r.unrecognizedFields) ? r.unrecognizedFields : [],
           uncertainFields: Array.isArray(r.uncertainFields) ? r.uncertainFields : [],
@@ -614,6 +616,9 @@ export function ReceiptScanner({
         draft.grossAmount = completedDraft.grossAmount
         draft.deductionsTotal = completedDraft.deductionsTotal
         draft.netAmount = completedDraft.netAmount
+        draft.passengerPayment = completedDraft.passengerPayment
+        draft.yourEarnings = completedDraft.yourEarnings
+        draft.displayedTotal = completedDraft.displayedTotal
         draft.reconcileBasis = completedDraft.reconcileBasis
         draft.notes = completedDraft.notes
         // §262: Notes abre prellenado con el desglose de tolls.
@@ -1090,6 +1095,8 @@ export function ReceiptScanner({
           netAmount: incomeNet.trim() ? parseMoneyText(incomeNet) : undefined,
           deductionsTotal: incomeDeductions.trim() ? parseMoneyText(incomeDeductions) : undefined,
           displayedTotal: incomeDisplayed.trim() ? parseMoneyText(incomeDisplayed) : undefined,
+          passengerPayment: platformIncome.passengerPayment,
+          yourEarnings: platformIncome.yourEarnings,
           // §130: las marcas de incertidumbre del escáner se CONSERVAN
           // siempre en el registro — la casilla de aceptación se fue del
           // formulario y nada se limpia para fingir certeza; la

@@ -6,6 +6,12 @@
  * the trip from AI extraction to the ledger.
  */
 import type { Platform, Trip } from "./types"
+import {
+  isPassengerPaymentLabel,
+  platformEarningsRecordNote,
+  resolvePlatformEarnings,
+  type PlatformEarningsResult,
+} from "../../lib/crm/platform-earnings"
 
 export type IncomePlatform = "uber" | "lyft" | "doordash" | "instacart" | "classic_ryde" | "limosys" | "eco_ride" | "throo" | "aki_technology" | "aventus_ride" | "jurny" | "curb" | "coop_drive" | "other" | "unknown"
 
@@ -151,6 +157,10 @@ export interface PlatformIncomeDraft {
   grossAmount?: number
   deductionsTotal?: number
   netAmount?: number
+  /** §300: lo que la plataforma cobró al pasajero (récord, nunca gross). */
+  passengerPayment?: number
+  /** §300: «Your earnings» impreso = net + tips = el gross de Miguel. */
+  yourEarnings?: number
   displayedTotal?: number
   currency?: string
   /** Only reconcile when the source explicitly says what the line items total. */
@@ -394,8 +404,90 @@ export type IncomeTripAmounts = {
  * con el monto que Miguel revisó y guardó (fallbackAmount = el total del
  * ítem del inbox). Si no hay ninguna, todo el monto es FARE.
  */
+
+/**
+ * §300 (Miguel, 2026-12-26 09:54 EST): estructura «passenger
+ * payment» de Lyft/Uber — la plataforma cobra al pasajero, retiene
+ * sus fees y paga «Your earnings» (net + tips). Ese Your earnings
+ * ES el gross de Miguel; el passenger payment y las deducciones
+ * quedan como récord separado (Libro/1099), nunca como ingreso ni
+ * restados otra vez. Devuelve null si el documento no trae esa
+ * estructura (Classic Ryde Charges/Amount Earned sigue como está:
+ * ahí el cargo ES lo que la base le debe, no lo que pagó el
+ * pasajero).
+ */
+export function platformEarningsFromDraft(
+  draft: PlatformIncomeDraft,
+): PlatformEarningsResult | null {
+  const lines = Array.isArray(draft?.lineItems) ? draft.lineItems : []
+  const passengerLine = lines.find(
+    (l) => isPassengerPaymentLabel(l.label) && Number(l.amount) > 0,
+  )
+  const passengerPayment =
+    draft.passengerPayment != null && Number.isFinite(Number(draft.passengerPayment))
+      ? Number(draft.passengerPayment)
+      : passengerLine
+        ? Number(passengerLine.amount)
+        : null
+  if (passengerPayment == null) return null
+  const deductions = lines
+    .filter((l) => Number(l.amount) < 0)
+    .map((l) => ({ label: String(l.label || "Deduction"), amount: Math.abs(Number(l.amount)) }))
+  const tipsLine = lines
+    .filter((l) => l.kind === "tip" && Number(l.amount) > 0)
+    .reduce((sum, l) => sum + Number(l.amount), 0)
+  const yourEarnings =
+    draft.yourEarnings != null && Number.isFinite(Number(draft.yourEarnings))
+      ? Number(draft.yourEarnings)
+      : draft.netAmount != null && Number.isFinite(Number(draft.netAmount))
+        ? Number(draft.netAmount)
+        : null
+  return resolvePlatformEarnings({
+    passengerPayment,
+    deductions,
+    // Sin línea de tip visible el tip no se inventa: si tampoco hay
+    // Your earnings impreso, el cierre queda POR CONFIRMAR.
+    tips: tipsLine > 0 ? tipsLine : yourEarnings != null ? 0 : null,
+    yourEarnings,
+  })
+}
+
+/** Nota de récord §300 para el detalle del viaje, o "" si el
+ *  documento no trae estructura passenger payment. */
+export function platformEarningsNoteFromDraft(draft: PlatformIncomeDraft): string {
+  const result = platformEarningsFromDraft(draft)
+  if (!result) return ""
+  const label = registerPlatformForIncome(draft.platform)
+  return platformEarningsRecordNote(result, label === "Other" ? "Platform" : label)
+}
+
+function mergeRecordNote(existing: string | undefined, recordNote: string): string {
+  const base = String(existing || "").trim()
+  if (!recordNote) return base
+  if (base.includes("earnings record (§300)")) return base
+  return [base, recordNote].filter(Boolean).join(" | ")
+}
+
 export function incomeTripAmounts(draft: PlatformIncomeDraft, fallbackAmount: number): IncomeTripAmounts {
   const lines = Array.isArray(draft?.lineItems) ? draft.lineItems : []
+  // §300: passenger payment NUNCA es el gross. Gross = Your
+  // earnings (net + tips); earnings del viaje = net sin tip, tips
+  // aparte, y platformFee = 0 porque los fees ya vienen restados
+  // en el documento — ponerlos en platformFee los restaría otra
+  // vez en netOf/day-summary/Libro. Los componentes quedan de
+  // récord en el draft (raw.platformIncome) y en la nota §300.
+  const platformEarnings = platformEarningsFromDraft(draft)
+  if (platformEarnings && platformEarnings.gross != null) {
+    const tips300 = Math.max(0, platformEarnings.tips ?? 0)
+    const toll300 = Math.max(0, round2cents(lines.filter((l) => l.kind === "toll").reduce((sum, l) => sum + (Number(l.amount) || 0), 0)))
+    return {
+      earnings: round2cents(platformEarnings.gross - tips300),
+      tips: tips300,
+      toll: toll300,
+      tollReimbursed: toll300,
+      platformFee: 0,
+    }
+  }
   const sumKind = (kind: IncomeLineKind) =>
     round2cents(lines.filter((l) => l.kind === kind).reduce((s, l) => s + (Number(l.amount) || 0), 0))
   const tips = Math.max(0, sumKind("tip"))
@@ -490,6 +582,31 @@ export function incomeTripAmounts(draft: PlatformIncomeDraft, fallbackAmount: nu
  */
 export function completeIncomeTotals(draft: PlatformIncomeDraft): PlatformIncomeDraft {
   const lines = Array.isArray(draft?.lineItems) ? draft.lineItems : []
+  // §300: con estructura passenger payment, el Gross del
+  // formulario es Your earnings (net + tips), nunca passenger +
+  // tips; deductionsTotal queda como récord de lo retenido y
+  // netAmount = Your earnings. La suma de componentes se verifica
+  // contra el impreso y una discrepancia se marca, no se fuerza.
+  const platformEarnings = platformEarningsFromDraft(draft)
+  if (platformEarnings) {
+    const gross300 = platformEarnings.gross ?? undefined
+    const uncertain = [...(draft.uncertainFields || [])]
+    if (platformEarnings.requiresReview && !uncertain.some((f) => /earnings/i.test(f))) {
+      uncertain.push("yourEarnings")
+    }
+    return {
+      ...draft,
+      passengerPayment: platformEarnings.passengerPayment ?? draft.passengerPayment,
+      yourEarnings: gross300,
+      grossAmount: gross300,
+      deductionsTotal: platformEarnings.deductionsTotal,
+      netAmount: gross300,
+      displayedTotal: draft.displayedTotal ?? gross300,
+      reconcileBasis: platformEarnings.status === "balanced" ? "net" : draft.reconcileBasis,
+      uncertainFields: uncertain,
+      notes: mergeRecordNote(draft.notes, platformEarningsNoteFromDraft(draft)) || draft.notes,
+    }
+  }
   if (!lines.length) return draft
   const positive = round2cents(lines.filter((l) => (Number(l.amount) || 0) > 0).reduce((s, l) => s + (Number(l.amount) || 0), 0))
   const negativeAbs = round2cents(Math.abs(lines.filter((l) => (Number(l.amount) || 0) < 0).reduce((s, l) => s + (Number(l.amount) || 0), 0)))
@@ -630,6 +747,10 @@ export function withTollNotes(draft: PlatformIncomeDraft): PlatformIncomeDraft {
 }
 
 const SOURCE_MONEY_ROWS: Array<{ label: string; kind: IncomeLineKind; sign: 1 | -1; pattern: RegExp }> = [
+  { label: "Passenger payment", kind: "other", sign: 1, pattern: /\bpassenger\s+(?:payment|fare)\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Est. Lyft fee", kind: "fee", sign: -1, pattern: /\b(?:est\.?\s*)?lyft fee\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Est. insurance, taxes, gov't fees", kind: "tax", sign: -1, pattern: /\binsurance,?\s*taxes,?\s*gov'?t fees\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
+  { label: "Tips", kind: "tip", sign: 1, pattern: /\btips\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
   { label: "Base Fare", kind: "base_fare", sign: 1, pattern: /\bbase fare\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
   { label: "Fare", kind: "base_fare", sign: 1, pattern: /\bfare\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
   { label: "Charges", kind: "base_fare", sign: 1, pattern: /\bcharges\b[^$0-9]{0,24}\$?\s*([\d,]+\.\d{2})/i },
@@ -717,6 +838,12 @@ export function ensureIncomeLineItems(draft: PlatformIncomeDraft): PlatformIncom
   const matchesDisplayed = draft.displayedTotal != null && signed === round2cents(draft.displayedTotal)
   const matchesNet = draft.netAmount != null && signed === round2cents(draft.netAmount)
   const next: PlatformIncomeDraft = { ...draft, lineItems: lines }
+  // §300: passenger payment + tips NO es el gross (69.20 + 11.40 =
+  // 80.60 era el gross inflado que Miguel vio). Con esa estructura
+  // manda completeIncomeTotals §300: Gross = Your earnings.
+  if (platformEarningsFromDraft(next)) {
+    return withTollNotes(completeIncomeTotals(next))
+  }
   if (matchesDisplayed || matchesNet) {
     // El desglose ES el total: Gross/Deductions/Net salen de las líneas
     // (Fare 52.21 + Refunds 7.46 → Gross 59.67, Deductions 0, Net 59.67).
@@ -801,6 +928,7 @@ export function applyIncomeScanToOpenTrip(
   next.notes = draftNotes && !tollNote.includes(draftNotes) && !/^tolls?:/i.test(draftNotes)
     ? [tollNote, draftNotes].filter(Boolean).join(" | ")
     : tollNote || draftNotes || next.notes
+  next.notes = mergeRecordNote(next.notes, platformEarningsNoteFromDraft(draft)) || next.notes
   next.raw = {
     ...(openTrip.raw ?? {}),
     source: "today-open-trip+platform-income-scan",
@@ -1061,7 +1189,7 @@ export function buildTripFromPlatformIncome(input: {
     time,
     ref: draft.tripId || draft.voucherNo || draft.confirmationNo || draft.referenceId || "",
     // §262: la nota de tolls (plaza por plaza) nace con el viaje.
-    notes: mergeTollNote(draft.notes, draft.lineItems, draft.sourceText) || undefined,
+    notes: mergeRecordNote(mergeTollNote(draft.notes, draft.lineItems, draft.sourceText), platformEarningsNoteFromDraft(draft)) || undefined,
     status: "pending",
     createdAt: input.nowIso,
     raw: {
