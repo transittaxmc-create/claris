@@ -8,8 +8,8 @@ import { withCategory } from "@/lib/crm/person-category"
 
 type Extracted = Record<string, unknown>
 type Img = { mimeType: string; data: string; name: string }
-const keys = ["sourcePlatform","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","bookingCreatedAt","estimatedArrival","pickupKind","pickupAddress","stopAddress","dropoffAddress","airport","airline","flightNumber","flightDate","scheduledArrival","terminal","gate","passengers","luggageCount","fare","tolls","tipAmount","waitMinutes","distance","duration","reference","notes"] as const
-const labels:Record<string,string>={passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",bookingCreatedAt:"Booking created",estimatedArrival:"Estimated arrival",pickupKind:"Pickup type",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",airport:"Airport",airline:"Airline",flightNumber:"Flight number",flightDate:"Flight date",scheduledArrival:"Scheduled arrival",terminal:"Terminal",gate:"Gate",passengers:"Passengers",luggageCount:"Luggage count",fare:"Fare",tolls:"Tolls",tipAmount:"Tip",waitMinutes:"Wait minutes",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
+const keys = ["sourcePlatform","documentType","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","bookingCreatedAt","estimatedArrival","pickupKind","pickupAddress","stopAddress","dropoffAddress","airport","airline","flightNumber","flightDate","scheduledArrival","terminal","gate","passengers","luggageCount","fare","tolls","tipAmount","waitMinutes","distance","duration","reference","notes"] as const
+const labels:Record<string,string>={documentType:"Document type",passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",bookingCreatedAt:"Booking created",estimatedArrival:"Estimated arrival",pickupKind:"Pickup type",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",airport:"Airport",airline:"Airline",flightNumber:"Flight number",flightDate:"Flight date",scheduledArrival:"Scheduled arrival",terminal:"Terminal",gate:"Gate",passengers:"Passengers",luggageCount:"Luggage count",fare:"Fare",tolls:"Tolls",tipAmount:"Tip",waitMinutes:"Wait minutes",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
 function readFile(file: File): Promise<Img> {
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("file_read_failed"));reader.onload=()=>resolve({mimeType:file.type,data:String(reader.result),name:file.name});reader.readAsDataURL(file)})
 }
@@ -85,6 +85,8 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       item.distance ? "Distance: "+String(item.distance) : "",
       item.duration ? "Duration: "+String(item.duration) : "",
       item.reference ? "Reference: "+String(item.reference) : "",
+      item.documentType ? "Source document type: "+String(item.documentType) : "",
+      ...(Array.isArray(item.visibleDetails) ? (item.visibleDetails as Array<{label?:unknown;value?:unknown}>).map(detail => detail && typeof detail.label === "string" && typeof detail.value === "string" ? detail.label+": "+detail.value : "").filter(Boolean) : []),
       item.notes ? String(item.notes) : "",
     ].filter(Boolean).join("\n")
     const numeric=(value:unknown)=>value===null||value===undefined||value===""?undefined:Number.isFinite(Number(value))?Number(value):undefined
@@ -116,7 +118,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     ctx.openReservationForm({prefill})
     ctx.toast(matchedClient
       ? tx("Passenger linked to a CRM client. Review the details and save the booking.")
-      : tx("Choose a CRM client before saving. Complete any missing passenger details first."))
+      : tx("Client not identified. Save this platform booking as pending client identification."))
   }
   function changeImageGroup(i:number,imageIndex:number,checked:boolean) {
     setItems(old=>old.map((item,n)=>{
