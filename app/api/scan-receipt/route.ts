@@ -4,6 +4,7 @@ import { getBuiltInAgentKey, resolveMetaRoutes } from "@/lib/crm/agent-keys"
 import { EXPENSE_CATEGORIES } from "@/components/copiloto/types"
 import { cleanRouteStops, ensureIncomeLineItems, INCOME_PLATFORM_VALUES, normalizeIncomeCurrency, type PlatformIncomeDraft } from "@/components/copiloto/platform-income"
 import { scanAttemptTimeoutMs, scanBackoffMs } from "@/components/copiloto/scan-retry"
+import { normalizeReservationScan } from "@/lib/crm/reservation-scan-normalize"
 
 export const runtime = "nodejs"
 export const maxDuration = 60
@@ -198,9 +199,10 @@ export async function POST(req: Request) {
 17. confidence: Decimal number from 0.0 to 1.0 indicating your certainty.
 18. platformIdentified: true ONLY if the platform / base is identified FROM EVIDENCE VISIBLE IN THE DOCUMENT ITSELF — the brand or base name or logo is printed on the screen, or the document is a platform-specific format that NAMES the base. If the company name does NOT appear anywhere in the document, return false — even if you believe you can guess the base from the layout, the dispatch phone number or the addresses. Guessing is FORBIDDEN: some payment screens (for example a "Ready to Pay" summary) show NO platform name at all.
 19. platformEvidence: If platformIdentified is true, quote the exact visible evidence (e.g.: "Header shows 'Classic Ryde'"). If platformIdentified is false, return null.
-20. platformFee: If the document shows a platform commission / fee charged for THIS job (for example an "Owed to Base", "Commission" or "Service fee" line with its amount), return that amount as a float. If no fee line is shown for the job, return null.
+20. sourceText: Verbatim transcription of every legible line on the screen, in order (labels, amounts, times, addresses, warnings such as "Be online by 1:00 PM").
+21. platformFee: If the document shows a platform commission / fee charged for THIS job (for example an "Owed to Base", "Commission" or "Service fee" line with its amount), return that amount as a float. If no fee line is shown for the job, return null.
 
-Respond with ONLY a valid JSON object with these exact keys: company, date, time, amount, passenger, pickup, stops, dropoff, voucherNo, confNo, refId, fop, pax, lug, classType, dispatchPhone, confidence, platformIdentified, platformEvidence, platformFee.`
+Respond with ONLY a valid JSON object with these exact keys: company, date, time, amount, passenger, pickup, stops, dropoff, voucherNo, confNo, refId, fop, pax, lug, classType, dispatchPhone, confidence, platformIdentified, platformEvidence, platformFee, sourceText.`
       : esPlatformIncome
       ? `You are an expert platform-earnings document analyst. This is an INCOME screenshot or photo from a driver/delivery platform. It is not an expense receipt and not a dispatch booking. Extract EVERY legible field and EVERY separate money row. Do not assume all screenshots from one platform share the same layout.
 
@@ -597,6 +599,11 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         readerRoute,
         readerNote,
       }
+      // §298c: reserva de plataforma — reglas deterministas sobre la
+      // transcripción (fecha relativa, Be online by nunca recogida,
+      // clase impresa = plataforma, total único), sea cual sea el
+      // lector. La IA transcribe; la fecha no queda a su criterio.
+      Object.assign(result, normalizeReservationScan(result, todayNY))
       // §296: en un voucher/despacho la línea Time impresa ES la hora de
       // recogida — si el lector la dejó solo en time, pickupTime la toma
       // (foto de Miguel 2026-12-23: Time 1:25 PM y Pickup time vacío).
@@ -699,10 +706,45 @@ Respond with ONLY a valid JSON object with those exact keys: vendor, date, amoun
         classType: cleanText(parsed.classType, 20),
         dispatchPhone: cleanText(parsed.dispatchPhone, 30),
         confidence: typeof parsed.confidence === "number" ? parsed.confidence : undefined,
+        sourceText: cleanText((parsed as any).sourceText, 6000),
         readerProvider: readerProvider as AnalysisResult["readerProvider"],
         readerModel,
         readerRoute,
         readerNote,
+      }
+      // §298c: misma regla determinista en la puerta de despacho —
+      // una Upcoming Reservation leída aquí también resuelve su
+      // fecha relativa y nunca toma "Be online by" como recogida.
+      const normalizedTrip = normalizeReservationScan(
+        {
+          platform: tripResult.company ? tripResult.company.toLowerCase() : undefined,
+          platformIdentified: tripResult.platformIdentified,
+          platformEvidence: tripResult.platformEvidence,
+          date: tripResult.date || undefined,
+          pickupTime: tripResult.time,
+          pickup: tripResult.pickup,
+          dropoff: tripResult.dropoff,
+          displayedTotal: tripResult.amount > 0 ? tripResult.amount : undefined,
+          sourceText: tripResult.sourceText,
+        },
+        todayNY,
+      )
+      if (normalizedTrip.date) tripResult.date = normalizedTrip.date
+      if (normalizedTrip.pickupTime && /^\d{1,2}:\d{2}/.test(normalizedTrip.pickupTime)) {
+        const m = normalizedTrip.pickupTime.match(/(\d{1,2}):(\d{2})\s*([AP]M)?/i)
+        if (m) {
+          let hh = Number(m[1]) % 12
+          if (m[3] && m[3].toUpperCase() === "PM") hh += 12
+          tripResult.time = `${String(hh).padStart(2, "0")}:${m[2]}`
+        }
+      }
+      if (!tripResult.pickup && normalizedTrip.pickup) tripResult.pickup = normalizedTrip.pickup
+      if (!tripResult.dropoff && normalizedTrip.dropoff) tripResult.dropoff = normalizedTrip.dropoff
+      if (!(tripResult.amount > 0) && normalizedTrip.displayedTotal) tripResult.amount = normalizedTrip.displayedTotal
+      if (!tripResult.company && normalizedTrip.platformIdentified && normalizedTrip.platform) {
+        tripResult.company = normalizedTrip.platform === "uber" ? "Uber" : normalizedTrip.platform === "lyft" ? "Lyft" : tripResult.company
+        tripResult.platformIdentified = true
+        tripResult.platformEvidence = normalizedTrip.platformEvidence
       }
       console.log(`[scan-receipt] Despacho leído en ${Date.now() - start}ms:`, tripResult.company, tripResult.amount, tripResult.voucherNo)
       return NextResponse.json({ success: true, result: tripResult })

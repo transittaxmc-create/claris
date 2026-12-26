@@ -2197,6 +2197,34 @@ export function CopilotoApp() {
             type="button"
             onClick={async () => {
               try {
+                // §298c (Miguel re-probó 2026-12-25 22:44: «esto no
+                // funciona… parece un parche»): una copia vieja de la
+                // app recogía la foto con código viejo (el escáner en
+                // gasto de antes de §298b) porque la recarga de
+                // actualización espera a que Miguel no esté tocando.
+                // Antes de recoger, si esta copia es más vieja que
+                // producción, se recarga SIN recoger: la foto sigue
+                // en el buzón y el botón reaparece ya actualizado.
+                // Nunca se procesa una foto recibida con código viejo.
+                try {
+                  const propio = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA
+                  if (propio) {
+                    const vr = await fetch(`${PRODUCCION_URL}/api/version`, { cache: "no-store" })
+                    if (vr.ok) {
+                      const vd = (await vr.json()) as { sha?: string; builtAt?: string | null }
+                      const estado = compareVersion(
+                        { sha: propio, builtAt: process.env.NEXT_PUBLIC_BUILD_TIME },
+                        { sha: vd.sha, builtAt: vd.builtAt },
+                      )
+                      if (estado === "older" && vd.sha) {
+                        const u = new URL(window.location.href)
+                        u.searchParams.set("v", vd.sha.slice(0, 7))
+                        window.location.replace(u.toString())
+                        return
+                      }
+                    }
+                  }
+                } catch { /* sin red: se sigue con esta copia, la foto no se pierde */ }
                 const file = await pickupScanInboxFile(inboxIds[0])
                 setInboxFile(file)
                 // §298b (Miguel probó 2026-12-25 22:33: «no distingue
@@ -2212,7 +2240,7 @@ export function CopilotoApp() {
             }}
             className="flex-1 rounded-2xl bg-yellow-400 px-4 py-3 text-left text-[14px] font-extrabold text-black shadow-lg active:scale-[0.98]"
           >
-            {L("📥 Photo received — Scan", "📥 Foto recibida — Escanear")}{inboxIds.length > 1 ? ` (${inboxIds.length})` : ""}
+            {L("📥 Photo received — Scan", "📥 Foto recibida — Escanear")}{inboxIds.length > 1 ? ` (${inboxIds.length})` : ""}{(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? "") ? ` · build ${(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7)}` : ""}
           </button>
           <button
             type="button"

@@ -1298,7 +1298,7 @@ export function ReceiptScanner({
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-[var(--ink)]/70 hover:bg-[color-mix(in_srgb,_var(--ink)_10%,_transparent)] hover:text-[var(--ink)]">
             <X className="size-5" />
           </button>
-          <h1 className="flex-1 text-base font-bold text-white">Scan document</h1>
+          <h1 className="flex-1 text-base font-bold text-white">Scan document{(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? "") ? <span className="ml-2 text-[11px] font-semibold text-white/50">build {(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7)}</span> : null}</h1>
           {leyendo && <Loader2 className="size-4 animate-spin text-white/60" />}
         </div>
       </header>
