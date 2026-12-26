@@ -39,7 +39,22 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       const body=await res.json()
       if(!res.ok)throw new Error(body.error||"scan_failed")
       setItems(Array.isArray(body.bookings)?body.bookings:[]);setScanToken(typeof body.scanToken==="string"?body.scanToken:"");setSavedItems({});setBatchId(typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));setReview(true)
-    } catch(e) {setError(tx("Scan failed. Check connection and configuration, then try again.")) }
+    } catch(e) {
+      const code=e instanceof Error?e.message:"scan_failed"
+      const messages:Record<string,string>={
+        "AI extraction is not configured":"Gemini is not configured on the server. Add GEMINI_API_KEY to Vercel Production, then redeploy.",
+        "crm_not_configured":"CRM database connection is not configured.",
+        "unauthorized":"Your session expired. Sign in again, then retry the scan.",
+        "AI_provider_error":"Gemini rejected the request. Check the API key, model access and quota.",
+        "extraction_unavailable":"Could not reach Gemini. Check server network availability and retry.",
+        "invalid_extraction_response":"Gemini responded, but the result could not be read. Retry with a clearer dispatch screenshot.",
+        "invalid_provider_response":"Gemini returned an unreadable response. Retry the scan.",
+        "request_too_large":"The selected screenshot is too large. Use a smaller image.",
+        "image_too_large":"The selected screenshot exceeds the 6 MB limit.",
+        "image_type_or_size_invalid":"The selected file does not match its image type or size.",
+      }
+      setError(tx(messages[code]||`Scan failed (${code}). Check the server configuration and retry.`))
+    }
     finally {setBusy(false)}
   }
   function change(i:number,k:string,v:string) {setItems(old=>old.map((item,n)=>n===i?{...item,[k]:v}:item))}
