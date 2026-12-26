@@ -129,7 +129,7 @@ export function normalizeReservationScan<T extends ReservationScanFields>(
   )
   if (seq) {
     const cleanAddr = (value: string) =>
-      value.replace(/^(this affects your\\s+)?(reserve access\\s*)?(what to know\\s*)?/i, "").trim()
+      value.replace(/^(this affects your\s+)?(reserve access\s*)?(what to know\s*)?/i, "").trim()
     const sourcePickup = cleanAddr(seq[1])
     const sourcePickupTime = normTime(seq[2])
     const sourceDropoff = cleanAddr(seq[3])
