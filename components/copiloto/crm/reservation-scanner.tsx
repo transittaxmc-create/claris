@@ -66,7 +66,12 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     const passengerPhone=typeof item.passengerPhone==="string"?item.passengerPhone.trim():""
     // This explicit action links an existing CRM identity or creates the
     // passenger profile required by the BOOKINGS form before opening it.
-    const matchedClient=(passengerName||passengerPhone)?ctx.findOrCreateClient(passengerName,passengerPhone):null
+    const phoneDigits=passengerPhone.replace(/\D/g,"")
+    const matchedClient=passengerName
+      ? ctx.findOrCreateClient(passengerName,passengerPhone)
+      : phoneDigits.length>=7
+        ? ctx.clients.find(client=>client.phone.replace(/\D/g,"").slice(-10)===phoneDigits.slice(-10))||null
+        : null
     const extraNotes=[
       item.sourcePlatform ? "Dispatch platform: "+String(item.sourcePlatform) : "",
       item.onlineBy ? "Online by: "+String(item.onlineBy) : "",
