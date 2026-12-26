@@ -477,7 +477,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
       })
     }
     close()
-    ctx.toast(tx("Reservation saved."))
+    ctx.toast(ctx.signedIn ? tx("Saved on this device. Check the cloud status banner for sync confirmation.") : tx("Saved on this device only. Sign in to sync it to your account."))
   }
 
   const addrField = (
