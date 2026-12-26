@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { normalizeReservationScan, type ReservationScanFields } from "../lib/crm/reservation-scan-normalize.ts"
 import { buildPlatformScanReservation } from "../lib/crm/platform-scan-reservation.ts"
+import { checkScanInbox } from "../components/copiloto/scan-inbox.ts"
 
 const route = readFileSync(new URL("../app/api/scan-inbox/route.ts", import.meta.url), "utf8")
 const app = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
@@ -120,4 +121,18 @@ test("past platform screenshots and scans without a pickup do not create CRM res
   }
   assert.deepEqual(buildPlatformScanReservation([], base), { kind: "skip", reason: "past_trip" })
   assert.deepEqual(buildPlatformScanReservation([], { ...base, serviceDate: "2026-12-26", pickup: "" }), { kind: "skip", reason: "missing_pickup" })
+})
+
+
+test("the app reports inbox authentication failures instead of silently showing an empty inbox", async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => new Response(JSON.stringify({ error: "owner_only" }), {
+    status: 403,
+    headers: { "Content-Type": "application/json" },
+  })) as typeof fetch
+  try {
+    await assert.rejects(checkScanInbox(), /owner_only/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
