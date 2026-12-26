@@ -23,7 +23,7 @@ const crmStyles = read("components/copiloto/crm/crm-styles.ts")
 test("thread API authenticates and validates the owner-scoped thread payload", () => {
   assert.match(threads, /supabase\.auth\.getClaims\(\)/)
   assert.match(threads, /user_id: auth\.userId/)
-  assert.match(threads, /MAX_MESSAGES = 600/)
+  assert.match(threads, /MAX_MESSAGES = 5000/)
   assert.match(threads, /MAX_CHARS = 400000/)
   assert.match(threads, /message_agent_not_in_thread/)
   assert.match(threads, /verifyAgentProvenance/)
@@ -638,7 +638,7 @@ test("messages render formatted — code as code — with a dependency-free rend
   assert.match(workspace, /line\.startsWith\("```"\)/)
   assert.match(workspace, /renderInline/)
   assert.match(workspace, /text-\[18px\] leading-7/)
-  assert.match(workspace, /Legacy · unverified/)
+  assert.match(workspace, /message\.agentName \|\| AGENT_NAMES\[message\.agentId \|\| "openai"\]/)
   assert.match(workspace, /max-w-full px-2 py-1\.5/)
   assert.match(workspace, /\{renderFormatted\(message\.content\)\}/)
 })
@@ -716,7 +716,7 @@ test("Settings classifies the agent keys behind one dropdown — only the picked
     assert.ok(ajustes.includes('{agentPick === "' + id + '" && ('), "form not gated for " + id)
   }
   const gates = ajustes.match(/agentPick ===/g) || []
-  assert.equal(gates.length, 20)
+  assert.equal(gates.length, 22) // §278 Ollama + Cloudflare
 })
 
 test("manual §90 records the key websites, the Settings dropdown and the NVIDIA decision", () => {
@@ -818,7 +818,7 @@ test("the direct answer form is pinned and reaches every server room prompt (§9
   assert.match(chat, /FAST RESPONSE FORM \(§92 \+ §151\): This room is a WhatsApp-style conversation/)
   assert.match(chat, /the answer or result FIRST/)
   assert.match(chat, /No process narration/)
-  assert.ok((chat.match(/FAST_RESPONSE_FORM \+ svcCtx/g) || []).length >= 16, "FAST_RESPONSE_FORM reaches every provider dispatch")
+  assert.ok((chat.match(/FAST_RESPONSE_FORM \+ identityPrompt/g) || []).length >= 16, "FAST_RESPONSE_FORM reaches every provider dispatch")
 })
 
 test("the rolling summary is system-built, capped, persisted with the topic and read back (§92)", () => {
