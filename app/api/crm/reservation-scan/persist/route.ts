@@ -41,8 +41,8 @@ export async function POST(req: Request) {
   if (!Array.isArray(body.images) || body.images.length < 1 || body.images.length > MAX_IMAGES) {
     return NextResponse.json({ error: "select_1_to_8_evidence_images" }, { status: 400 })
   }
-  const key = process.env.GEMINI_API_KEY || ""
-  const verifiedOriginal = verifyReservationScanToken(String(body.scanToken || ""), userId, key, Number(body.bookingIndex))
+  const tokenSecret = process.env.GEMINI_API_KEY?.trim() || process.env.DEEPSEEK_API_KEY?.trim() || ""
+  const verifiedOriginal = verifyReservationScanToken(String(body.scanToken || ""), userId, tokenSecret, Number(body.bookingIndex))
   const booking = sanitizeReservationScanBooking(body.booking, 8)
   const originalBooking = sanitizeReservationScanBooking(verifiedOriginal, 8)
   if (!booking || !originalBooking) return NextResponse.json({ error: "invalid_or_expired_scan_token" }, { status: 400 })
@@ -112,7 +112,7 @@ export async function POST(req: Request) {
   const sourcePlatform = typeof booking.sourcePlatform === "string" ? booking.sourcePlatform : ""
   const sourceReference = typeof booking.reference === "string" ? booking.reference : ""
   const sourceMetadata = {
-    scanBatchId, scanner: "gemini-2.5-flash", promptVersion: "reservation-scan-v2",
+    scanBatchId, scanner: process.env.GEMINI_API_KEY?.trim() ? "gemini-2.5-flash" : "deepseek-flash", promptVersion: "reservation-scan-v3",
     receivedAt: now, ingestedAt: now, captureTime: null, selectedImageIndices: selectedIndices,
     evidenceCount: evidence.length, scanItemKey: attemptKey,
   }
