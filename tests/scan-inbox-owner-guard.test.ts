@@ -7,6 +7,7 @@ import { checkScanInbox } from "../components/copiloto/scan-inbox.ts"
 
 const route = readFileSync(new URL("../app/api/scan-inbox/route.ts", import.meta.url), "utf8")
 const app = readFileSync(new URL("../components/copiloto/copiloto-app.tsx", import.meta.url), "utf8")
+const nextConfig = readFileSync(new URL("../next.config.mjs", import.meta.url), "utf8")
 
 test("scan inbox listing and one-time pickup require the authenticated configured CRM owner", () => {
   const get = route.slice(route.indexOf("export async function GET"))
@@ -18,6 +19,11 @@ test("scan inbox listing and one-time pickup require the authenticated configure
   // iPhone shortcut uploads remain protected by the dedicated shared secret.
   assert.match(route, /x-scan-key/)
   assert.match(route, /process\.env\.SCAN_INBOX_KEY/)
+})
+
+test("Vercel build injects its system commit SHA for the client-side version guard", () => {
+  assert.ok(nextConfig.includes('NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || ""'))
+  assert.ok(nextConfig.includes("NEXT_PUBLIC_BUILD_TIME: new Date().toISOString()"))
 })
 
 test("inbox screenshot cannot be consumed unless this app exactly matches production", () => {
