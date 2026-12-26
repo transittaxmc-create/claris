@@ -19,11 +19,9 @@ export async function POST(req: Request) {
 
   // Prefer Gemini when configured; otherwise use the existing production DeepSeek
   // credential with its current multimodal Flash model. Never expose either key.
-  const geminiKey = process.env.GEMINI_API_KEY?.trim()
-  const deepseekKey = process.env.DEEPSEEK_API_KEY?.trim()
-  const provider = geminiKey ? "gemini" : deepseekKey ? "deepseek" : null
-  const key = geminiKey || deepseekKey || ""
-  if (!provider || !key) return NextResponse.json({ error: "AI extraction is not configured" }, { status: 503 })
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() || ""
+  const deepseekKey = process.env.DEEPSEEK_API_KEY?.trim() || ""
+  if (!geminiKey && !deepseekKey) return NextResponse.json({ error: "AI extraction is not configured" }, { status: 503 })
 
   let rawBody = ""
   try { rawBody = await req.text() } catch { return NextResponse.json({ error: "invalid_body" }, { status: 400 }) }
@@ -54,39 +52,45 @@ export async function POST(req: Request) {
 
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 50000)
-  let response: Response
+  let response: Response | null = null
+  let provider: "gemini" | "deepseek" | null = null
+  const requestGemini = async () => fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+    signal: controller.signal,
+    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } })
+  })
+  const requestDeepSeek = async () => {
+    const content = [
+      { type: "text", text: String(parts[0].text || "") },
+      ...parts.slice(1).map((part: any) => ({
+        type: "image_url",
+        image_url: { url: `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`, detail: "original" }
+      }))
+    ]
+    return fetch("https://api.deepseek.com/chat/completions", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${deepseekKey}` },
+      signal: controller.signal,
+      body: JSON.stringify({ model: "deepseek-flash", messages: [{ role: "user", content }], response_format: { type: "json_object" }, temperature: 0.1, max_tokens: 8192 })
+    })
+  }
   try {
-    if (provider === "gemini") {
-      response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
-        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        signal: controller.signal,
-        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } })
-      })
-    } else {
-      const content = [
-        { type: "text", text: String(parts[0].text || "") },
-        ...parts.slice(1).map((part: any) => ({
-          type: "image_url",
-          image_url: { url: `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`, detail: "original" }
-        }))
-      ]
-      response = await fetch("https://api.deepseek.com/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: "deepseek-flash",
-          messages: [{ role: "user", content }],
-          response_format: { type: "json_object" },
-          temperature: 0.1,
-          max_tokens: 8192
-        })
-      })
+    if (geminiKey) {
+      try {
+        const geminiResponse = await requestGemini()
+        if (geminiResponse.ok) { response = geminiResponse; provider = "gemini" }
+      } catch { /* Try the configured vision fallback below. */ }
     }
-  } catch {
-    return NextResponse.json({ error: "extraction_unavailable" }, { status: 502 })
+    if (!response && deepseekKey) {
+      try {
+        const deepseekResponse = await requestDeepSeek()
+        if (deepseekResponse.ok) { response = deepseekResponse; provider = "deepseek" }
+        else return NextResponse.json({ error: "vision_provider_rejected", provider: "deepseek", status: deepseekResponse.status }, { status: 502 })
+      } catch {
+        return NextResponse.json({ error: "vision_provider_unavailable", provider: "deepseek" }, { status: 502 })
+      }
+    }
   } finally { clearTimeout(timeout) }
-  if (!response.ok) return NextResponse.json({ error: "AI_provider_error" }, { status: 502 })
+  if (!response || !provider) return NextResponse.json({ error: "vision_provider_rejected", provider: geminiKey ? "gemini" : "none", status: 502 }, { status: 502 })
   let payload: unknown
   try { payload = await response.json() } catch { return NextResponse.json({ error: "invalid_provider_response" }, { status: 502 }) }
   const raw = provider === "gemini"
@@ -94,7 +98,7 @@ export async function POST(req: Request) {
     : (payload as any)?.choices?.[0]?.message?.content || ""
   try {
     const bookings = parseReservationScanResponse(raw, images.length, MAX_IMAGES)
-    const scanToken = signReservationScanResult(userId, bookings, key)
+    const scanToken = signReservationScanResult(userId, bookings, provider === "gemini" ? geminiKey : deepseekKey)
     return NextResponse.json({ ok: true, bookings, scanToken })
   } catch {
     return NextResponse.json({ error: "invalid_extraction_response" }, { status: 502 })
