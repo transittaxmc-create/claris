@@ -242,7 +242,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   // mismos datos clave — guardar se bloquea y se ofrece verla.
   const [dupFound, setDupFound] = useState<CRMReservation | null>(null)
   // A fare extracted from a dispatch screenshot is source data, not a market estimate. Preserve it until the user edits it.
-  const fareTouched = useRef(Number(ctx.ui.resPrefill?.fare) > 0)
+  const fareTouched = useRef(ctx.ui.resPrefill?.fare !== undefined && ctx.ui.resPrefill?.fare !== null)
   const [surge, setSurge] = useState(false)
   // §208 ruta real TomTom para el precio (millas/minutos medidos).
   const [realRoute, setRealRoute] = useState<{ mi: number; mins: number; key: string } | null>(null)
