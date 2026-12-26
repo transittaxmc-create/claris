@@ -22,8 +22,8 @@ test("scan inbox listing and one-time pickup require the authenticated configure
 })
 
 test("Vercel build injects its system commit SHA for the client-side version guard", () => {
-  assert.match(nextConfig, /NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA:\\s*process\\.env\\.VERCEL_GIT_COMMIT_SHA/)
-  assert.match(nextConfig, /NEXT_PUBLIC_BUILD_TIME: new Date\\(\\)\\.toISOString\\(\\)/)
+  assert.ok(nextConfig.includes('NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || ""'))
+  assert.ok(nextConfig.includes("NEXT_PUBLIC_BUILD_TIME: new Date().toISOString()"))
 })
 
 test("inbox screenshot cannot be consumed unless this app exactly matches production", () => {
