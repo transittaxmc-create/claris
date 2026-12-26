@@ -1,5 +1,5 @@
 export const RESERVATION_SCAN_TEXT_FIELDS = [
-  "sourcePlatform", "passengerName", "passengerPhone", "serviceDate", "pickupTime",
+  "sourcePlatform", "documentType", "passengerName", "passengerPhone", "serviceDate", "pickupTime",
   "onlineBy", "bookingCreatedAt", "estimatedArrival", "pickupKind", "pickupAddress", "stopAddress", "dropoffAddress", "airport", "airline", "flightNumber", "flightDate", "scheduledArrival", "terminal", "gate", "waitMinutes", "distance", "duration",
   "reference", "notes",
 ] as const
@@ -35,6 +35,8 @@ export function sanitizeReservationScanBooking(value: unknown, imageCount: numbe
       ? number
       : null
   }
+  booking.platformConfidence = typeof source.platformConfidence === "number" && Number.isFinite(source.platformConfidence) ? Math.max(0, Math.min(1, source.platformConfidence)) : null
+  booking.visibleDetails = Array.isArray(source.visibleDetails) ? source.visibleDetails.filter((item): item is { label: string; value: string } => !!item && typeof item === "object" && typeof (item as any).label === "string" && typeof (item as any).value === "string").slice(0, 80).map(item => ({ label: item.label.trim().slice(0, 120), value: item.value.trim().slice(0, 1000) })) : []
   booking.pickupKind = source.pickupKind === "airport" ? "airport" : source.pickupKind === "standard" ? "standard" : null
   if (typeof source.waitMinutes === "number" && Number.isFinite(source.waitMinutes) && source.waitMinutes >= 0 && source.waitMinutes <= 10000) booking.waitMinutes = String(source.waitMinutes)
   booking.missingFields = Array.isArray(source.missingFields)

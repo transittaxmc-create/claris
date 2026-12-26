@@ -8,8 +8,8 @@ import { withCategory } from "@/lib/crm/person-category"
 
 type Extracted = Record<string, unknown>
 type Img = { mimeType: string; data: string; name: string }
-const keys = ["sourcePlatform","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","bookingCreatedAt","estimatedArrival","pickupKind","pickupAddress","stopAddress","dropoffAddress","airport","airline","flightNumber","flightDate","scheduledArrival","terminal","gate","passengers","luggageCount","fare","tolls","tipAmount","waitMinutes","distance","duration","reference","notes"] as const
-const labels:Record<string,string>={passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",bookingCreatedAt:"Booking created",estimatedArrival:"Estimated arrival",pickupKind:"Pickup type",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",airport:"Airport",airline:"Airline",flightNumber:"Flight number",flightDate:"Flight date",scheduledArrival:"Scheduled arrival",terminal:"Terminal",gate:"Gate",passengers:"Passengers",luggageCount:"Luggage count",fare:"Fare",tolls:"Tolls",tipAmount:"Tip",waitMinutes:"Wait minutes",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
+const keys = ["sourcePlatform","documentType","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","bookingCreatedAt","estimatedArrival","pickupKind","pickupAddress","stopAddress","dropoffAddress","airport","airline","flightNumber","flightDate","scheduledArrival","terminal","gate","passengers","luggageCount","fare","tolls","tipAmount","waitMinutes","distance","duration","reference","notes"] as const
+const labels:Record<string,string>={sourcePlatform:"Platform",documentType:"Document type",passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",bookingCreatedAt:"Booking created",estimatedArrival:"Estimated arrival",pickupKind:"Pickup type",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",airport:"Airport",airline:"Airline",flightNumber:"Flight number",flightDate:"Flight date",scheduledArrival:"Scheduled arrival",terminal:"Terminal",gate:"Gate",passengers:"Passengers",luggageCount:"Luggage count",fare:"Fare",tolls:"Tolls",tipAmount:"Tip",waitMinutes:"Wait minutes",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
 function readFile(file: File): Promise<Img> {
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("file_read_failed"));reader.onload=()=>resolve({mimeType:file.type,data:String(reader.result),name:file.name});reader.readAsDataURL(file)})
 }
@@ -79,12 +79,15 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     const extraNotes=[
       item.airport && !airportCode ? "Airport: "+String(item.airport) : "",
       item.sourcePlatform ? "Dispatch platform: "+String(item.sourcePlatform) : "",
+      item.sourcePlatform && !matchedClient ? "Client identification: Pending" : "",
       item.onlineBy ? "Online by: "+String(item.onlineBy) : "",
       item.bookingCreatedAt ? "Booking created: "+String(item.bookingCreatedAt) : "",
       item.estimatedArrival ? "Estimated arrival: "+String(item.estimatedArrival) : "",
       item.distance ? "Distance: "+String(item.distance) : "",
       item.duration ? "Duration: "+String(item.duration) : "",
       item.reference ? "Reference: "+String(item.reference) : "",
+      item.documentType ? "Source document type: "+String(item.documentType) : "",
+      ...(Array.isArray(item.visibleDetails) ? (item.visibleDetails as Array<{label?:unknown;value?:unknown}>).map(detail => detail && typeof detail.label === "string" && typeof detail.value === "string" ? detail.label+": "+detail.value : "").filter(Boolean) : []),
       item.notes ? String(item.notes) : "",
     ].filter(Boolean).join("\n")
     const numeric=(value:unknown)=>value===null||value===undefined||value===""?undefined:Number.isFinite(Number(value))?Number(value):undefined
@@ -116,7 +119,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     ctx.openReservationForm({prefill})
     ctx.toast(matchedClient
       ? tx("Passenger linked to a CRM client. Review the details and save the booking.")
-      : tx("Choose a CRM client before saving. Complete any missing passenger details first."))
+      : tx("Client not identified. Save this platform booking as pending client identification."))
   }
   function changeImageGroup(i:number,imageIndex:number,checked:boolean) {
     setItems(old=>old.map((item,n)=>{
@@ -182,7 +185,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       <strong>{tx("Booking")} {i+1} · {String(item.sourcePlatform||tx("Platform unknown"))}</strong>
       {Array.isArray(item.missingFields)&&item.missingFields.length>0&&<p style={{fontSize:12,color:"var(--red)"}}>{tx("Missing")}: {item.missingFields.join(", ")}</p>}
       {Array.isArray(item.uncertainFields)&&item.uncertainFields.length>0&&<p style={{fontSize:12,color:"var(--red)"}}>{tx("Needs verification")}: {item.uncertainFields.join(", ")}</p>}
-      {keys.filter(k=>k!=="sourcePlatform").map(k=><div key={k} className="fld"><label>{tx(labels[k]||"Platform")}</label><input value={item[k]==null?"":String(item[k])} onChange={e=>change(i,k,e.target.value)} /></div>)}
+      {keys.map(k=><div key={k} className="fld"><label>{tx(labels[k]||"Platform")}</label><input value={item[k]==null?"":String(item[k])} onChange={e=>change(i,k,e.target.value)} /></div>)}
       <div className="fld">
         <label>{tx("Confirm screenshots belonging to this booking")}</label>
         {images.map((image,n)=><label key={n} style={{display:"flex",gap:8,alignItems:"center",fontSize:12}}>

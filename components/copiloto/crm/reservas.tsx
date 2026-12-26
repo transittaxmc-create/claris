@@ -346,8 +346,9 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     if (suggested > 0) setDraft((d) => (d.fare === suggested ? d : { ...d, fare: suggested }))
   }, [suggested, editingWithPrice])
 
+  const platformSourcePresent = /(?:^|\n)Dispatch platform:\s*[^\n]+/i.test(draft.notes || "")
   const requiredMissing = [
-    !draft.clientId ? tx("Client") : "",
+    !draft.clientId && !platformSourcePresent ? tx("Client") : "",
     !draft.serviceDate ? tx("Date") : "",
     !draft.pickupTime.trim() ? tx("Time") : "",
     !draft.pickupAddress.trim() ? tx("Pickup address") : "",
