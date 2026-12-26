@@ -9,7 +9,7 @@ import { withCategory } from "@/lib/crm/person-category"
 type Extracted = Record<string, unknown>
 type Img = { mimeType: string; data: string; name: string }
 const keys = ["sourcePlatform","documentType","passengerName","passengerPhone","serviceDate","pickupTime","onlineBy","bookingCreatedAt","estimatedArrival","pickupKind","pickupAddress","stopAddress","dropoffAddress","airport","airline","flightNumber","flightDate","scheduledArrival","terminal","gate","passengers","luggageCount","fare","tolls","tipAmount","waitMinutes","distance","duration","reference","notes"] as const
-const labels:Record<string,string>={documentType:"Document type",passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",bookingCreatedAt:"Booking created",estimatedArrival:"Estimated arrival",pickupKind:"Pickup type",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",airport:"Airport",airline:"Airline",flightNumber:"Flight number",flightDate:"Flight date",scheduledArrival:"Scheduled arrival",terminal:"Terminal",gate:"Gate",passengers:"Passengers",luggageCount:"Luggage count",fare:"Fare",tolls:"Tolls",tipAmount:"Tip",waitMinutes:"Wait minutes",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
+const labels:Record<string,string>={sourcePlatform:"Platform",documentType:"Document type",passengerName:"Passenger name",passengerPhone:"Passenger phone",serviceDate:"Service date",pickupTime:"Pickup time",onlineBy:"Online by",bookingCreatedAt:"Booking created",estimatedArrival:"Estimated arrival",pickupKind:"Pickup type",pickupAddress:"Pickup address",stopAddress:"Stop",dropoffAddress:"Drop-off address",airport:"Airport",airline:"Airline",flightNumber:"Flight number",flightDate:"Flight date",scheduledArrival:"Scheduled arrival",terminal:"Terminal",gate:"Gate",passengers:"Passengers",luggageCount:"Luggage count",fare:"Fare",tolls:"Tolls",tipAmount:"Tip",waitMinutes:"Wait minutes",distance:"Distance",duration:"Duration",reference:"Reference",notes:"Notes"}
 function readFile(file: File): Promise<Img> {
   return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("file_read_failed"));reader.onload=()=>resolve({mimeType:file.type,data:String(reader.result),name:file.name});reader.readAsDataURL(file)})
 }
@@ -184,7 +184,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       <strong>{tx("Booking")} {i+1} · {String(item.sourcePlatform||tx("Platform unknown"))}</strong>
       {Array.isArray(item.missingFields)&&item.missingFields.length>0&&<p style={{fontSize:12,color:"var(--red)"}}>{tx("Missing")}: {item.missingFields.join(", ")}</p>}
       {Array.isArray(item.uncertainFields)&&item.uncertainFields.length>0&&<p style={{fontSize:12,color:"var(--red)"}}>{tx("Needs verification")}: {item.uncertainFields.join(", ")}</p>}
-      {keys.filter(k=>k!=="sourcePlatform").map(k=><div key={k} className="fld"><label>{tx(labels[k]||"Platform")}</label><input value={item[k]==null?"":String(item[k])} onChange={e=>change(i,k,e.target.value)} /></div>)}
+      {keys.map(k=><div key={k} className="fld"><label>{tx(labels[k]||"Platform")}</label><input value={item[k]==null?"":String(item[k])} onChange={e=>change(i,k,e.target.value)} /></div>)}
       <div className="fld">
         <label>{tx("Confirm screenshots belonging to this booking")}</label>
         {images.map((image,n)=><label key={n} style={{display:"flex",gap:8,alignItems:"center",fontSize:12}}>
