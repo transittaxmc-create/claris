@@ -241,7 +241,8 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   // Alarma anti-duplicado (C): la reservación existente con los
   // mismos datos clave — guardar se bloquea y se ofrece verla.
   const [dupFound, setDupFound] = useState<CRMReservation | null>(null)
-  const fareTouched = useRef(false)
+  // A fare extracted from a dispatch screenshot is source data, not a market estimate. Preserve it until the user edits it.
+  const fareTouched = useRef(Number(ctx.ui.resPrefill?.fare) > 0)
   const [surge, setSurge] = useState(false)
   // §208 ruta real TomTom para el precio (millas/minutos medidos).
   const [realRoute, setRealRoute] = useState<{ mi: number; mins: number; key: string } | null>(null)
@@ -602,7 +603,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
             <option value="airport">{tx("Airport pickup")}</option>
           </select>
         </div>
-        {draft.pickupKind === "airport" && (
+        {(draft.pickupKind === "airport" || airportTrip) && (
           <div className="airportbox">
             <div className="fld">
               <label>{tx("Airport")}</label>
