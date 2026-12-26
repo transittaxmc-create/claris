@@ -599,8 +599,16 @@ export function CopilotoApp() {
     const onVisibility = () => {
       if (document.visibilityState === "visible") refreshScanInbox()
     }
+    // Detect a new iPhone Shortcut upload while Copiloto is already open.
+    // Poll only in the foreground; the API returns metadata, never photo bytes.
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "visible") refreshScanInbox()
+    }, 10_000)
     document.addEventListener("visibilitychange", onVisibility)
-    return () => document.removeEventListener("visibilitychange", onVisibility)
+    return () => {
+      window.clearInterval(poll)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
   }, [refreshScanInbox])
 
   const [mas, setMas] = useState(false)
