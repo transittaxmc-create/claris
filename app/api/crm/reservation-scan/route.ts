@@ -50,15 +50,32 @@ export async function POST(req: Request) {
     parts.push({ inlineData: { mimeType: image.mimeType, data: clean } })
   }
 
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 50000)
   let response: Response | null = null
   let provider: "gemini" | "deepseek" | null = null
-  const requestGemini = async () => fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
-    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
-    signal: controller.signal,
-    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } })
-  })
+  let geminiFailureStatus: number | null = null
+
+  // Each provider gets its own AbortController. A timeout from Gemini must
+  // never poison the DeepSeek fallback request.
+  const fetchWithTimeout = async (url: string, init: RequestInit, timeoutMs: number) => {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), timeoutMs)
+    try {
+      return await fetch(url, { ...init, signal: controller.signal })
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  const requestGemini = async () => fetchWithTimeout(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.1 } })
+    },
+    18000
+  )
+
   const requestDeepSeek = async () => {
     const content = [
       { type: "text", text: String(parts[0].text || "") },
@@ -67,29 +84,47 @@ export async function POST(req: Request) {
         image_url: { url: `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`, detail: "original" }
       }))
     ]
-    return fetch("https://api.deepseek.com/chat/completions", {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${deepseekKey}` },
-      signal: controller.signal,
-      body: JSON.stringify({ model: "deepseek-flash", messages: [{ role: "user", content }], response_format: { type: "json_object" }, temperature: 0.1, max_tokens: 8192 })
-    })
+    return fetchWithTimeout(
+      "https://api.deepseek.com/chat/completions",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${deepseekKey}` },
+        body: JSON.stringify({ model: "deepseek-flash", messages: [{ role: "user", content }], response_format: { type: "json_object" }, temperature: 0.1, max_tokens: 8192 })
+      },
+      30000
+    )
   }
-  try {
-    if (geminiKey) {
-      try {
-        const geminiResponse = await requestGemini()
-        if (geminiResponse.ok) { response = geminiResponse; provider = "gemini" }
-      } catch { /* Try the configured vision fallback below. */ }
+
+  if (geminiKey) {
+    try {
+      const geminiResponse = await requestGemini()
+      if (geminiResponse.ok) { response = geminiResponse; provider = "gemini" }
+      else geminiFailureStatus = geminiResponse.status
+    } catch {
+      // Network errors and timeouts should still allow the independent fallback.
     }
-    if (!response && deepseekKey) {
-      try {
-        const deepseekResponse = await requestDeepSeek()
-        if (deepseekResponse.ok) { response = deepseekResponse; provider = "deepseek" }
-        else return NextResponse.json({ error: "vision_provider_rejected", provider: "deepseek", status: deepseekResponse.status }, { status: 502 })
-      } catch {
-        return NextResponse.json({ error: "vision_provider_unavailable", provider: "deepseek" }, { status: 502 })
-      }
+  }
+
+  if (!response && deepseekKey) {
+    try {
+      const deepseekResponse = await requestDeepSeek()
+      if (deepseekResponse.ok) { response = deepseekResponse; provider = "deepseek" }
+      else return NextResponse.json({
+        error: "vision_provider_rejected",
+        provider: "deepseek",
+        status: deepseekResponse.status,
+        fallbackFrom: geminiKey ? "gemini" : null,
+        fallbackStatus: geminiFailureStatus
+      }, { status: 502 })
+    } catch {
+      return NextResponse.json({
+        error: "vision_provider_unavailable",
+        provider: "deepseek",
+        fallbackFrom: geminiKey ? "gemini" : null,
+        fallbackStatus: geminiFailureStatus
+      }, { status: 502 })
     }
-  } finally { clearTimeout(timeout) }
+  }
   if (!response || !provider) return NextResponse.json({ error: "vision_provider_rejected", provider: geminiKey ? "gemini" : "none", status: 502 }, { status: 502 })
   let payload: unknown
   try { payload = await response.json() } catch { return NextResponse.json({ error: "invalid_provider_response" }, { status: 502 }) }
