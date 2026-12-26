@@ -2206,25 +2206,24 @@ export function CopilotoApp() {
                 // producción, se recarga SIN recoger: la foto sigue
                 // en el buzón y el botón reaparece ya actualizado.
                 // Nunca se procesa una foto recibida con código viejo.
-                try {
-                  const propio = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA
-                  if (propio) {
-                    const vr = await fetch(`${PRODUCCION_URL}/api/version`, { cache: "no-store" })
-                    if (vr.ok) {
-                      const vd = (await vr.json()) as { sha?: string; builtAt?: string | null }
-                      const estado = compareVersion(
-                        { sha: propio, builtAt: process.env.NEXT_PUBLIC_BUILD_TIME },
-                        { sha: vd.sha, builtAt: vd.builtAt },
-                      )
-                      if (estado === "older" && vd.sha) {
-                        const u = new URL(window.location.href)
-                        u.searchParams.set("v", vd.sha.slice(0, 7))
-                        window.location.replace(u.toString())
-                        return
-                      }
-                    }
-                  }
-                } catch { /* sin red: se sigue con esta copia, la foto no se pierde */ }
+                const propio = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA
+                if (!propio) throw new Error("This app build has no verifiable commit SHA.")
+                const vr = await fetch(`${PRODUCCION_URL}/api/version`, { cache: "no-store" })
+                if (!vr.ok) throw new Error(`Production version check failed (HTTP ${vr.status}).`)
+                const vd = (await vr.json()) as { sha?: string; builtAt?: string | null; env?: string }
+                if (!vd.sha || vd.env !== "production") throw new Error("Production did not return a verifiable production build.")
+                const estado = compareVersion(
+                  { sha: propio, builtAt: process.env.NEXT_PUBLIC_BUILD_TIME },
+                  { sha: vd.sha, builtAt: vd.builtAt },
+                )
+                // Exact build match only. Unknown, older, or preview-newer
+                // builds must not consume the one-time inbox item.
+                if (estado !== "same") {
+                  const target = new URL(PRODUCCION_URL)
+                  target.searchParams.set("v", vd.sha.slice(0, 7))
+                  window.location.replace(target.toString())
+                  return
+                }
                 const file = await pickupScanInboxFile(inboxIds[0])
                 setInboxFile(file)
                 // §298b (Miguel probó 2026-12-25 22:33: «no distingue
@@ -2234,7 +2233,9 @@ export function CopilotoApp() {
                 // relativa ni recogida y nunca producía la reservación.
                 setScannerIncome(true)
                 setScannerOpen(true)
-              } catch {
+              } catch (error) {
+                const reason = error instanceof Error ? error.message : "Unknown error"
+                window.alert(`Screenshot was NOT picked up. ${reason} The photo remains in the inbox; verify the production app and try again.`)
                 refreshScanInbox()
               }
             }}
