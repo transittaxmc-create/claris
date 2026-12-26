@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { crmSupabaseAdminReady } from "@/lib/crm/supabase-admin"
+import { crmSupabaseServer } from "@/lib/crm/supabase-server"
 
 export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
@@ -40,6 +41,26 @@ type InboxPhoto = {
 }
 
 type Admin = NonNullable<Awaited<ReturnType<typeof crmSupabaseAdminReady>>>
+
+/** The iPhone shortcut may upload with its dedicated secret, but only the
+ * configured CRM owner may list or consume screenshots from the inbox. */
+async function requireInboxOwner() {
+  const supabase = await crmSupabaseServer()
+  if (!supabase) return { error: NextResponse.json({ error: "crm_not_configured" }, { status: 503 }) }
+  const { data, error } = await supabase.auth.getClaims()
+  const userId = (data?.claims as { sub?: string } | undefined)?.sub || ""
+  if (error || !/^[0-9a-f-]{36}$/i.test(userId)) {
+    return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) }
+  }
+  const ownerId = process.env.CRM_WEBHOOK_OWNER_ID || process.env.CRM_PHONE_DISPATCH_OWNER_ID || process.env.CRM_OWNER_USER_ID || ""
+  if (!/^[0-9a-f-]{36}$/i.test(ownerId)) {
+    return { error: NextResponse.json({ error: "inbox_owner_not_configured" }, { status: 503 }) }
+  }
+  if (userId !== ownerId) {
+    return { error: NextResponse.json({ error: "owner_only" }, { status: 403 }) }
+  }
+  return { userId }
+}
 
 function freshPhotos(photos: InboxPhoto[]): InboxPhoto[] {
   const now = Date.now()
@@ -102,6 +123,9 @@ export async function POST(req: Request) {
 }
 
 export async function GET(req: Request) {
+  const owner = await requireInboxOwner()
+  if ("error" in owner) return owner.error
+
   const admin = await crmSupabaseAdminReady()
   if (!admin) {
     return NextResponse.json({ error: "inbox_not_configured" }, { status: 503 })

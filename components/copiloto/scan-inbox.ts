@@ -8,17 +8,21 @@
 export type ScanInboxItem = { id: string; uploadedAt: string }
 
 export async function checkScanInbox(): Promise<ScanInboxItem[]> {
+  let response: Response
   try {
-    const r = await fetch("/api/scan-inbox", { cache: "no-store" })
-    if (!r.ok) return []
-    const j = await r.json().catch(() => null)
-    const pending = Array.isArray(j?.pending) ? j.pending : []
-    return pending
-      .filter((x: any) => x && typeof x.id === "string")
-      .map((x: any) => ({ id: x.id, uploadedAt: String(x.uploadedAt || "") }))
+    response = await fetch("/api/scan-inbox", { cache: "no-store" })
   } catch {
-    return []
+    throw new Error("inbox_connection_failed")
   }
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) {
+    const code = typeof payload?.error === "string" ? payload.error : `inbox_http_${response.status}`
+    throw new Error(code)
+  }
+  const pending = Array.isArray(payload?.pending) ? payload.pending : []
+  return pending
+    .filter((x: any) => x && typeof x.id === "string")
+    .map((x: any) => ({ id: x.id, uploadedAt: String(x.uploadedAt || "") }))
 }
 
 export async function pickupScanInboxFile(id: string): Promise<File> {

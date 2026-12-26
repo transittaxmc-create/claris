@@ -242,6 +242,7 @@ export function CopilotoApp() {
   // Buzón de fotos del escáner (atajo de iOS): ids esperando en el buzón,
   // la foto ya recogida lista para el escáner, y si Miguel descartó el aviso.
   const [inboxIds, setInboxIds] = useState<string[]>([])
+  const [scanInboxError, setScanInboxError] = useState<string | null>(null)
   const [inboxFile, setInboxFile] = useState<File | null>(null)
   const [inboxDismissed, setInboxDismissed] = useState(false)
 
@@ -398,13 +399,60 @@ export function CopilotoApp() {
         nowIso: new Date().toISOString(),
         newId: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `scan-res-${Date.now()}`,
       })
+      let reservation: Record<string, unknown> | undefined
       if (outcome.kind === "created") {
-        localStorage.setItem(
-          "claris_crm_reservations_v1",
-          JSON.stringify([outcome.reservation, ...existingRes]),
-        )
+        const next = [outcome.reservation, ...existingRes]
+        localStorage.setItem("claris_crm_reservations_v1", JSON.stringify(next))
+        const verifyRaw = JSON.parse(localStorage.getItem("claris_crm_reservations_v1") || "[]")
+        if (!Array.isArray(verifyRaw) || !verifyRaw.some((r: Record<string, unknown>) => r?.id === outcome.reservation.id)) {
+          throw new Error("reservation_local_write_not_verified")
+        }
+        reservation = outcome.reservation
+      } else if (outcome.kind === "duplicate") {
+        reservation = existingRes.find((r) => String(r.id || "") === outcome.existingId)
+      } else {
+        const message = `Earnings was saved, but CRM reservation was not created: ${outcome.reason}.`
+        setSyncTone("error")
+        setSyncMessage(message)
+        window.alert(message)
       }
-    } catch {}
+
+      // A localStorage write is not proof of a CRM cloud save. Push this
+      // exact reservation through the authenticated CRM state API and
+      // require the server to acknowledge its id. No messages are created.
+      if (reservation) {
+        void (async () => {
+          try {
+            const response = await fetch("/api/crm/state", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ upsertReservations: [reservation] }),
+            })
+            const result = await response.json().catch(() => ({})) as {
+              ok?: boolean
+              written?: { reservations?: string[] }
+            }
+            if (!response.ok || !result.ok || !result.written?.reservations?.includes(String(reservation?.id || ""))) {
+              throw new Error(typeof (result as any).error === "string" ? (result as any).error : `crm_sync_http_${response.status}`)
+            }
+            setSyncTone("ok")
+            setSyncMessage("Scanned job saved in CRM TRIPS and confirmed by the CRM server. Earnings counts the money once.")
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : "unknown_error"
+            const message = `Earnings was saved. The CRM reservation is on this phone, but cloud confirmation failed (${reason}); do not rescan. Open CRM and retry sync.`
+            setSyncTone("error")
+            setSyncMessage(message)
+            window.alert(message)
+          }
+        })()
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "unknown_error"
+      const message = `Earnings was saved, but the CRM reservation could not be saved locally (${reason}). Do not rescan; review CRM TRIPS before retrying.`
+      setSyncTone("error")
+      setSyncMessage(message)
+      window.alert(message)
+    }
     try {
       recordTrip(
         { pickup: stamped.pickup, dropoff: stamped.dropoff, platform: String(stamped.platform ?? ""), time: stamped.time },
@@ -535,8 +583,14 @@ export function CopilotoApp() {
 
   const refreshScanInbox = useCallback(() => {
     checkScanInbox()
-      .then((list) => setInboxIds(list.map((x) => x.id)))
-      .catch(() => {})
+      .then((list) => {
+        setInboxIds(list.map((x) => x.id))
+        setScanInboxError(null)
+      })
+      .catch((error) => {
+        setInboxIds([])
+        setScanInboxError(error instanceof Error ? error.message : "inbox_check_failed")
+      })
   }, [])
 
   // Revisa el buzón al abrir la app y cada vez que vuelve a primer plano.
@@ -545,8 +599,16 @@ export function CopilotoApp() {
     const onVisibility = () => {
       if (document.visibilityState === "visible") refreshScanInbox()
     }
+    // Detect a new iPhone Shortcut upload while Copiloto is already open.
+    // Poll only in the foreground; the API returns metadata, never photo bytes.
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "visible") refreshScanInbox()
+    }, 10_000)
     document.addEventListener("visibilitychange", onVisibility)
-    return () => document.removeEventListener("visibilitychange", onVisibility)
+    return () => {
+      window.clearInterval(poll)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
   }, [refreshScanInbox])
 
   const [mas, setMas] = useState(false)
@@ -2191,6 +2253,12 @@ export function CopilotoApp() {
         </div>
       )}
 
+      {scanInboxError && !scannerOpen && (
+        <div role="status" className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 rounded-xl border border-red-400/40 bg-[var(--s1)] px-4 py-3 text-xs text-[var(--ink)] shadow-lg">
+          Screenshot inbox unavailable: {scanInboxError}. Sign in to the CRM owner account and check the inbox configuration.
+        </div>
+      )}
+
       {inboxIds.length > 0 && !scannerOpen && !inboxDismissed && (
         <div className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-2">
           <button
@@ -2206,25 +2274,24 @@ export function CopilotoApp() {
                 // producción, se recarga SIN recoger: la foto sigue
                 // en el buzón y el botón reaparece ya actualizado.
                 // Nunca se procesa una foto recibida con código viejo.
-                try {
-                  const propio = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA
-                  if (propio) {
-                    const vr = await fetch(`${PRODUCCION_URL}/api/version`, { cache: "no-store" })
-                    if (vr.ok) {
-                      const vd = (await vr.json()) as { sha?: string; builtAt?: string | null }
-                      const estado = compareVersion(
-                        { sha: propio, builtAt: process.env.NEXT_PUBLIC_BUILD_TIME },
-                        { sha: vd.sha, builtAt: vd.builtAt },
-                      )
-                      if (estado === "older" && vd.sha) {
-                        const u = new URL(window.location.href)
-                        u.searchParams.set("v", vd.sha.slice(0, 7))
-                        window.location.replace(u.toString())
-                        return
-                      }
-                    }
-                  }
-                } catch { /* sin red: se sigue con esta copia, la foto no se pierde */ }
+                const propio = process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA
+                if (!propio) throw new Error("This app build has no verifiable commit SHA.")
+                const vr = await fetch(`${PRODUCCION_URL}/api/version`, { cache: "no-store" })
+                if (!vr.ok) throw new Error(`Production version check failed (HTTP ${vr.status}).`)
+                const vd = (await vr.json()) as { sha?: string; builtAt?: string | null; env?: string }
+                if (!vd.sha || vd.env !== "production") throw new Error("Production did not return a verifiable production build.")
+                const estado = compareVersion(
+                  { sha: propio, builtAt: process.env.NEXT_PUBLIC_BUILD_TIME },
+                  { sha: vd.sha, builtAt: vd.builtAt },
+                )
+                // Exact build match only. Unknown, older, or preview-newer
+                // builds must not consume the one-time inbox item.
+                if (estado !== "same") {
+                  const target = new URL(PRODUCCION_URL)
+                  target.searchParams.set("v", vd.sha.slice(0, 7))
+                  window.location.replace(target.toString())
+                  return
+                }
                 const file = await pickupScanInboxFile(inboxIds[0])
                 setInboxFile(file)
                 // §298b (Miguel probó 2026-12-25 22:33: «no distingue
@@ -2234,7 +2301,9 @@ export function CopilotoApp() {
                 // relativa ni recogida y nunca producía la reservación.
                 setScannerIncome(true)
                 setScannerOpen(true)
-              } catch {
+              } catch (error) {
+                const reason = error instanceof Error ? error.message : "Unknown error"
+                window.alert(`Screenshot was NOT picked up. ${reason} The photo remains in the inbox; verify the production app and try again.`)
                 refreshScanInbox()
               }
             }}

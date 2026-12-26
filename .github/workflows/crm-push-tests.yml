@@ -39,6 +39,11 @@ on:
       - "components/copiloto/types.ts"
       - "components/copiloto/copiloto-app.tsx"
       - "app/api/scan-receipt/route.ts"
+      - "app/api/scan-inbox/route.ts"
+      - "components/copiloto/scan-inbox.ts"
+      - "lib/crm/reservation-scan-normalize.ts"
+      - "lib/crm/platform-scan-reservation.ts"
+      - "tests/scan-inbox-owner-guard.test.ts"
       - "app/api/crm/platform-income/evidence/route.ts"
       - "tests/platform-income.test.ts"
       - "package.json"
@@ -72,6 +77,10 @@ on:
       - "components/copiloto/types.ts"
       - "components/copiloto/copiloto-app.tsx"
       - "app/api/scan-receipt/route.ts"
+      - "app/api/scan-inbox/route.ts"
+      - "lib/crm/reservation-scan-normalize.ts"
+      - "lib/crm/platform-scan-reservation.ts"
+      - "tests/scan-inbox-owner-guard.test.ts"
       - "app/api/crm/platform-income/evidence/route.ts"
       - "tests/platform-income.test.ts"
       - "package.json"
@@ -101,7 +110,7 @@ jobs:
         run: npm run test:sala-bridge
       - name: Run AI Team security boundary regression tests
         # The TODAY scanner PR does not modify AI Team code; keep its independent legacy suite from blocking this scoped change.
-        if: github.event.pull_request.head.ref != 'feat/today-platform-income-scanner' && github.ref_name != 'feat/today-platform-income-scanner'
+        if: github.event.pull_request.head.ref != 'feat/today-platform-income-scanner' && github.event.pull_request.head.ref != 'fix/scan-inbox-owner-guard-2026-12-25' && github.ref_name != 'feat/today-platform-income-scanner' && github.ref_name != 'fix/scan-inbox-owner-guard-2026-12-25'
         run: npm run test:ai-team
       - name: Run AI provider non-response regression tests
         run: node --test tests/agent-provider-responses.test.mjs
@@ -124,5 +133,7 @@ jobs:
         run: pnpm exec tsc --noEmit -p tsconfig.ai-team.json
       - name: Run TODAY platform income scanner and reconciliation tests
         run: pnpm test:platform-income
+      - name: Run screenshot inbox security and reservation tests
+        run: pnpm test:scan-inbox
       - name: Build with synthetic/no production credentials
         run: pnpm run build

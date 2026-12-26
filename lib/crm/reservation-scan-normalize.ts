@@ -39,6 +39,7 @@ export type ReservationScanFields = {
   distance?: number
   distanceUnit?: string
   sourceText?: string
+  uncertainFields?: string[]
 }
 
 const TIME = "(\\d{1,2}:\\d{2}\\s*[AaPp][Mm])"
@@ -63,6 +64,10 @@ function normTime(t: string): string {
   return t.replace(/\s+/g, " ").trim().toUpperCase()
 }
 
+function normAddr(value: unknown): string {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+}
+
 export function isReservationScreen(sourceText: string): boolean {
   const s = sourceText || ""
   return /upcoming reservation|reserve access|be online by/i.test(s) ||
@@ -76,6 +81,9 @@ export function normalizeReservationScan<T extends ReservationScanFields>(
   const text = String(fields.sourceText || "").replace(/\s+/g, " ").trim()
   if (!text || !isReservationScreen(text)) return fields
   const out: T = { ...fields }
+  // Keep the model output before deterministic corrections so every changed
+  // value can be marked for human review, including the relative-time rule.
+  const original = { pickup: fields.pickup, dropoff: fields.dropoff, pickupTime: fields.pickupTime, dropoffTime: fields.dropoffTime }
 
   // Fecha: la palabra relativa impresa manda sobre lo que la IA puso.
   const rel = text.match(/\b(tomorrow|today|tonight)\b/i)
@@ -113,23 +121,32 @@ export function normalizeReservationScan<T extends ReservationScanFields>(
     out.pickupTime = undefined
   }
 
-  // Recogida/destino en secuencia: "<dir> <hora> <dir> <hora>" tras
-  // el aviso de online; solo rellena campos vacíos, nunca pisa.
-  if (!out.pickup || !out.dropoff || !out.dropoffTime) {
-    const afterOnline = online
-      ? text.slice(text.toLowerCase().indexOf(online[0].toLowerCase()) + online[0].length)
-      : text
-    const seq = afterOnline.match(
-      new RegExp(`(?:reserve access\\s*)?([A-Za-z0-9][^$]{2,80}?)\\s+${TIME}\\s+([A-Za-z0-9][^$]{2,80}?)\\s+${TIME}`, "i"),
-    )
-    if (seq) {
-      const cleanAddr = (s: string) =>
-        s.replace(/^(this affects your\s+)?(reserve access\s*)?(what to know\s*)?/i, "").trim()
-      if (!out.pickup) out.pickup = cleanAddr(seq[1])
-      if (!out.pickupTime) out.pickupTime = normTime(seq[2])
-      if (!out.dropoff) out.dropoff = cleanAddr(seq[3])
-      if (!out.dropoffTime) out.dropoffTime = normTime(seq[4])
-    }
+  // The screenshot transcription is also used to validate non-empty
+  // fields that the model may have confused. Corrections are flagged for
+  // human review instead of silently trusting the model's first value.
+  const afterOnline = online
+    ? text.slice(text.toLowerCase().indexOf(online[0].toLowerCase()) + online[0].length)
+    : text
+  const seq = afterOnline.match(
+    new RegExp(`(?:reserve access\\s*)?([A-Za-z0-9][^$]{2,80}?)\\s+${TIME}\\s+([A-Za-z0-9][^$]{2,80}?)\\s+${TIME}`, "i"),
+  )
+  if (seq) {
+    const cleanAddr = (value: string) =>
+      value.replace(/^(this affects your\s+)?(reserve access\s*)?(what to know\s*)?/i, "").trim()
+    const sourcePickup = cleanAddr(seq[1])
+    const sourcePickupTime = normTime(seq[2])
+    const sourceDropoff = cleanAddr(seq[3])
+    const sourceDropoffTime = normTime(seq[4])
+    const uncertain = new Set(out.uncertainFields || [])
+    if (original.pickup && normAddr(original.pickup) !== normAddr(sourcePickup)) uncertain.add("pickup_corrected_from_source_transcription")
+    if (original.dropoff && normAddr(original.dropoff) !== normAddr(sourceDropoff)) uncertain.add("dropoff_corrected_from_source_transcription")
+    if (original.pickupTime && normTime(String(original.pickupTime)) !== sourcePickupTime) uncertain.add("pickup_time_corrected_from_source_transcription")
+    if (original.dropoffTime && normTime(String(original.dropoffTime)) !== sourceDropoffTime) uncertain.add("dropoff_time_corrected_from_source_transcription")
+    out.pickup = sourcePickup
+    out.pickupTime = sourcePickupTime
+    out.dropoff = sourceDropoff
+    out.dropoffTime = sourceDropoffTime
+    out.uncertainFields = [...uncertain]
   }
 
   // Total: un solo monto impreso es el total del viaje.
