@@ -398,13 +398,60 @@ export function CopilotoApp() {
         nowIso: new Date().toISOString(),
         newId: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `scan-res-${Date.now()}`,
       })
+      let reservation: Record<string, unknown> | undefined
       if (outcome.kind === "created") {
-        localStorage.setItem(
-          "claris_crm_reservations_v1",
-          JSON.stringify([outcome.reservation, ...existingRes]),
-        )
+        const next = [outcome.reservation, ...existingRes]
+        localStorage.setItem("claris_crm_reservations_v1", JSON.stringify(next))
+        const verifyRaw = JSON.parse(localStorage.getItem("claris_crm_reservations_v1") || "[]")
+        if (!Array.isArray(verifyRaw) || !verifyRaw.some((r: Record<string, unknown>) => r?.id === outcome.reservation.id)) {
+          throw new Error("reservation_local_write_not_verified")
+        }
+        reservation = outcome.reservation
+      } else if (outcome.kind === "duplicate") {
+        reservation = existingRes.find((r) => String(r.id || "") === outcome.existingId)
+      } else {
+        const message = `Earnings was saved, but CRM reservation was not created: ${outcome.reason}.`
+        setSyncTone("error")
+        setSyncMessage(message)
+        window.alert(message)
       }
-    } catch {}
+
+      // A localStorage write is not proof of a CRM cloud save. Push this
+      // exact reservation through the authenticated CRM state API and
+      // require the server to acknowledge its id. No messages are created.
+      if (reservation) {
+        void (async () => {
+          try {
+            const response = await fetch("/api/crm/state", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ upsertReservations: [reservation] }),
+            })
+            const result = await response.json().catch(() => ({})) as {
+              ok?: boolean
+              written?: { reservations?: string[] }
+            }
+            if (!response.ok || !result.ok || !result.written?.reservations?.includes(String(reservation?.id || ""))) {
+              throw new Error(typeof (result as any).error === "string" ? (result as any).error : `crm_sync_http_${response.status}`)
+            }
+            setSyncTone("ok")
+            setSyncMessage("Scanned job saved in CRM TRIPS and confirmed by the CRM server. Earnings counts the money once.")
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : "unknown_error"
+            const message = `Earnings was saved. The CRM reservation is on this phone, but cloud confirmation failed (${reason}); do not rescan. Open CRM and retry sync.`
+            setSyncTone("error")
+            setSyncMessage(message)
+            window.alert(message)
+          }
+        })()
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "unknown_error"
+      const message = `Earnings was saved, but the CRM reservation could not be saved locally (${reason}). Do not rescan; review CRM TRIPS before retrying.`
+      setSyncTone("error")
+      setSyncMessage(message)
+      window.alert(message)
+    }
     try {
       recordTrip(
         { pickup: stamped.pickup, dropoff: stamped.dropoff, platform: String(stamped.platform ?? ""), time: stamped.time },
