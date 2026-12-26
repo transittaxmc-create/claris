@@ -81,6 +81,9 @@ export function normalizeReservationScan<T extends ReservationScanFields>(
   const text = String(fields.sourceText || "").replace(/\s+/g, " ").trim()
   if (!text || !isReservationScreen(text)) return fields
   const out: T = { ...fields }
+  // Keep the model output before deterministic corrections so every changed
+  // value can be marked for human review, including the relative-time rule.
+  const original = { pickup: fields.pickup, dropoff: fields.dropoff, pickupTime: fields.pickupTime, dropoffTime: fields.dropoffTime }
 
   // Fecha: la palabra relativa impresa manda sobre lo que la IA puso.
   const rel = text.match(/\b(tomorrow|today|tonight)\b/i)
@@ -135,10 +138,10 @@ export function normalizeReservationScan<T extends ReservationScanFields>(
     const sourceDropoff = cleanAddr(seq[3])
     const sourceDropoffTime = normTime(seq[4])
     const uncertain = new Set(out.uncertainFields || [])
-    if (out.pickup && normAddr(out.pickup) !== normAddr(sourcePickup)) uncertain.add("pickup_corrected_from_source_transcription")
-    if (out.dropoff && normAddr(out.dropoff) !== normAddr(sourceDropoff)) uncertain.add("dropoff_corrected_from_source_transcription")
-    if (out.pickupTime && normTime(String(out.pickupTime)) !== sourcePickupTime) uncertain.add("pickup_time_corrected_from_source_transcription")
-    if (out.dropoffTime && normTime(String(out.dropoffTime)) !== sourceDropoffTime) uncertain.add("dropoff_time_corrected_from_source_transcription")
+    if (original.pickup && normAddr(original.pickup) !== normAddr(sourcePickup)) uncertain.add("pickup_corrected_from_source_transcription")
+    if (original.dropoff && normAddr(original.dropoff) !== normAddr(sourceDropoff)) uncertain.add("dropoff_corrected_from_source_transcription")
+    if (original.pickupTime && normTime(String(original.pickupTime)) !== sourcePickupTime) uncertain.add("pickup_time_corrected_from_source_transcription")
+    if (original.dropoffTime && normTime(String(original.dropoffTime)) !== sourceDropoffTime) uncertain.add("dropoff_time_corrected_from_source_transcription")
     out.pickup = sourcePickup
     out.pickupTime = sourcePickupTime
     out.dropoff = sourceDropoff
