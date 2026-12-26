@@ -69,7 +69,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     const phoneDigits=passengerPhone.replace(/\D/g,"")
     const matchedClient=passengerName
       ? ctx.findOrCreateClient(passengerName,passengerPhone)
-      : phoneDigits.length>=7
+      : phoneDigits.length>=10
         ? ctx.clients.find(client=>client.phone.replace(/\D/g,"").slice(-10)===phoneDigits.slice(-10))||null
         : null
     const airportText=typeof item.airport==="string"?item.airport.toUpperCase():""
