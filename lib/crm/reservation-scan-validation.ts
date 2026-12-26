@@ -1,3 +1,5 @@
+import { fareNotVisible } from "./scanner-guard"
+
 export const RESERVATION_SCAN_TEXT_FIELDS = [
   "sourcePlatform", "passengerName", "passengerPhone", "serviceDate", "pickupTime",
   "onlineBy", "bookingCreatedAt", "estimatedArrival", "pickupKind", "pickupAddress", "stopAddress", "dropoffAddress", "airport", "airline", "flightNumber", "flightDate", "scheduledArrival", "terminal", "gate", "waitMinutes", "distance", "duration",
@@ -46,6 +48,21 @@ export function sanitizeReservationScanBooking(value: unknown, imageCount: numbe
   booking.imageIndices = Array.isArray(source.imageIndices)
     ? source.imageIndices.filter((item): item is number => Number.isInteger(item) && item >= 1 && item <= imageCount).slice(0, imageCount)
     : []
+  // §299 LENTE — monto no visible = monto vacío. Caso Mark/Lyft
+  // 2026-12-26: las notas del lector decían «Earnings amount not
+  // visible» y aun así viajó un fare que terminó guardado como
+  // 2365. Si el propio lector declara el monto no visible (notas o
+  // missing/uncertain), el fare se anula y queda NEEDS REVIEW:
+  // nunca un número tomado de otra parte de la pantalla.
+  if (fareNotVisible(booking.notes, booking.missingFields, booking.uncertainFields)) {
+    booking.fare = null
+    const missing = booking.missingFields as string[]
+    if (!missing.some((f) => /\bfare\b/i.test(f))) booking.missingFields = [...missing, "fare"]
+  }
+  // §299 — aerolínea declarada incierta/ausente por el lector no
+  // se guarda como hecho: nada inferido del terminal o aeropuerto.
+  const flagText = [...(booking.missingFields as string[]), ...(booking.uncertainFields as string[])].join(" ")
+  if (/\bairline\b/i.test(flagText)) booking.airline = null
   return booking
 }
 

@@ -109,6 +109,7 @@ import { internalNet } from "@/lib/crm/receipt-lines"
 import { payLabel, type CRMReservation } from "./types"
 import { StatusMessagePanel, useStatusSwitch } from "./status-switch-ui"
 import type { StatusKind } from "@/lib/crm/status-switch"
+import { tripStatusLabel } from "@/lib/crm/scanner-guard"
 
 type FlightData = {
   ok?: boolean
@@ -1114,12 +1115,13 @@ export function TripDetailScreen({ ctx, id }: { ctx: CrmCtx; id: string }) {
               </div>
             </div>
             <div className="td-clientstatus">
-              {r.status === "Completed" ? (
-                <span className="td-pill">{I.check} {tx("Completed")}</span>
-              ) : r.status === "Cancelled" ? (
+              {/* §299 LENTE: one status, the record's — In Progress only
+                  once the trip started; a Requested booking must not
+                  read In Progress here while the list says Requested. */}
+              {r.status === "Cancelled" ? (
                 <span className="td-pill grey">{tx("Cancelled")}</span>
               ) : (
-                <span className="td-pill">{I.check} {tx("In Progress")}</span>
+                <span className="td-pill">{I.check} {tx(tripStatusLabel(r.status, r.stage))}</span>
               )}
               <span className="td-clientclock">{I.clock} {serviceDateLabel} · {fmt12(r.pickupTime)}</span>
             </div>

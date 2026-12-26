@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { isSameOriginRequest } from "@/lib/crm-push"
 import { parseTomTomRoute, type MapPoint } from "@/lib/crm/trip-map"
 import { getTomTomKey } from "@/lib/crm/tomtom-key"
+import { SERVICE_CENTER, airportPoint, geocodeAcceptable } from "@/lib/crm/scanner-guard"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -31,14 +32,25 @@ const validPoint = (w: WaypointIn): MapPoint | null => {
 }
 
 const geocode = async (key: string, query: string): Promise<MapPoint | null> => {
-  const url = `https://api.tomtom.com/search/2/geocode/${encodeURIComponent(query)}.json?key=${encodeURIComponent(key)}&countrySet=US&limit=1`
+  // §299 LENTE: a named airport is a known point; an address with no
+  // city/state is geocoded BIASED to the service area and a result in
+  // another state is rejected, never painted. Case Mark/Lyft
+  // 2026-12-26: "533 N Lewis Ave" (no city) landed in Illinois and
+  // JFK Terminal 4 in Texas/Louisiana, bounds opened to the whole US.
+  const airport = airportPoint(query)
+  if (airport) return airport
+  const url = `https://api.tomtom.com/search/2/geocode/${encodeURIComponent(query)}.json?key=${encodeURIComponent(key)}&countrySet=US&limit=5&lat=${SERVICE_CENTER.lat}&lon=${SERVICE_CENTER.lng}&radius=200000`
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
   if (!res.ok) return null
   const data = (await res.json()) as { results?: Array<{ position?: { lat?: number; lon?: number } }> }
-  const pos = data.results?.[0]?.position
-  const lat = Number(pos?.lat)
-  const lng = Number(pos?.lon)
-  return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null
+  for (const row of data.results ?? []) {
+    const lat = Number(row.position?.lat)
+    const lng = Number(row.position?.lon)
+    if (Number.isFinite(lat) && Number.isFinite(lng) && geocodeAcceptable(query, { lat, lng })) {
+      return { lat, lng }
+    }
+  }
+  return null
 }
 
 export async function POST(request: Request) {
@@ -69,17 +81,22 @@ export async function POST(request: Request) {
       : ""
     if (address.length < 3) return NextResponse.json({ error: "address_required" }, { status: 400 })
     try {
-      let point = key ? await geocode(key, address) : null
+      let point = airportPoint(address) || (key ? await geocode(key, address) : null)
       if (!point) {
         const res = await fetch(
-          "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=us&q=" + encodeURIComponent(address),
+          "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=us&viewbox=-75.8,42.6,-71.2,39.2&q=" + encodeURIComponent(address),
           { headers: { "User-Agent": "CopilotoV7/1.0 (Island City Transit)" }, signal: AbortSignal.timeout(8000) },
         )
         if (res.ok) {
           const rows = (await res.json()) as Array<{ lat?: string; lon?: string }>
-          const lat = Number(rows?.[0]?.lat)
-          const lng = Number(rows?.[0]?.lon)
-          if (Number.isFinite(lat) && Number.isFinite(lng)) point = { lat, lng }
+          for (const row of rows ?? []) {
+            const lat = Number(row.lat)
+            const lng = Number(row.lon)
+            if (Number.isFinite(lat) && Number.isFinite(lng) && geocodeAcceptable(address, { lat, lng })) {
+              point = { lat, lng }
+              break
+            }
+          }
         }
       }
       if (!point) return NextResponse.json({ error: "waypoint_unresolved" }, { status: 422 })

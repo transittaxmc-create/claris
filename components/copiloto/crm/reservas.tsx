@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { CURRENT_DROPOFF_KEY, CURRENT_PICKUP_KEY, captureLocation } from "@/components/copiloto/geo"
 import { calcPrice, competitiveFare, marketAppLinks, routeEst, specialFareMatch, specialFareProp, zoneOf, type FareForm } from "@/lib/crm/fare"
 import { findDuplicateReservation } from "@/lib/crm/message-info"
+import { SUGGESTED_AUTOFILL_MAX, isDispatchNotes, plausibleServiceRoute } from "@/lib/crm/scanner-guard"
 import { notesWithInternalMarkers, visibleReservationNotes } from "@/lib/crm/crm-cloud"
 import { bookingBucket, isReturnLeg, isRoundTripReservation, isTodayCompleted } from "@/lib/crm/stage"
 import { tollsIncludedInTotal, waitIncludedInTotal } from "@/lib/crm/receipt-lines"
@@ -242,7 +243,13 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   // mismos datos clave — guardar se bloquea y se ofrece verla.
   const [dupFound, setDupFound] = useState<CRMReservation | null>(null)
   // A fare extracted from a dispatch screenshot is source data, not a market estimate. Preserve it until the user edits it.
-  const fareTouched = useRef(ctx.ui.resPrefill?.fare !== undefined && ctx.ui.resPrefill?.fare !== null)
+  // §299 LENTE: a dispatch screenshot WITHOUT a visible fare also blocks
+  // the suggested-price auto-fill — case Mark/Lyft 2026-12-26, where the
+  // reader said "Earnings amount not visible" and an absurd suggested
+  // price (route geocoded to another state) was written in as the fare
+  // and saved as 2365. Missing fare stays 0 / NEEDS REVIEW.
+  const dispatchPrefill = isDispatchNotes(ctx.ui.resPrefill?.notes)
+  const fareTouched = useRef(dispatchPrefill || (ctx.ui.resPrefill?.fare !== undefined && ctx.ui.resPrefill?.fare !== null))
   const [surge, setSurge] = useState(false)
   // §208 ruta real TomTom para el precio (millas/minutos medidos).
   const [realRoute, setRealRoute] = useState<{ mi: number; mins: number; key: string } | null>(null)
@@ -318,7 +325,11 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
         body: JSON.stringify({ waypoints: [{ address: a }, { address: b }] }),
       }).then((r) => r.json()).then((d) => {
         if (d && d.configured && d.distanceM > 0) {
-          setRealRoute({ mi: d.distanceM / 1609.344, mins: Math.max(1, Math.round((d.durationTrafficS || d.durationNoTrafficS) / 60)), key })
+          const mi = d.distanceM / 1609.344
+          const mins = Math.max(1, Math.round((d.durationTrafficS || d.durationNoTrafficS) / 60))
+          // §299: an impossible route (address geocoded to another
+          // state) never feeds the price. Zone estimate stands.
+          if (plausibleServiceRoute(mi, mins)) setRealRoute({ mi, mins, key })
         }
       }).catch(() => {})
     }, 900)
@@ -343,11 +354,15 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   const editingWithPrice = !!editing && (Number(editing.fare) || 0) > 0
   useEffect(() => {
     if (fareTouched.current || editingWithPrice) return
-    if (suggested > 0) setDraft((d) => (d.fare === suggested ? d : { ...d, fare: suggested }))
+    // §299: suggested price above the ceiling is shown in the panel
+    // for Miguel to decide, never written in by itself.
+    if (suggested > 0 && suggested <= SUGGESTED_AUTOFILL_MAX) setDraft((d) => (d.fare === suggested ? d : { ...d, fare: suggested }))
   }, [suggested, editingWithPrice])
 
   const requiredMissing = [
-    !draft.clientId ? tx("Client") : "",
+    // §299: platform/dispatch jobs save with no client — platform
+    // work never creates one.
+    !draft.clientId && !isDispatchNotes(draft.notes) ? tx("Client") : "",
     !draft.serviceDate ? tx("Date") : "",
     !draft.pickupTime.trim() ? tx("Time") : "",
     !draft.pickupAddress.trim() ? tx("Pickup address") : "",
@@ -526,7 +541,7 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
         <div className="fld">
           <label>{tx("Client")}</label>
           <select
-            className={draft.clientId ? "req-filled" : "req-empty"}
+            className={draft.clientId || isDispatchNotes(draft.notes) ? "req-filled" : "req-empty"}
             value={draft.clientId}
             onChange={(e) => {
               const c = ctx.clients.find((x) => x.id === e.target.value)

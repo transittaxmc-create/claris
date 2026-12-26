@@ -5,6 +5,7 @@ import { rowToMessage } from "@/lib/crm/crm-cloud"
 import type { CRMMessage, CRMReservation } from "./types"
 import { tx } from "./i18n"
 import { withCategory } from "@/lib/crm/person-category"
+import { isPlatformSource } from "@/lib/crm/scanner-guard"
 
 type Extracted = Record<string, unknown>
 type Img = { mimeType: string; data: string; name: string }
@@ -25,10 +26,11 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
   const [batchId,setBatchId]=useState("")
   const [savingIndex,setSavingIndex]=useState<number|null>(null)
   const [savedItems,setSavedItems]=useState<Record<number,string>>({})
+  const [handedOff,setHandedOff]=useState<Record<number,boolean>>({})
   async function upload(files: FileList|null) {
     if(!files)return
     setError("")
-    if(review){setItems([]);setScanToken("");setReview(false);setSavedItems({});setBatchId("")}
+    if(review){setItems([]);setScanToken("");setReview(false);setSavedItems({});setHandedOff({});setBatchId("")}
     try { const selected=Array.from(files); const room=Math.max(0,8-images.length); if(selected.length>room){setError(tx("You can add up to 8 images per scan."));return} if(selected.some(file=>!["image/jpeg","image/png","image/webp"].includes(file.type))){setError(tx("Use JPEG, PNG or WebP images."));return} const next=await Promise.all(selected.map(readFile)); setImages(old=>[...old,...next]) }
     catch { setError(tx("One or more images could not be read.")) }
   }
@@ -39,7 +41,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       const res=await fetch("/api/crm/reservation-scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({images:images.map(({mimeType,data})=>({mimeType,data}))})})
       const body=await res.json()
       if(!res.ok)throw new Error(body.error||"scan_failed")
-      setItems(Array.isArray(body.bookings)?body.bookings:[]);setScanToken(typeof body.scanToken==="string"?body.scanToken:"");setSavedItems({});setBatchId(typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));setReview(true)
+      setItems(Array.isArray(body.bookings)?body.bookings:[]);setScanToken(typeof body.scanToken==="string"?body.scanToken:"");setSavedItems({});setHandedOff({});setBatchId(typeof crypto!=="undefined"&&"randomUUID" in crypto?crypto.randomUUID():Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));setReview(true)
     } catch(e) {
       const code=e instanceof Error?e.message:"scan_failed"
       const messages:Record<string,string>={
@@ -65,10 +67,12 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
     const item=items[i]
     const passengerName=typeof item.passengerName==="string"?item.passengerName.trim():""
     const passengerPhone=typeof item.passengerPhone==="string"?item.passengerPhone.trim():""
-    // This explicit action links an existing CRM identity or creates the
-    // passenger profile required by the BOOKINGS form before opening it.
+    // §299 LENTE: platform work never creates a client. A Lyft/Uber
+    // rider name is not a CRM client (case Mark/Lyft 2026-12-26: a
+    // "Mark" Lead with no phone was created for a Lyft job).
+    const platformJob=isPlatformSource(item.sourcePlatform)
     const phoneDigits=passengerPhone.replace(/\D/g,"")
-    const matchedClient=passengerName
+    const matchedClient=platformJob?null:passengerName
       ? ctx.findOrCreateClient(passengerName,passengerPhone)
       : phoneDigits.length>=10
         ? ctx.clients.find(client=>client.phone.replace(/\D/g,"").slice(-10)===phoneDigits.slice(-10))||null
@@ -86,6 +90,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       item.duration ? "Duration: "+String(item.duration) : "",
       item.reference ? "Reference: "+String(item.reference) : "",
       item.notes ? String(item.notes) : "",
+      !(Number(item.fare)>0) ? "NEEDS REVIEW — fare not visible in screenshot; amount to confirm, never guessed." : "",
     ].filter(Boolean).join("\n")
     const numeric=(value:unknown)=>value===null||value===undefined||value===""?undefined:Number.isFinite(Number(value))?Number(value):undefined
     const prefill:Partial<CRMReservation>={
@@ -107,14 +112,21 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       gate:typeof item.gate==="string"?item.gate:"",
       ...(numeric(item.passengers)!==undefined?{passengers:Math.max(1,numeric(item.passengers)!)}:{}),
       ...(numeric(item.luggageCount)!==undefined?{luggageCount:Math.max(0,Math.floor(numeric(item.luggageCount)!))}:{}),
-      ...(numeric(item.fare)!==undefined?{fare:numeric(item.fare)!}:{}),
+      ...(numeric(item.fare)!==undefined&&numeric(item.fare)!>0?{fare:numeric(item.fare)!}:{}),
       ...(numeric(item.tolls)!==undefined?{tolls:numeric(item.tolls)!}:{}),
       ...(numeric(item.tipAmount)!==undefined?{tipAmount:numeric(item.tipAmount)!}:{}),
       ...(numeric(item.waitMinutes)!==undefined?{waitMinutes:String(Math.max(0,numeric(item.waitMinutes)!))}:{}),
       ...(extraNotes?{notes:extraNotes}:{}),
     }
+    // §299: handed off to the booking form — this card must not stay
+    // open offering to save the same booking again (Miguel 06:44:
+    // "se queda abierto"). Buttons for this item close here; saving
+    // happens once, in the booking form.
+    setHandedOff(old=>({...old,[i]:true}))
     ctx.openReservationForm({prefill})
-    ctx.toast(matchedClient
+    ctx.toast(platformJob
+      ? tx("Platform job — no client created. Review the details and save the booking.")
+      : matchedClient
       ? tx("Passenger linked to a CRM client. Review the details and save the booking.")
       : tx("Choose a CRM client before saving. Complete any missing passenger details first."))
   }
@@ -174,7 +186,7 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
       <button type="button" className="btn primary" onClick={()=>cameraInput.current?.click()}>{tx("Take photo")}</button>
       <button type="button" className="btn" onClick={()=>libraryInput.current?.click()}>{tx("Choose files")}</button>
     </div>
-    {images.length>0&&<div style={{fontSize:12,marginTop:6}}>{images.length} {tx("images selected")} <button className="btn" onClick={()=>{setImages([]);setItems([]);setReview(false);setSavedItems({});setBatchId("")}}>{tx("Clear")}</button><ul>{images.map((im,i)=><li key={i}>{i+1}. {im.name}</li>)}</ul></div>}
+    {images.length>0&&<div style={{fontSize:12,marginTop:6}}>{images.length} {tx("images selected")} <button className="btn" onClick={()=>{setImages([]);setItems([]);setReview(false);setSavedItems({});setHandedOff({});setBatchId("")}}>{tx("Clear")}</button><ul>{images.map((im,i)=><li key={i}>{i+1}. {im.name}</li>)}</ul></div>}
     {error&&<p style={{color:"var(--red)",fontSize:12}}>{error}</p>}
     <button className="btn primary" style={{marginTop:8}} disabled={!images.length||busy} onClick={()=>void scan()}>{busy?tx("Scanning…"):tx("Extract bookings")}</button>
     {!ctx.signedIn&&<p style={{fontSize:12,color:"var(--muted)"}}>{tx("Sign in is required to save private source evidence.")}</p>}
@@ -190,13 +202,15 @@ export function ReservationScanner({ctx}:{ctx:CrmCtx}) {
           {tx("Image")} {n+1} · {image.name}
         </label>)}
       </div>
-      <button type="button" className="btn primary" style={{width:"100%",marginBottom:8}} onClick={()=>openBookingForm(i)}>
+      {handedOff[i] ? <div className="notebox">{tx("Opened in the booking form — save it there once. This scanner card is closed for this booking so it cannot be saved twice.")}</div> : <>
+      <button type="button" className="btn primary" style={{width:"100%",marginBottom:8}} disabled={!!savedItems[i]} onClick={()=>openBookingForm(i)}>
         {tx("Continue to booking form")}
       </button>
       {savedItems[i] ? <div className="notebox">{tx("Saved to AI Scanner inbox.")}</div> :
         <button className="btn primary" disabled={!ctx.signedIn||savingIndex!==null||!Array.isArray(item.imageIndices)||(item.imageIndices as number[]).length===0} onClick={()=>void saveToInbox(i)}>
           {savingIndex===i?tx("Saving private evidence…"):tx("Save to AI Scanner inbox")}
         </button>}
+      </>}
     </div>)}
     {review&&items.length===0&&<p>{tx("No bookings detected.")}</p>}
   </div>
