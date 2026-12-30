@@ -42,6 +42,7 @@ import { RequestDocsButton } from "./request-docs"
 import { clientForMessage, findDuplicateReservation, infoBanner } from "@/lib/crm/message-info"
 import { agendaBlockForBill, billSourceMarker, companyFromText, extractBill } from "@/lib/crm/bill-detect"
 import { parseMessageForReservation } from "@/lib/crm/parse-message"
+import { buildMessageReservationPrefill } from "@/lib/crm/message-reservation-prefill"
 import { approvedWithoutOutbox, isConcluded, signedName } from "@/lib/crm/message-conclude"
 import type { CrmCtx } from "./ctx"
 import { fmtClock, fmtDateTime, fmtPickupTime, initials, phoneKey, todayKey } from "./helpers"
@@ -892,7 +893,13 @@ export function PickupPop({ ctx }: { ctx: CrmCtx }) {
     setPopId(""); setSeenTick((t) => t + 1)
   }
   const parsed = parseMessageForReservation(candidate.body || "", new Date())
-  const parsedT = parsed.pickupTime
+  // §302: el pop muestra el CASO completo (dirección/hora pueden
+  // venir en los textos vecinos), no solo el mensaje que disparó.
+  const casePrefill = buildMessageReservationPrefill({
+    anchor: candidate, messages: ctx.messages, reservations: ctx.reservations,
+    client: (() => { const k = clientForMessage(candidate, ctx.clients); return k ? { id: k.id, name: k.name, phone: k.phone } : null })(),
+  }).prefill as Record<string, string>
+  const parsedT = parsed.pickupTime || casePrefill.pickupTime || ""
   // Dixie pop/round-trip — diseño Gemini aprobado por Miguel (2026-12-11):
   // pop grande navy/borde amarillo dentro de Copiloto al llegar el
   // mensaje de recogida. Reserva enlazada por id, por cliente
@@ -912,10 +919,10 @@ export function PickupPop({ ctx }: { ctx: CrmCtx }) {
   // Round trip aún en ida + hora nueva en el mensaje = hora de
   // REGRESO: la recogida que se pinta es donde se dejó al cliente.
   const isReturnMsg = !!linked && isRoundTripReservation(linked) && linked.leg !== "return" && !!parsedT && parsedT !== linked.pickupTime
-  const pickupAddr = linked ? (isReturnMsg ? linked.dropoffAddress : linked.pickupAddress) : parsed.pickupAddress || ""
-  const destAddr = linked ? (isReturnMsg ? linked.pickupAddress : linked.dropoffAddress) : parsed.dropoffAddress || ""
+  const pickupAddr = linked ? (isReturnMsg ? linked.dropoffAddress : linked.pickupAddress) : parsed.pickupAddress || casePrefill.pickupAddress || ""
+  const destAddr = linked ? (isReturnMsg ? linked.pickupAddress : linked.dropoffAddress) : parsed.dropoffAddress || casePrefill.dropoffAddress || ""
   const bigTime = parsedT || linked?.returnTime || linked?.pickupTime || ""
-  const pill = !linked || linked.serviceDate === today ? tx("PICKUP TODAY") : `${tx("PICKUP")} · ${linked.serviceDate}`
+  const pill = !linked || linked.serviceDate === today ? tx("POSSIBLE RESERVATION TODAY") : `${tx("POSSIBLE RESERVATION")} · ${linked.serviceDate}`
   const who = known?.name || candidate.fromName || candidate.chatName || candidate.fromPhone || ""
   return (
     <div role="alertdialog" aria-label={tx("Pickup message")} style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.72)", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}>
@@ -1374,59 +1381,34 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
   }
 
   function createReservation() {
-    // P26 (decisión de Miguel, 2026-11-28): de un mensaje, cada dato
-    // va a SU campo — vuelo al campo de vuelo, hora de recogida a su
-    // campo y precio al campo fare (la tarifa preferencial la copia el
-    // formulario al guardar). NINGUNO se duplica como texto en las
-    // notas: la nota es solo para comentarios libres y para el
-    // registro GPS de peajes que la app añade durante el viaje.
-    const parsed = parseMessageForReservation(m!.body || "", m!.createdAt ? new Date(m!.createdAt) : new Date())
-    // Fallo B (2026-11-28): el formulario se trae TODA la información
-    // del texto — la extracción compartida también lee el nombre y el
-    // teléfono DENTRO del cuerpo (los mensajes de la nube llegan con
-    // fromName vacío; antes solo viajaban la terminal y la hora).
-    const { senderName, senderPhone, priceAsked: _priceAsked, ...resFields } = parsed
-    void _priceAsked
-    const name = m!.fromName || senderName || m!.chatName || knownClient?.name || ""
-    const phone = m!.fromPhone || senderPhone || knownClient?.phone || ""
-    const c = knownClient || ctx.findOrCreateClient(name, phone)
-    // Cliente conocido (D): la dirección de casa de su ficha cubre
-    // la recogida cuando el texto no la trae — el formulario nace
-    // con lo que ya está en el sistema y Miguel verifica.
-    const pickup = resFields.pickupAddress || c?.address || ""
-    // Alarma anti-duplicado (C): si este mensaje ya tiene su
-    // reservación, o ya existe una con los mismos datos clave, NO
-    // se abre el formulario — se enlaza el mensaje a la existente
-    // y la hoja pinta la alarma "Reservation was created".
-    const existing =
-      linkedRes ||
-      findDuplicateReservation(ctx.reservations, {
-        clientId: c?.id || m!.clientId,
-        passengerName: name || c?.name || "",
-        passengerPhone: phone || c?.phone || "",
-        serviceDate: resFields.serviceDate || "",
-        pickupTime: resFields.pickupTime || "",
-        flightNumber: resFields.flightNumber || "",
-        pickupAddress: pickup,
-        dropoffAddress: resFields.dropoffAddress || "",
-      })
-    if (existing) {
-      if (m!.reservationId !== existing.id) {
-        ctx.saveMessage({ ...m!, reservationId: existing.id, updatedAt: new Date().toISOString() })
-      }
-      setDupResId(existing.id)
-      return
-    }
-    ctx.openReservationForm({
-      clientId: c?.id || m!.clientId,
-      prefill: {
-        passengerName: name || c?.name || "",
-        passengerPhone: phone || c?.phone || "",
-        ...(resFields as Partial<import("./types").CRMReservation>),
-        ...(pickup ? { pickupAddress: pickup } : {}),
-      },
+    // §302 (Miguel, 2026-12-30): TODA la información que trae el
+    // caso va puesta en el formulario; Miguel completa solo lo que
+    // falte. Antes se parseaba SOLO el mensaje abierto: en el caso
+    // Isabel (dirección en un texto, vuelo en otro, hora en otro)
+    // el formulario nacía con un tercio y el resto se perdía. Ahora
+    // se unen los mensajes consecutivos del mismo cliente, cada
+    // dato a SU campo (vuelo/abordaje a notas y campos de vuelo),
+    // destino vacío si el texto no lo dice — nada inventado. Si ya
+    // existe una reservación abierta del mismo caso (la Requested
+    // automática del §301), el formulario la edita/completa en vez
+    // de duplicarla o bloquear con la alarma.
+    const c = knownClient || ctx.findOrCreateClient(
+      m!.fromName || m!.chatName || "",
+      (m!.direction === "outbound" ? m!.toPhone : m!.fromPhone) || "",
+    )
+    const built = buildMessageReservationPrefill({
+      anchor: m!,
+      messages: ctx.messages,
+      reservations: ctx.reservations,
+      client: c ? { id: c.id, name: c.name, phone: c.phone, address: c.address } : null,
     })
-    ctx.patchUi({ resFromMessage: m!.id })
+    if (built.editId) setDupResId(built.editId)
+    ctx.openReservationForm({
+      ...(built.editId ? { id: built.editId } : {}),
+      clientId: c?.id || m!.clientId,
+      prefill: built.prefill as Partial<import("./types").CRMReservation>,
+    })
+    ctx.patchUi({ resFromMessage: built.messageIds.join(",") })
   }
 
   return (
@@ -1456,7 +1438,7 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
         </div>
         {showPickup197 && (
           <div style={{ border: "2px solid #F5C518", background: "rgba(245,197,24,.10)", borderRadius: 14, padding: "10px 14px", marginBottom: 8 }}>
-            <div style={{ fontSize: 18, fontWeight: 900, color: "#F5C518", letterSpacing: ".3px" }}>{tx("PICKUP TODAY")} · {pickupTime197}</div>
+            <div style={{ fontSize: 18, fontWeight: 900, color: "#F5C518", letterSpacing: ".3px" }}>{tx("POSSIBLE RESERVATION")} · {pickupTime197}</div>
             {pickupRes197 && (pickupRes197.pickupAddress || pickupRes197.dropoffAddress) && (
               <div style={{ fontSize: 15, color: "#fde68a", marginTop: 2 }}>{pickupRes197.pickupAddress || "—"} → {pickupRes197.dropoffAddress || "—"}</div>
             )}
@@ -1793,7 +1775,11 @@ export function MessageDetailSheet({ ctx }: { ctx: CrmCtx }) {
             </button>
           )}
           {m.direction !== "outbound" &&
-            (createdRes ? (
+            (createdRes && createdRes.status !== "Completed" && createdRes.status !== "Cancelled" ? (
+              <button type="button" className="btn" style={actionBtnStyle} onClick={createReservation}>
+                {tx("Complete reservation")}
+              </button>
+            ) : createdRes ? (
               <button type="button" className="btn" style={actionBtnStyle} onClick={() => ctx.openReservation(createdRes.id, "messages")}>
                 {tx("Reservation created — view it")}
               </button>

@@ -22,6 +22,11 @@ export type ParsedReservation = {
   airline?: string
   flightNumber?: string
   flightDate?: string
+  /** §302: horas del vuelo tal como las dijo el cliente (HH:MM 24h).
+   *  No son la recogida; el formulario las pone en notas/campos de
+   *  vuelo para que nada de lo que trae el mensaje se pierda. */
+  flightDepartureTime?: string
+  boardingTime?: string
   terminal?: string
   // Extracción compartida (2026-11-28, fallos A y B): el MISMO parser
   // alimenta el auto-llenado del formulario Y el borrador de respuesta
@@ -370,6 +375,15 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
       }
     }
   }
+  // §302: hora de salida y de abordaje del vuelo. Antes el parser
+  // las saltaba (para no tomarlas como recogida) y se PERDÍAN: el
+  // formulario manual nacía sin el vuelo que el cliente escribió.
+  const flightDep = /\b(?:vuelo|flight)\b[^.;!\n]{0,40}?\b(?:sale|departs?|departure|salida)\b[^.;!\n]{0,30}?\b(1[0-2]|0?[1-9])(?:[:.](\d{2}))?\s*([ap])\.?m\.?\b/i.exec(text)
+    || /\b(?:flight departure|salida del vuelo)\b[^.;!\n]{0,30}?\b(1[0-2]|0?[1-9])(?:[:.](\d{2}))?\s*([ap])\.?m\.?\b/i.exec(text)
+  if (flightDep) out.flightDepartureTime = to24(flightDep[1], flightDep[2], flightDep[3])
+  const boarding = /\b(?:boarding|abordar|bordar|embarque|abordaje)\b[^.;!\n]{0,30}?\b(1[0-2]|0?[1-9])(?:[:.](\d{2}))?\s*([ap])\.?m\.?\b/i.exec(text)
+  if (boarding) out.boardingTime = to24(boarding[1], boarding[2], boarding[3])
+
   const terminal = /\bterminal\s+([A-Za-z0-9]+)\b/i.exec(text)
   if (terminal) out.terminal = terminal[1].toUpperCase()
 

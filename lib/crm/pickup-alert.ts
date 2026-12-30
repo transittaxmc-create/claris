@@ -38,6 +38,19 @@ const TIME_CHANGE =
   /\b(by|at|a\s+las|para\s+las)\s+\d{1,2}([:.]\d{2})?\s*(am|pm)?\b/i
 const BILL_WORDS =
   /\b(bill|invoice|payment\s+due|amount\s+due|balance\s+due|promise\s+to\s+pay|factura|recibo\s+de\s+(luz|agua|tel[eé]fono)|verizon|con\s*ed|pseg|national\s+grid)\b/i
+// §302 (caso Isabel, 2026-12-30): transporte que entra por el
+// 8109 clasificado taxes quedaba MUDO — ninguno de sus tres textos
+// decía «pickup/recogida»: dirección sola, «el vuelo sale 9:30,
+// bordamos 8:45» y «debo salir a las 5:00 pm». El contenido manda,
+// entre por la línea que entre: vuelo/aeropuerto con hora, o
+// salida de casa con hora, es recogida y POP. Impuestos puro sin
+// viaje sigue sin pop.
+const FLIGHT_WITH_TIME =
+  /\b(vuelo|flight|aeropuerto|airport|boarding|abordar|bordar|embarque|jfk|lga|ewr|laguardia|newark|kennedy|macarthur)\b[^.;!\n]*\b\d{1,2}([:.]\d{2})?\s*(am|pm)\b/i
+const LEAVE_HOME_WITH_TIME =
+  /\b(debo salir|tengo que salir|salgo|salir|leave|leaving|head out)\b[^.;!\n]{0,40}?\b\d{1,2}([:.]\d{2})?\s*(am|pm)\b/i
+const TAX_ONLY_WORDS =
+  /\b(w-?2|1099|declaraci[oó]n|tax return|reembolso|refund|irs|itin)\b/i
 const CODE_WORDS = /\b(verification\s+code|security\s+code|one[-\s]?time\s+code|c[oó]digo\s+de\s+verificaci[oó]n)\b/i
 
 /** ¿Este mensaje entrante es reservación/recogida y debe POP? */
@@ -46,20 +59,26 @@ export function isPickupAlert(input: PickupAlertInput): boolean {
   const body = String(input.body || "").trim()
   if (!body) return false
   if (CODE_WORDS.test(body)) return false
-  const pickup = PICKUP_WORDS.test(body) || WAITING_WORDS.test(body) || TIME_CHANGE_PHRASE.test(body)
+  const transportContent = FLIGHT_WITH_TIME.test(body) || LEAVE_HOME_WITH_TIME.test(body)
+  const pickup = PICKUP_WORDS.test(body) || WAITING_WORDS.test(body) || TIME_CHANGE_PHRASE.test(body) || transportContent
   if (!pickup) return false
+  // Impuestos puro sin viaje nunca pop, aunque traiga una hora
+  // («mi cita de taxes es a las 5 pm» no es una recogida).
+  if (TAX_ONLY_WORDS.test(body) && !PICKUP_WORDS.test(body) && !FLIGHT_WITH_TIME.test(body)) return false
   // Bill/cobro nunca pop: «your bill is ready for pickup» es un
   // papel que puede esperar, no una persona que recoger. Solo una
   // recogida de persona explícita en el mismo texto lo vence.
   if (BILL_WORDS.test(body) && !PERSON_PICKUP.test(body) && !WAITING_WORDS.test(body)) return false
   // Taxes: solo pop si es recogida de verdad con hora (urgencia
-  // real), no un papel/documento que puede esperar.
+  // real), no un papel/documento que puede esperar. §302: el
+  // contenido de transporte (vuelo/salida con hora) cuenta como
+  // esa urgencia entre por la línea que entre.
   const isTaxes = input.fn === "taxes" || input.lane === "wa_personal"
-  if (isTaxes && !TIME_CHANGE.test(body) && !TIME_CHANGE_PHRASE.test(body)) return false
+  if (isTaxes && !transportContent && !TIME_CHANGE.test(body) && !TIME_CHANGE_PHRASE.test(body)) return false
   return true
 }
 
 /** Título del aviso fuerte (push con app cerrada + pop en app). */
 export function pickupAlertTitle(input: PickupAlertInput): string {
-  return isPickupAlert(input) ? "🚨 PICKUP — open Copiloto now" : "New client message"
+  return isPickupAlert(input) ? "🚨 POSSIBLE RESERVATION — open Copiloto now" : "New client message"
 }

@@ -231,7 +231,15 @@ const addrOk = (a: string): boolean => {
 export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
   const editing = ctx.ui.resForm && ctx.ui.resForm !== "new" ? ctx.reservations.find((r) => r.id === ctx.ui.resForm) : undefined
   const [draft, setDraft] = useState<CRMReservation>(() => {
-    if (editing) return { ...editing }
+    if (editing) {
+      // §302: completar una reservación abierta desde el mensaje —
+      // el pre-llenado solo rellena huecos, nunca pisa lo guardado.
+      const fill: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(ctx.ui.resPrefill || {})) {
+        if (v !== undefined && v !== "" && v !== null) fill[k] = v
+      }
+      return { ...editing, ...(fill as Partial<CRMReservation>) }
+    }
     const base = { ...emptyReservation(), clientId: ctx.ui.resFormClientId || "", ...(ctx.ui.resPrefill || {}) }
     return base
   })
@@ -407,8 +415,8 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
       if (dup) {
         setDupFound(dup)
         setError(tx("Reservation was created — this same trip is already booked. Nothing was saved twice."))
-        if (ctx.ui.resFromMessage) {
-          const m = ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
+        for (const mid of String(ctx.ui.resFromMessage || "").split(",").filter(Boolean)) {
+          const m = ctx.messages.find((x) => x.id === mid)
           if (m && m.reservationId !== dup.id) {
             ctx.saveMessage({ ...m, reservationId: dup.id, updatedAt: new Date().toISOString() })
           }
@@ -444,8 +452,9 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
     } else if (sfPrice === 0 && (fareChanged || routeChanged)) {
       out = { ...out, fareAllIn: false }
     }
-    const sourceMessage = ctx.ui.resFromMessage
-      ? ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
+    const sourceIds = String(ctx.ui.resFromMessage || "").split(",").filter(Boolean)
+    const sourceMessage = sourceIds.length
+      ? ctx.messages.find((x) => x.id === sourceIds[0])
       : undefined
     if (sourceMessage?.sourceType === "reservation_scan" && sourceMessage.reservationId && sourceMessage.reservationId !== out.id) {
       setError(tx("This scanner source is already linked to another reservation."))
@@ -463,9 +472,13 @@ export function ReservationFormSheet({ ctx }: { ctx: CrmCtx }) {
       const cNow = ctx.clients.find((c) => c.id === out.clientId)
       if (cNow && !cNow.accountNumber) ctx.assignAccountNumber(out.clientId)
     }
-    if (ctx.ui.resFromMessage) {
-      const m = ctx.messages.find((x) => x.id === ctx.ui.resFromMessage)
-      if (m) ctx.saveMessage({ ...m, reservationId: out.id, updatedAt: new Date().toISOString() })
+    // §302: TODOS los mensajes del caso quedan enlazados a la
+    // reservación guardada, no solo el que se abrió.
+    for (const mid of sourceIds) {
+      const m = ctx.messages.find((x) => x.id === mid)
+      if (m && m.id !== sourceMessage?.id) {
+        ctx.saveMessage({ ...m, clientId: out.clientId || m.clientId, reservationId: out.id, updatedAt: new Date().toISOString() })
+      }
     }
     if (sourceMessage) {
       const priorReviewed = sourceMessage.extractionReviewed || sourceMessage.extractionOriginal || {}
