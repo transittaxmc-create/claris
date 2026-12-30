@@ -184,12 +184,41 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
   }
 
   // ---- Hora ----
-  const ampm = /\b(1[0-2]|0?[1-9])(?:[:.](\d{2}))?\s*([ap])\.?m\.?\b/i.exec(text)
+  // §301 (caso Isabel, 2026-12-30): la hora del VUELO no es la hora
+  // de recogida. «El vuelo sale a las 9:30 pm y comenzamos a bordar
+  // a las 8:45pm» + «debo salir a las 5:00 pm» dejaba pickupTime
+  // 21:30 (la primera hora del texto). Manda la hora atada a la
+  // recogida/salida de casa; una hora atada a salida/embarque del
+  // vuelo se salta, y si solo hay horas de vuelo no se inventa
+  // recogida. Una llegada («flight lands 9:30») sí puede ser la
+  // hora de recogida en el aeropuerto y se conserva.
+  const to24 = (hh: string, mm: string | undefined, ap: string) => {
+    let h = parseInt(hh, 10) % 12
+    if (ap.toLowerCase() === "p") h += 12
+    return `${String(h).padStart(2, "0")}:${mm || "00"}`
+  }
+  // La hora tras «instead of» es la VIEJA («Make it 6 AM pick up
+  // (instead of 5:45AM)»): ese amarre se salta y manda la primera
+  // hora que no sea de vuelo ni de «instead of».
+  const pickupTiedAll = [
+    ...text.matchAll(
+      /\b(?:pick\s*(?:me|us|him|her|them)?\s*up|recogida|rec[oó]geme|recoger(?:me|nos)?|please come|come at|debo salir|tengo que salir|salgo|salir|leave|leaving|depart(?:ure)? from (?:home|the house))\b([^.;!\n]{0,40}?)\b(1[0-2]|0?[1-9])(?:[:.](\d{2}))?\s*([ap])\.?m\.?\b/gi,
+    ),
+  ]
+  const pickupTied = pickupTiedAll.find((m) => !/\b(instead|en vez de|antes era)\b/i.test(m[1] || ""))
+  if (pickupTied) {
+    out.pickupTime = to24(pickupTied[2], pickupTied[3], pickupTied[4])
+  }
+  const ampmAll = [...text.matchAll(/\b(1[0-2]|0?[1-9])(?:[:.](\d{2}))?\s*([ap])\.?m\.?\b/gi)]
+  const ampm = out.pickupTime
+    ? null
+    : ampmAll.find((m) => {
+        const before = text.slice(Math.max(0, (m.index || 0) - 60), m.index || 0)
+        return !/(?:\b(?:vuelo|flight)\b[^.;!\n]*\b(?:sale|departs?|departure|boarding|abordar|bordar|embarque)\b|\b(?:boarding|abordar|bordar|embarque|departs?|departure|sale el vuelo|salida del vuelo|instead of|en vez de)\b)[^.;!\n]*$/i.test(before)
+      }) || null
   if (ampm) {
-    let h = parseInt(ampm[1], 10) % 12
-    if (ampm[3].toLowerCase() === "p") h += 12
-    out.pickupTime = `${String(h).padStart(2, "0")}:${ampm[2] || "00"}`
-  } else {
+    out.pickupTime = to24(ampm[1], ampm[2], ampm[3])
+  } else if (!out.pickupTime) {
     // Español sin am/pm: "a las 8 de la mañana / de la tarde / de la noche".
     const esTime = /\b(\d{1,2})(?::(\d{2}))?\s*de la (mañana|tarde|noche)\b/i.exec(text)
     if (esTime) {
@@ -197,7 +226,9 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
       if (esTime[3].toLowerCase() !== "mañana") h += 12
       out.pickupTime = `${String(h).padStart(2, "0")}:${esTime[2] || "00"}`
     } else {
-      const h24 = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(text)
+      // §301: sin am/pm pegado — si no, «9:30 pm» del vuelo se
+      // recapturaba como hora 24h de recogida.
+      const h24 = /\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[ap]\.?m\.?\b)/i.exec(text)
       if (h24) out.pickupTime = `${String(parseInt(h24[1], 10)).padStart(2, "0")}:${h24[2]}`
     }
   }
@@ -364,8 +395,11 @@ export function parseMessageForReservation(body: string, now = new Date()): Pars
   // reservacion nacia sin recogida. Solo se acepta con numero +
   // nombre + tipo de calle; la ciudad/estado que sigue se incluye.
   if (!out.pickupAddress) {
+    // §301 (Isabel): «9 Stewards street Bay Shore,NY11706» — tipo de
+    // calle en minúscula, ciudad sin coma delante y estado+ZIP
+    // pegados. Sin esto la dirección suelta no se reconocía.
     const street =
-      /\b(\d{1,6},?\s*[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,4}?\s+(?:Drive|Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Court|Ct|Place|Pl|Parkway|Pkwy|Highway|Hwy)\b(?:\s+(?:North|South|East|West))?(?:\s*,\s*[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?)?(?:\s*,\s*[A-Z]{2}\b)?(?:\s+\d{5})?)/.exec(text)
+      /\b(\d{1,6},?\s*[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,4}?\s+(?:Drive|drive|Street|street|St|st|Avenue|avenue|Ave|ave|Road|road|Rd|rd|Boulevard|boulevard|Blvd|blvd|Lane|lane|Ln|ln|Court|court|Ct|ct|Place|place|Pl|pl|Parkway|parkway|Pkwy|pkwy|Highway|highway|Hwy|hwy)\b(?:\s+(?:North|South|East|West))?(?:(?:\s*,\s*|\s+)[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?\s*,\s*[A-Z]{2}\s*\d{5}|(?:\s*,\s*[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)?)?(?:\s*,\s*[A-Z]{2}\b)?(?:\s+\d{5})?))/.exec(text)
     if (street) {
       const candidate = cleanPlace(
         street[1].replace(/^(\d+),/, "$1 ").replace(/\s+(Mr|Mrs|Ms|Miss|Dr)\.?$/i, ""),

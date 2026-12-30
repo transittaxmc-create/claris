@@ -87,10 +87,12 @@ test("cancelar marca Cancelled la abierta del mismo cliente", () => {
   if (plan.action === "update") assert.equal(plan.patch.status, "Cancelled")
 })
 
-test("codigo, taxes, saliente y mensaje comun no crean reservacion", () => {
+test("codigo, taxes sin viaje, saliente y mensaje comun no crean reservacion", () => {
   const base = { direction: "inbound", phone, clientId: null, existing: [], eventAt: new Date("2026-12-20T15:00:00Z") }
   assert.equal(planAutoReservation({ ...base, body: "Your verification code is 123456", fn: "transport" }).action, "none")
-  assert.equal(planAutoReservation({ ...base, body: shah1, fn: "taxes" }).action, "none")
+  // §301: el contenido manda — un pedido de recogida por el 8109
+  // (fn=taxes) SI crea; taxes sin viaje no (ver 301).
+  assert.equal(planAutoReservation({ ...base, body: shah1, fn: "taxes" }).action, "create")
   assert.equal(planAutoReservation({ ...base, body: shah1, fn: "transport", direction: "outbound" }).action, "none")
   assert.equal(planAutoReservation({ ...base, body: "Happy Sunday! We have a few trips in Brooklyn anyone available?", fn: "transport" }).action, "none")
 })
